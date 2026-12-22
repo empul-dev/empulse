@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.22
 
 - Graphs: added "Local vs Remote", showing daily plays from the local network vs. outside it and the average bitrate of remote plays. Client IPs are classified on the server and never sent to the browser.
 - Graphs: added "Concurrent Streams", showing the peak number of simultaneous streams per day and how many of them were transcodes.
@@ -10,6 +10,8 @@
 - The settings backup download now uses SQLite's backup API, so it includes recent changes that were still in the write-ahead log.
 - Restoring a database in settings no longer overwrites the open database. The upload is checked, including a trial run of the startup migrations, and applied at the next restart with the same protected restore used by the command line. The previous database is kept in an `empulse.db.before-restore-*` directory.
 - Restore uploads are streamed to disk, limited to 500 MB, and only one can run at a time.
+- The Docker image now uses Python 3.15. Image builds are tested on amd64 and arm64 for every pull request.
+- Updated FastAPI, Uvicorn, httpx, websockets and python-multipart to their current releases.
 
 ## 0.2.21
 
