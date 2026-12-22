@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         # Oldest supported (requires-python) and the Docker image's version.
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.15"]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -31,3 +31,31 @@ jobs:
 
       - name: Run tests
         run: pytest tests/ -q
+
+  # The release workflow only builds on tags, so build and start the image here first.
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two platforms published by docker.yml, each on a native runner.
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t empulse:test .
+
+      - name: Check that the app starts
+        run: |
+          docker run -d --name empulse -p 8189:8189 -e DB_PATH=/app/data/empulse.db empulse:test
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8189/login
+
+      - name: Check the restore command
+        run: docker run --rm --entrypoint python empulse:test -m empulse.restore --help
+
+      - name: Show container logs
+        if: always()
+        run: docker logs empulse
