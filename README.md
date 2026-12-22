@@ -156,7 +156,7 @@ docker compose pull && docker compose up -d
 - **Backend**: Python / FastAPI / Uvicorn
 - **Frontend**: Jinja2 templates, htmx, Chart.js
 - **Database**: SQLite (auto-created on first run)
-- **Deployment**: Docker (Python 3.13 Alpine)
+- **Deployment**: Docker (Python 3.15 Alpine)
 
 ## Development
 
