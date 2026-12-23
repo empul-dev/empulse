@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The supplied `docker-compose.yml` now passes `AUTH_PASSWORD` on to Empulse. Before, the password from `.env` had no effect there.
+
 ## 0.2.26
 
 - Pages and graphs load faster, above all with a long history. Statistics are remembered until the next play is recorded, changed or deleted, so they are never out of date.

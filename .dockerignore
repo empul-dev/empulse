@@ -19,3 +19,4 @@ cache/
 **/.*.restore-*
 **/.*.lock
 **/.empulse_secret
+build/
