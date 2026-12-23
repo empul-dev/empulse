@@ -216,7 +216,7 @@ stop without pauses. Nothing changes until an admin starts the repair, which onl
 lowers the counted play time of these plays. Every repair is listed with its old
 and new values and can be undone. Before a repair, Empulse saves a verified
 `repair-*` backup beside the update backups. Only the latest one is kept; it is
-restored with the same command as an update backup.
+restored with the command below, keeping the installed Empulse version.
 
 ### Restore from a downloaded backup
 

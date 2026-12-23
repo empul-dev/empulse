@@ -113,8 +113,12 @@ class TestCheck:
         await add_play(live, elapsed=100, counted=500, paused="abc")
         await add_play(live, elapsed=100, counted=500, series_name="Show",
                        season_number="abc", episode_number=1)
+        await add_play(live, elapsed=100, counted=500.5)
+        await add_play(live, elapsed=100, counted=500, paused=10.5)
+        await add_play(live, elapsed=0, counted=500, started_at="0001-01-01T00:00:00+05:00",
+                       stopped_at="0001-01-01T00:01:00+05:00")
         found = await repair.check()
-        assert ([p.title for p in found.plays], found.unusable) == (["Some Movie"], 2)
+        assert ([p.title for p in found.plays], found.unusable) == (["Some Movie"], 5)
         assert (await repair.repair()).play_count == 1
 
     async def test_times_without_offset_are_utc(self, live, repair):
@@ -167,6 +171,16 @@ class TestRepair:
         assert len(repair_backups(tmp_path)) == 1
         assert len(list(root.glob("update-*"))) == 4
 
+    async def test_keeps_its_own_backup_after_the_clock_was_ahead(self, live, repair, tmp_path):
+        await add_play(live, elapsed=210, counted=7500)
+        await repair.repair()
+        [first] = repair_backups(tmp_path)
+        first.rename(first.with_name("repair-20991231T000000000000Z-aaaaaaaa"))
+        await add_play(live, elapsed=210, counted=7500)
+        await repair.repair()
+        [kept] = repair_backups(tmp_path)
+        assert "2099" not in kept.name
+
     async def test_no_backup_no_repair(self, live, repair, monkeypatch):
         await add_play(live, elapsed=210, counted=7500)
         before = await history(live)
@@ -182,9 +196,10 @@ class TestRepair:
 
     async def test_failure_half_way_changes_nothing(self, live, repair, tmp_path):
         await add_play(live, elapsed=210, counted=7500)
-        last = await add_play(live, elapsed=210, counted=7500)
+        await add_play(live, elapsed=210, counted=7500, user_name="fail",
+                       started_at="2026-05-01T19:59:59+00:00")  # repaired last
         await live.execute(
-            f"CREATE TRIGGER fail BEFORE UPDATE ON history WHEN old.id = {last} "
+            "CREATE TRIGGER fail BEFORE UPDATE ON history WHEN old.user_name = 'fail' "
             "BEGIN SELECT RAISE(ABORT, 'broken'); END")
         await live.commit()
         before = await history(live)
@@ -318,6 +333,12 @@ class TestUndo:
 
 
 class TestLog:
+    async def test_huge_values_do_not_break_the_log(self, live, repair):
+        for _ in range(2):
+            await add_play(live, elapsed=100, counted=2**63 - 1)
+        assert (await repair.repair()).play_count == 2
+        assert (await repair.log())[0].restorable == 2
+
     async def test_shows_old_and_new_values(self, live, repair):
         kept = await add_play(live, elapsed=210, counted=7500)
         gone = await add_play(live, elapsed=100, counted=900)
@@ -388,7 +409,7 @@ class TestSettings:
     async def test_nothing_found(self, live, admin):
         await add_play(live, elapsed=0, counted=500, stopped_at="unknown")
         check = await admin.get("/api/play-time/check")
-        assert "No play is counted longer than it lasted" in check.text
+        assert "No play needs a repair" in check.text
         assert "1 play skipped" in check.text
         assert 'hx-post="/api/play-time/repairs"' not in check.text
         assert "Nothing was repaired" in (await admin.post("/api/play-time/repairs")).text

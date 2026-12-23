@@ -16,15 +16,17 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import AsyncIterator, Callable, Iterator
+from typing import AsyncIterator, Callable, Iterator, TypeVar
 
 from empulse.activity.session_state import SessionStateTracker
-from empulse.backups import backup_root, create_backup, prune_backups, run_io
+from empulse.backups import backup_root, create_backup, run_io
 from empulse.database import MIN_PLAY_SECONDS
 from empulse.models import HistoryRecord
 from empulse.version import get_version
 
 logger = logging.getLogger("empulse.repair")
+
+T = TypeVar("T")
 
 # Rounding and the time between two polls can add up to a little more.
 TOLERANCE_SECONDS = 60
@@ -97,7 +99,9 @@ def _play_time_limit(started_at: str, stopped_at: str, paused_seconds: int | Non
         limit = int((stop - start).total_seconds()) - (paused_seconds or 0)
     except (TypeError, ValueError):
         return None
-    return limit if limit >= 0 else None
+    if start.year < 1970 or not isinstance(limit, int) or limit < 0:
+        return None
+    return limit
 
 
 def _scan(db: sqlite3.Connection, running_ids: set[int]) -> CheckResult:
@@ -109,7 +113,7 @@ def _scan(db: sqlite3.Connection, running_ids: set[int]) -> CheckResult:
     ):
         counted = row["duration_seconds"] or 0
         limit = _play_time_limit(row["started_at"], row["stopped_at"], row["paused_seconds"])
-        if limit is None or not isinstance(counted, (int, float)):
+        if limit is None or not isinstance(counted, int):
             unusable += 1
         elif counted <= limit + TOLERANCE_SECONDS:
             continue
@@ -163,10 +167,8 @@ class PlayTimeRepair:
                 "Repair %s lowered the play time of %s plays by %s seconds",
                 entry.id, entry.play_count, entry.removed_seconds,
             )
-            try:
-                await run_io(prune_backups, self._db_path, 1, "repair")
-            except Exception:
-                logger.exception("Could not remove the previous repair backup")
+            for old in earlier - {backup}:
+                await run_io(shutil.rmtree, old, True)
             return entry
 
     async def undo(self, repair_id: int) -> UndoResult | None:
@@ -202,7 +204,7 @@ class PlayTimeRepair:
         async with self._busy:
             yield
 
-    async def _write_exclusively(self, change: Callable, *args):
+    async def _write_exclusively(self, change: Callable[..., T], *args) -> T:
         # Held so that no play starts, continues or ends in between: a session keeps
         # its play time in memory and would write the old total back.
         async with self._sessions.lock:
@@ -221,11 +223,11 @@ class PlayTimeRepair:
         finally:
             db.close()
 
-    def _read(self, query: Callable, *args):
+    def _read(self, query: Callable[..., T], *args) -> T:
         with self._connect() as db:
             return query(db, *args)
 
-    def _write(self, change: Callable, *args):
+    def _write(self, change: Callable[..., T], *args) -> T:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
@@ -256,7 +258,10 @@ class PlayTimeRepair:
             [(repair_id, p.history_id, p.old_seconds, p.new_seconds) for p in found.plays],
         )
         count = len(found.plays)
-        return RepairEntry(repair_id, now, count, found.removed_seconds, 0, count)
+        return RepairEntry(
+            id=repair_id, created_at=now, play_count=count,
+            removed_seconds=found.removed_seconds, undone=0, restorable=count,
+        )
 
     @staticmethod
     def _undo(
@@ -286,10 +291,12 @@ class PlayTimeRepair:
 
 
 def _entries(db: sqlite3.Connection) -> list[RepairEntry]:
-    return [RepairEntry(*row) for row in db.execute(
-        """SELECT r.id, r.created_at, COUNT(*), SUM(c.old_seconds - c.new_seconds),
-                  COUNT(c.undone_at),
-                  SUM(c.undone_at IS NULL AND h.duration_seconds IS c.new_seconds)
+    # TOTAL instead of SUM: corrupt huge values would overflow and hide every repair.
+    return [RepairEntry(**row) for row in db.execute(
+        """SELECT r.id, r.created_at, COUNT(*) AS play_count,
+                  CAST(TOTAL(c.old_seconds - c.new_seconds) AS INTEGER) AS removed_seconds,
+                  COUNT(c.undone_at) AS undone,
+                  SUM(c.undone_at IS NULL AND h.duration_seconds IS c.new_seconds) AS restorable
            FROM play_time_repairs r
            JOIN play_time_changes c ON c.repair_id = r.id
            LEFT JOIN history h ON h.id = c.history_id

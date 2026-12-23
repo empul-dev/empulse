@@ -320,10 +320,10 @@ def stage_restore(upload: Path, db_path: Path) -> None:
             shutil.rmtree(staging)
 
 
-def prune_backups(db_path: Path, retention: int, kind: BackupKind = "update") -> None:
-    """Prune only after the change commits, keeping the newest verified snapshots."""
+def prune_backups(db_path: Path, retention: int) -> None:
+    """Prune only after startup commits, keeping the newest verified snapshots."""
     root = backup_root(db_path)
-    candidates = sorted(root.glob(f"{kind}-*"), reverse=True)
+    candidates = sorted(root.glob("update-*"), reverse=True)
     if len(candidates) <= retention:
         return
     valid = []
@@ -338,4 +338,4 @@ def prune_backups(db_path: Path, retention: int, kind: BackupKind = "update") ->
         valid.append(candidate)
     for expired in valid[max(1, retention) :]:
         shutil.rmtree(expired)
-        logger.info("Removed old %s backup %s", kind, expired)
+        logger.info("Removed old upgrade backup %s", expired)
