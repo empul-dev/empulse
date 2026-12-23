@@ -77,6 +77,7 @@ class SessionPoller:
 
             # Sync users
             emby_users = await self.client.get_users()
+            await users_db.mark_and_log_out_removed_users(db, emby_users)
             for u in emby_users:
                 is_admin = u.policy.is_administrator if u.policy else False
                 await users_db.upsert_user(db, {
@@ -85,6 +86,7 @@ class SessionPoller:
                     "is_admin": 1 if is_admin else 0,
                     "thumb_url": self.client.get_user_image_url(u.id) if u.primary_image_tag else None,
                     "last_seen": None,
+                    "server_id": u.server_id,
                 })
 
             # Sync libraries

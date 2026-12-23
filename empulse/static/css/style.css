@@ -1545,6 +1545,7 @@ table a {
 .badge {
     font-family: var(--font-display);
     font-size: 0.65em;
+    white-space: nowrap;
     padding: 0.2em 0.5em;
     border-radius: 4px;
     background: rgba(255,255,255,0.1);
@@ -3316,7 +3317,8 @@ img[loading="lazy"] {
 }
 
 /* User enable/disable toggle */
-.toggle-enabled {
+.toggle-enabled,
+.delete-user {
     padding: 0.25em 0.75em;
     font-size: 0.8em;
     border-radius: 4px;
@@ -3330,6 +3332,11 @@ img[loading="lazy"] {
 .toggle-enabled.disabled {
     background: #555;
     color: #aaa;
+}
+
+.delete-user {
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--danger);
 }
 
 /* Login hint */

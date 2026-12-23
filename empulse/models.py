@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from urllib.parse import quote
 
 from pydantic import BaseModel
@@ -304,11 +305,16 @@ class HistoryRecord(BaseModel):
         return markers
 
 
+# Whether a user is in Emby. other_server: gone together with everyone from the same server
+Presence = Literal["present", "removed", "other_server"]
+
+
 class UserInfo(BaseModel):
     emby_user_id: str
     username: str | None = None
     is_admin: bool = False
     enabled: bool = False
+    presence: Presence = "present"
     thumb_url: str | None = None
     last_seen: str | None = None
     total_plays: int = 0
