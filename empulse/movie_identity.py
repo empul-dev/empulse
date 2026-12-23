@@ -4,7 +4,6 @@ Emby gives every version (4K, 1080p) its own ID, and a new one when a file is
 imported again. Statistics group by the movie key found here instead.
 """
 
-import asyncio
 import logging
 from collections import defaultdict
 from collections.abc import Callable
@@ -15,11 +14,10 @@ import aiosqlite
 from empulse.db import movies as movies_db
 from empulse.db.movies import MovieIdentity
 from empulse.emby.client import EmbyClient
+from empulse.identity_sync import run_hourly
 
 logger = logging.getLogger("empulse.movie_identity")
 
-SYNC_INTERVAL = 3600
-RETRY_INTERVAL = 300
 _MINUTE = 60 * 10_000_000
 
 
@@ -157,14 +155,7 @@ class MovieIdentitySync:
         self.get_db = db_factory
 
     async def run(self) -> None:
-        while True:
-            try:
-                await self.sync()
-                delay = SYNC_INTERVAL
-            except Exception as e:
-                logger.warning("Movie identity sync failed, nothing changed: %s", type(e).__name__)
-                delay = RETRY_INTERVAL
-            await asyncio.sleep(delay)
+        await run_hourly("Movie", self.sync)
 
     async def sync(self) -> int:
         """Returns the number of identities that were added, changed or removed."""

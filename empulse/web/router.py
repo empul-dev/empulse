@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
-from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, stats as stats_db
+from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
 from empulse.period import Period
 from empulse.web.auth import (
@@ -157,6 +157,9 @@ async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> di
 async def item_detail(request: Request, item_id: str, type: str = "", name: str = ""):
     db = get_db()
     as_series = type == "series"
+    if name:
+        # The link can be older than the name the series has now
+        name = await series_db.get_current_name(db, item_id, name)
 
     item_data, status = await _load_item(request, item_id)
     from_history = not item_data

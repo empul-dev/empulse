@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- When a series gets another name in Emby, for example because it was identified again, its earlier plays now follow to the new name in statistics, history and on the series page. Links with the old name keep working. This is checked at startup and every hour and is stored separately: the recorded history is not changed.
+- A series is only renamed if at least one played episode is still in Emby with the same file. Episode titles stay as they were when played.
+- Series rankings load faster.
+
 ## 0.2.23
 
 - A movie now counts once in all statistics, even if it was played in several versions (such as 4K and 1080p) or was imported into Emby again under a new ID. Versions are matched by TMDB or IMDb ID. An ID that no longer exists in Emby, or now belongs to another movie, is matched by the provider ID it had before, or else only if exactly one movie has the same title and year.
