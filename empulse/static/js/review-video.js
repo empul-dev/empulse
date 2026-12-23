@@ -163,7 +163,7 @@
         // Shows what applies to this browser. On an iPhone every browser is Safari underneath.
         showBrowserHints: function () {
             document.getElementById("review-chrome").hidden = /Chrome\//.test(navigator.userAgent);
-            document.getElementById("review-https").hidden = !!window.VideoEncoder;
+            document.getElementById("review-https").hidden = window.isSecureContext;
         }
     };
 })();

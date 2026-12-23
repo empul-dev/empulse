@@ -6,7 +6,7 @@
 - The video is rendered in the browser as an MP4 of about 14 MB and can be shared from there, for example with WhatsApp, Signal or Telegram, or saved. The final card is also available as an image. The video is in German or English. The review plays on its page too, with pause and sound.
 - Over plain HTTP the video is recorded in real time instead, and sharing is replaced by a download. Chrome on a computer or on Android works best: other browsers get a hint, and the page says so if a finished video has no sound, is no MP4 or is too large for messengers.
 - Users: a page for admins creates the videos of several selected users one after another and then offers each one to share or save. Every review can also be watched right there.
-- Admins can hide titles from a user's year in review. The next title moves up, the hours still count, and the title stays hidden if Emby gives it a new name under the same ID.
+- Admins can hide titles from a user's year in review. The next title moves up, the hours still count, and the title stays hidden when its series is renamed in Emby.
 - Dashboard: a banner leads to the year in review in December and January. It can be closed until the next December.
 - Focused fields and menus have a green border instead of a blue one, and "Sign out" is aligned in its menu.
 - The fonts of the video are part of Empulse and are not loaded from Google.

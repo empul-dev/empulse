@@ -41,21 +41,20 @@
     async function make(row, context) {
         var film = null;
         function note(text) { row.note = text; refresh(); }
-        function waiting() { note("Posters are loading. This can take up to a minute."); }
+        function waiting() { note("Loading posters"); }
         row.video = null;
         row.sent = row.outdated = false;
         row.box.disabled = true;
         note("Creating video, 0%");
-        row.element.scrollIntoView({ block: "nearest" });
         try {
             var data = await loadReviewData(row.user, page.dataset.year, waiting);
             film = createReviewFilm(canvas, data, copy);
             await film.load(waiting);
             row.video = await createReviewVideo(film, canvas, context, data, function (p) { note("Creating video, " + p + "%"); });
-            row.note = row.video ? reviewFiles.problems(row.video) : "This browser cannot create a video.";
+            row.note = row.video ? reviewFiles.problems(row.video) : "Not possible here";
         } catch (e) {
             console.error("Year in review video:", e);
-            row.note = "Failed. Select this user to try again.";
+            row.note = "Failed. Try again.";
         }
         if (film) film.close();
         row.box.disabled = false;
@@ -67,7 +66,7 @@
     // A video shows the titles it was made with. After a change it is created again.
     function discard(row) {
         row.video = null;
-        row.note = "Outdated, because you changed its titles.";
+        row.note = "Titles changed";
         row.box.checked = true;
     }
 

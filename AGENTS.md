@@ -90,7 +90,10 @@ Three patterns:
 | `empulse/activity/processor.py` | State transition detection |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
 | `empulse/web/play_time.py` | Settings partials for the play time repair |
-| `empulse/static/js/app.js` | All client-side JS |
+| `empulse/web/review.py` | Year in review: pages, data, hidden titles, dashboard banner |
+| `empulse/db/review.py` | Year in review: queries |
+| `empulse/static/js/app.js` | Client-side JS of every page |
+| `empulse/static/js/review-*.js` | Year in review: `film` (scenes), `gl`, `audio`, `video` (file export), `copy` (texts), `player`, `page` and `batch` (the two pages) |
 | `empulse/templates/base.html` | Base layout template |
 | `pyproject.toml` | Dependencies, pytest config |
 

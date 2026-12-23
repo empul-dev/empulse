@@ -23,6 +23,17 @@
         return h < 10 ? Math.round(h * 10) / 10 : Math.round(h);
     };
 
+    // Reviews with the same scenes share their music, which takes seconds to render.
+    var soundtrack = { plan: "", audio: null };
+    function renderedAudio(plan) {
+        var key = JSON.stringify(plan);
+        if (soundtrack.plan !== key) {
+            soundtrack = { plan: key, audio: renderReviewAudio(plan, BEAT * PACE) };
+            soundtrack.audio.catch(function () { soundtrack.plan = ""; });   // the next one tries again
+        }
+        return soundtrack.audio;
+    }
+
     // Several reviews in a row can hit the request limit. Waiting beats a video without posters.
     async function patientFetch(url, onWait) {
         for (var tries = 0; ; tries++) {
@@ -53,7 +64,7 @@
         var gl = null;
         try { gl = createReviewGL(W, H, C, data.daily, data.hourly, daysInYear); } catch (e) { console.warn("Year in review without WebGL:", e); }
         var seriesArt = [], movieArt = [];   // { image, texture } for each title
-        var frame = 0, soundtrack = null;
+        var frame = 0;
 
         // ---- Timing and text ----------------------------------------------------------------
 
@@ -69,7 +80,7 @@
         }
 
         function font(size, opts) {
-            ctx.font = (opts.body ? (opts.weight || 700) : 900) + " " + size + "px " + (opts.body ? TEXT : DISPLAY);
+            ctx.font = (opts.body ? 700 : 900) + " " + size + "px " + (opts.body ? TEXT : DISPLAY);
         }
         // Draws one line, shrunk and if need be shortened to opts.max. opts.rise slides it out of its baseline.
         function text(str, x, y, size, opts) {
@@ -479,7 +490,7 @@
             still: STILL,   // the moment that shows the whole card
             draw: draw,
             translate: function (next) { copy = next; },
-            audio: function () { return soundtrack || (soundtrack = renderReviewAudio(plan, BEAT * PACE)); },
+            audio: function () { return renderedAudio(plan); },
 
             // Fonts and posters; onWait is called when the server asks for patience.
             load: async function (onWait) {

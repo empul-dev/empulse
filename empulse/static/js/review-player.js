@@ -10,17 +10,20 @@
         var playButton = document.getElementById("review-play"), soundButton = document.getElementById("review-sound");
         var titles = document.getElementById("review-titles");   // only there for admins
         var film = null, data = null, copy = null, opened = 0;
-        // position is where to continue, in seconds. speaker is the AudioContext while sound plays.
-        var playing = false, position = 0, sound = false, speaker = null;
+        // position is where to continue, in seconds; turn changes with every play and pause.
+        var playing = false, position = 0, sound = false, turn = 0;
+        // Made in the click that turns the sound on and then kept: Safari blocks one made later.
+        var speaker = null, source = null;
 
         function label() {
             playButton.textContent = playing ? "Pause" : "Play";
             soundButton.textContent = sound ? "Turn sound off" : "Turn sound on";
         }
         function pause() {
+            turn++;
             playing = false;
             if (film) film.stop();
-            if (speaker) { speaker.close(); speaker = null; }
+            if (source) { source.stop(); source = null; speaker.suspend(); }
             label();
         }
         // Shows the card at the end; the next play starts from the beginning.
@@ -33,24 +36,24 @@
             pause();
             playing = true;
             label();
-            var from = position, clock;
-            if (sound) {
-                var mine = speaker = new AudioContext();
-                var buffer = await film.audio();
-                if (speaker !== mine) return;   // paused in the meantime
-                var source = new AudioBufferSourceNode(mine, { buffer: buffer });
-                source.connect(mine.destination);
-                source.start(0, from);
-                var heard = mine.currentTime;
-                clock = function () { return mine.currentTime - heard; };
-            } else {
-                var start = performance.now();
-                clock = function () { return (performance.now() - start) / 1000; };
-            }
-            film.play(function () { return (position = from + clock()); }, function () {
+            var mine = turn, from = position, since = performance.now();
+            var clock = function () { return from + (performance.now() - since) / 1000; };
+            film.play(function () { return (position = clock()); }, function () {
                 position = 0;
                 pause();
             });
+            if (!sound) return;
+            // Rendering the music can take seconds. The picture goes on and the music joins in.
+            soundButton.textContent = "Loading sound";
+            var buffer = await film.audio();
+            if (mine === turn) await speaker.resume();
+            if (mine !== turn) return;   // paused or closed in the meantime
+            source = new AudioBufferSourceNode(speaker, { buffer: buffer });
+            source.connect(speaker.destination);
+            var joined = position, heard = speaker.currentTime;
+            source.start(0, joined);
+            clock = function () { return joined + speaker.currentTime - heard; };
+            label();
         }
         function toggle() {
             if (playing) pause();
@@ -109,7 +112,7 @@
                 if (mine !== opened) return false;
             } catch (e) {
                 console.error(e);
-                if (mine === opened) hint.textContent = "The review could not be loaded.";
+                if (mine === opened) hint.textContent = "The review could not be loaded. Reload the page to try again.";
                 return false;
             }
             canvas.setAttribute("aria-label", "Year in review " + data.year + " of " + data.username + ": " +
@@ -118,7 +121,6 @@
             hint.textContent = "";
             setBusy(false);
             showCard();
-            canvas.dataset.ready = "1";
             return true;
         }
         function close() {
@@ -127,13 +129,15 @@
             if (film) film.close();
             film = null;
             canvas.width = canvas.width;   // clears the last picture
-            delete canvas.dataset.ready;
+            hint.textContent = "";
+            if (titles) titles.hidden = true;
         }
 
         playButton.addEventListener("click", toggle);
         canvas.addEventListener("click", function () { if (!playButton.disabled) toggle(); });
         soundButton.addEventListener("click", function () {
             sound = !sound;
+            speaker = speaker || new AudioContext();
             if (playing || sound) play();
             else label();
         });

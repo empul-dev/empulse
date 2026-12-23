@@ -199,14 +199,15 @@ CREATE TABLE IF NOT EXISTS series_identity (
     PRIMARY KEY (series_id, series_name)
 );
 
--- Titles an admin keeps out of a user's year in review: series name or movie key, and the
--- Emby ID, by which the title is found again when it gets another name or key.
+-- Titles an admin keeps out of a user's year in review, stored as they were played: movie or
+-- series ID with the title, for movies also the year. The identity tables know the current one.
 CREATE TABLE IF NOT EXISTS review_hidden (
     user_id TEXT NOT NULL,
     item_type TEXT NOT NULL,
-    title_key TEXT NOT NULL,
-    emby_id TEXT,
-    PRIMARY KEY (user_id, item_type, title_key)
+    item_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    year INTEGER NOT NULL,
+    PRIMARY KEY (user_id, item_type, item_id, title, year)
 );
 """ + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
 

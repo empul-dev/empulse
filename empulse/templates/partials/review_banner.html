@@ -1,7 +1,7 @@
 <section id="review-banner" class="review-banner" aria-label="Year in review {{ review_banner.year }}" hidden>
     <div class="review-beams" aria-hidden="true"><i></i><i></i><i></i></div>
     <strong>{{ review_banner.year }}</strong>
-    <div class="review-banner-text">
+    <div>
         <p>{{ "The year in review is here" if current_user.role == "admin" else "Your year in review is here" }}</p>
         <a class="settings-btn settings-btn-primary" href="{{ review_banner.url }}">Watch</a>
     </div>

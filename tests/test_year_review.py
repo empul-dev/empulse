@@ -175,14 +175,28 @@ async def test_title_stays_hidden_without_the_play_it_was_hidden_with(db):
 async def test_title_stays_hidden_under_a_new_name(db):
     await _series_play(db, 2025, "a1", "Old Name", "s1")
     assert await review_db.hide_title(db, "u1", await _play_id(db, "a1"))
-    # Known by its ID even before the hourly sync links both names, and then by the new name.
     await _series_play(db, 2026, "a2", "New Name", "s1")
-    assert (await _names(db))[0] == (await _names(db, 2026))[0] == []
     await db.execute("INSERT INTO series_identity VALUES ('s1', 'Old Name', 'New Name')")
     assert (await _names(db))[0] == (await _names(db, 2026))[0] == []
 
     assert await review_db.show_title(db, "u1", await _play_id(db, "a2"))
     assert (await _names(db))[0] == ["New Name"]
+
+
+async def test_hiding_does_not_affect_another_title_with_the_same_emby_id(db):
+    # Another Emby server gives the same IDs to other titles, see ADR 0002 and 0003.
+    await _series_play(db, 2025, "a1", "Old Show", "50")
+    await _series_play(db, 2026, "a2", "Other Show", "50")
+    await _play(db, "2025-02-01T20:00:00+00:00", item="7", name="Heat")
+    await _play(db, "2026-02-01T20:00:00+00:00", item="7", name="Dune")
+    await db.execute("INSERT INTO movie_identity VALUES ('7', 'Heat', 0, 'tmdb:1', '7', 'emby', '', 0)")
+    await db.execute("INSERT INTO movie_identity VALUES ('7', 'Dune', 0, 'tmdb:2', '7', 'emby', '', 1)")
+    for title in ("Old Show", "Heat"):
+        row = await (await db.execute("SELECT id FROM history WHERE ? IN (series_name, item_name)", [title])).fetchone()
+        assert await review_db.hide_title(db, "u1", row[0])
+
+    assert (await _names(db))[:2] == ([], [])
+    assert (await _names(db, 2026))[:2] == (["Other Show"], ["Dune"])
 
 
 async def test_movie_stays_hidden_once_it_is_identified(db):
