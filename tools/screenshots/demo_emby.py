@@ -9,7 +9,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from titles import TITLES, UNPLAYED
 
-POSTERS = Path(os.environ["DEMO_POSTERS"])
+POSTER_DIR = Path(os.environ["DEMO_POSTERS"])
+POSTERS = {item_id: POSTER_DIR / f"{item_id}.jpg" for item_id in TITLES}
 USERS = ["Mia", "Jonas", "Priya", "Tom", "Elena", "Noah", "Sofia", "Leo"]
 SERVER = "demo-server"
 OVERVIEW = (
@@ -64,8 +65,10 @@ SESSIONS = [
 async def answer(path: str, request: Request) -> Response:
     query = request.query_params
     if path.startswith("Items/") and "Images/Primary" in path:
-        poster = POSTERS / f"{path.split('/')[1]}.jpg"
-        return FileResponse(poster) if poster.is_file() else Response(status_code=404)
+        poster = POSTERS.get(path.split("/")[1])
+        if poster is None or not poster.is_file():
+            return Response(status_code=404)
+        return FileResponse(poster)
     if path == "Sessions":
         return JSONResponse(SESSIONS)
     if path == "Users":
