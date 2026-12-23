@@ -153,6 +153,37 @@ async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> di
     return item
 
 
+def _default_review_year(years: list[int], now: datetime) -> int | None:
+    """The newest year, but not a running one before November if there is an older one."""
+    if len(years) > 1 and years[0] == now.year and now.month < 11:
+        return years[1]
+    return years[0] if years else None
+
+
+@router.get("/users/{user_id}/review")
+async def user_review(request: Request, user_id: str, year: int | None = None):
+    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+        return forbidden
+    db = get_db()
+    tz = display_tz(request)
+    user_data = await users_db.get_user(db, user_id)
+    years = await stats_db.get_review_years(db, user_id, tz)
+    if year not in years:
+        year = _default_review_year(years, datetime.now(timezone.utc))
+    cursor = await db.execute("SELECT server_name FROM server_info WHERE id = 1")
+    server = await cursor.fetchone()
+    review = None
+    if year is not None:
+        review = {
+            **await stats_db.get_year_review(db, user_id, year, tz),
+            "username": (user_data or {}).get("username") or "Unknown",
+            "server_name": server["server_name"] if server else None,
+        }
+    return templates.TemplateResponse(request, "review.html", {
+        "active": "users", "user_id": user_id, "years": years, "review": review,
+    })
+
+
 @router.get("/item/{item_id}")
 async def item_detail(request: Request, item_id: str, type: str = "", name: str = ""):
     db = get_db()

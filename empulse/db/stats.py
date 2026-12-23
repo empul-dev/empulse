@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta, timezone
+from itertools import accumulate
 
 import aiosqlite
 
@@ -392,11 +393,16 @@ async def get_user_plays_by_type(
     return [dict(r) for r in rows]
 
 
+# One movie across its versions, or one series across its episodes.
+_TITLE_KEY = """CASE WHEN h.item_type = 'Movie' THEN h.movie_key
+                         ELSE COALESCE(h.series_name, h.item_name) END"""
+
+
 async def get_user_most_watched(
     db: aiosqlite.Connection, user_id: str, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT
+        f"""SELECT
                COALESCE(h.series_name, h.item_name) as title,
                COALESCE(
                    (
@@ -417,13 +423,134 @@ async def get_user_most_watched(
                MAX(started_at) as last_play
            FROM counted_plays h
            WHERE h.user_id = ? AND h.started_at >= ? AND started_at < ?
-           GROUP BY CASE WHEN h.item_type = 'Movie' THEN h.movie_key
-                         ELSE COALESCE(h.series_name, h.item_name) END
+           GROUP BY {_TITLE_KEY}
            ORDER BY plays DESC LIMIT ?""",
         [user_id, *period.bounds, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
+
+
+async def get_review_years(
+    db: aiosqlite.Connection, user_id: str, tz: str = "UTC"
+) -> list[int]:
+    """Local calendar years in which the user has counted plays, newest first."""
+    cursor = await db.execute(
+        """SELECT DISTINCT CAST(substr(local_date(started_at, ?), 1, 4) AS INTEGER)
+           FROM counted_plays WHERE user_id = ? ORDER BY 1 DESC""",
+        [tz, user_id],
+    )
+    return [r[0] for r in await cursor.fetchall()]
+
+
+def _longest_streak(daily: list[int]) -> int:
+    best = run = 0
+    for seconds in daily:
+        run = run + 1 if seconds else 0
+        best = max(best, run)
+    return best
+
+
+def _daypart(hourly: list[int]) -> str:
+    """The part of the day with the most play time (hours in the display timezone)."""
+    total = sum(hourly) or 1
+    parts = {
+        "night": sum(hourly[:5]) + hourly[23],
+        "dawn": sum(hourly[5:11]),
+        "day": sum(hourly[11:17]),
+        "dusk": sum(hourly[17:23]),
+    }
+    # Nearly everyone peaks in the evening, so a third of the time at night wins.
+    if parts["night"] / total >= 1 / 3:
+        return "night"
+    return max(parts, key=parts.get)
+
+
+async def _review_titles(
+    db: aiosqlite.Connection, user_id: str, period: Period, limit: int = 5
+) -> list[dict]:
+    """The titles with the most play time, each with its running total per month."""
+    cursor = await db.execute(
+        f"""SELECT {_TITLE_KEY} as title_key,
+                   CAST(substr(local_date(h.started_at, ?), 6, 2) AS INTEGER) as month,
+                   COALESCE(h.series_name, h.item_name) as title,
+                   COALESCE(NULLIF(h.series_id, ''), h.link_id) as poster_id,
+                   COUNT(*) as plays,
+                   SUM(h.duration_seconds) as seconds,
+                   MAX(h.started_at) as last_play
+            FROM counted_plays h
+            WHERE h.user_id = ? AND h.started_at >= ? AND h.started_at < ?
+            GROUP BY 1, 2 ORDER BY last_play""",
+        [period.tz, user_id, *period.bounds],
+    )
+    titles: dict[str, dict] = {}
+    for row in await cursor.fetchall():
+        entry = titles.setdefault(
+            row["title_key"], {"plays": 0, "seconds": 0, "months": [0] * period.last_day.month}
+        )
+        entry["title"] = row["title"] or "Unknown"
+        entry["poster_id"] = row["poster_id"]
+        entry["plays"] += row["plays"]
+        entry["seconds"] += row["seconds"]
+        entry["months"][row["month"] - 1] = row["seconds"]
+    top = sorted(titles.values(), key=lambda e: e["seconds"], reverse=True)[:limit]
+    return [{**e, "months": list(accumulate(e["months"]))} for e in top]
+
+
+async def get_year_review(
+    db: aiosqlite.Connection,
+    user_id: str,
+    year: int,
+    tz: str = "UTC",
+    now: datetime | None = None,
+) -> dict:
+    """A user's calendar year in the display timezone; a running year ends today."""
+    now = now or datetime.now(timezone.utc)
+    last_day = min(date(year, 12, 31), now.astimezone(_zone(tz)).date())
+    period = Period((last_day - date(year, 1, 1)).days + 1, tz, last_day)
+    bounds = [user_id, *period.bounds]
+
+    cursor = await db.execute(
+        """SELECT COUNT(*) as plays,
+                  COALESCE(SUM(duration_seconds), 0) as seconds,
+                  COALESCE(SUM(item_type = 'Movie'), 0) as movies,
+                  COALESCE(SUM(item_type = 'Episode'), 0) as episodes
+           FROM counted_plays
+           WHERE user_id = ? AND started_at >= ? AND started_at < ?""",
+        bounds,
+    )
+    totals = dict(await cursor.fetchone())
+
+    cursor = await db.execute(
+        """SELECT local_date(started_at, ?) as date, SUM(duration_seconds) as seconds
+           FROM counted_plays
+           WHERE user_id = ? AND started_at >= ? AND started_at < ?
+           GROUP BY 1""",
+        [tz, *bounds],
+    )
+    rows = [dict(r) for r in await cursor.fetchall()]
+    daily = [d["seconds"] for d in period.fill_days(rows, seconds=0)]
+
+    cursor = await db.execute(
+        """SELECT local_hour(started_at, ?) as hour, SUM(duration_seconds) as seconds
+           FROM counted_plays
+           WHERE user_id = ? AND started_at >= ? AND started_at < ?
+           GROUP BY 1""",
+        [tz, *bounds],
+    )
+    by_hour = {r["hour"]: r["seconds"] for r in await cursor.fetchall()}
+    hourly = [by_hour.get(h, 0) for h in range(24)]
+
+    return {
+        "year": year,
+        **totals,
+        "daily": daily,
+        "hourly": hourly,
+        "days_active": sum(1 for s in daily if s),
+        "longest_streak": _longest_streak(daily),
+        "daypart": _daypart(hourly),
+        "top_titles": await _review_titles(db, user_id, period),
+    }
 
 
 async def get_library_stats(

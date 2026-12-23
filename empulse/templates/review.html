@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Year in review — Empulse{% endblock %}
+
+{% block content %}
+{% if review %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=Hanken+Grotesk:wght@700&display=swap">
+<script type="application/json" id="review-data">{{ review | tojson }}</script>
+<div class="review-page">
+    <canvas id="review-canvas" width="1080" height="1920" role="img"></canvas>
+    <div class="review-actions">
+        <h1 id="review-heading"></h1>
+        <p id="review-hint"></p>
+        <div class="review-row">
+            <select id="review-year" aria-label="Year">
+                {% for y in years %}<option value="{{ y }}" {% if y == review.year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+            </select>
+            <select id="review-lang" aria-label="Language">
+                <option value="de">Deutsch</option>
+                <option value="en">English</option>
+            </select>
+        </div>
+        <button id="review-video"></button>
+        <button id="review-save" class="secondary" hidden></button>
+        <button id="review-image" class="secondary"></button>
+        <button id="review-replay" class="outline"></button>
+    </div>
+</div>
+{% else %}
+<p class="empty-state">No plays yet, so there is no year to review. It appears here after the first play.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if review %}
+<script nonce="{{ csp_nonce }}" src="/static/js/review-gl.js?v={{ cache_v }}"></script>
+<script nonce="{{ csp_nonce }}" src="/static/js/review-audio.js?v={{ cache_v }}"></script>
+<script nonce="{{ csp_nonce }}" src="/static/js/review.js?v={{ cache_v }}"></script>
+{% endif %}
+{% endblock %}

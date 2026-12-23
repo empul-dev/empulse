@@ -20,6 +20,14 @@ _Avoid_: time range, window, rolling N×24h, days
 The period of the same length that ends where a period begins, used for comparison.
 _Avoid_: last period, prior window
 
+**Review year**:
+A calendar year in the display timezone, shown in the year in review. A running year ends today.
+_Avoid_: period (always ends today), last 365 days
+
+**Daypart**:
+The part of the day in which a user has the most play time: night, dawn, day or dusk.
+_Avoid_: viewer type (a viewer is a role)
+
 ## Movies
 
 **Version**:

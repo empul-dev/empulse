@@ -3428,3 +3428,17 @@ img[loading="lazy"] {
     border-color: #ef5350;
     background: rgba(239, 83, 80, 0.1);
 }
+
+/* Year in review */
+.review-link { display: inline-block; margin-top: 12px; color: var(--accent); font-weight: 600; }
+.review-page { display: grid; grid-template-columns: auto minmax(220px, 300px); gap: 40px; justify-content: center; align-items: center; padding-top: 24px; }
+.review-page canvas { display: block; height: min(80vh, 860px); width: auto; aspect-ratio: 9 / 16; border-radius: 6px; background: #000; }
+.review-actions { display: flex; flex-direction: column; gap: 12px; }
+.review-actions h1 { font-size: 1.6rem; margin: 0; }
+.review-actions p { margin: 0 0 8px; color: var(--text-secondary); font-size: 0.9rem; }
+.review-actions select, .review-actions button { margin: 0; width: 100%; }
+.review-row { display: flex; gap: 12px; }
+@media (max-width: 760px) {
+    .review-page { grid-template-columns: minmax(0, 420px); gap: 24px; }
+    .review-page canvas { width: 100%; height: auto; }
+}
