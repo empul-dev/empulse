@@ -1,0 +1,88 @@
+"""Emby with the invented library and three streams."""
+
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+from titles import TITLES, UNPLAYED
+
+POSTERS = Path(os.environ["DEMO_POSTERS"])
+USERS = ["Mia", "Jonas", "Priya", "Tom", "Elena", "Noah", "Sofia", "Leo"]
+SERVER = "demo-server"
+OVERVIEW = (
+    "The crew of a repair ship is the last to leave a station above Saturn. Then someone on board answers a call "
+    "that nobody else can hear, and the way home gets longer with every episode."
+)
+MINUTE = 60 * 10_000_000
+
+app = FastAPI()
+
+
+def added(days: float) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+CATALOG = [
+    {"Id": key, "Name": name, "Type": kind, "ProductionYear": year, "RunTimeTicks": minutes * MINUTE,
+     "DateCreated": added(1 + i * 1.7), "PremiereDate": f"{year}-03-14T00:00:00Z", "CommunityRating": 6.8 + i % 5 * 0.4,
+     "Overview": OVERVIEW if name == "Last Orbit" else ""}
+    for i, (key, (name, kind, year, minutes, _)) in enumerate(reversed(TITLES.items()))
+] + [
+    {"Id": str(300 + i), "Name": name, "Type": kind, "ProductionYear": year, "Overview": overview,
+     "DateCreated": added(40 + i * 23), "PremiereDate": f"{year}-{1 + i * 5 % 12:02d}-{3 + i:02d}T00:00:00Z"}
+    for i, (name, kind, year, overview) in enumerate(UNPLAYED)
+]
+
+
+def stream(user: int, key: str, client: str, device: str, ip: str, position: int, transcode: dict | None = None, **item) -> dict:
+    name, kind, year, minutes, _ = TITLES[key]
+    video = {"Type": "Video", "Codec": "hevc", "Width": 3840, "Height": 2160, "BitRate": 18_000_000, "RealFrameRate": 24}
+    playing = {"Id": key, "Name": name, "Type": kind, "ProductionYear": year, "RunTimeTicks": minutes * MINUTE,
+               "Container": "mkv", "MediaStreams": [video, {"Type": "Audio", "Codec": "eac3", "Channels": 6}], **item}
+    return {
+        "Id": f"s{user}", "UserId": f"u{user}", "UserName": USERS[user], "Client": client, "DeviceName": device,
+        "DeviceId": f"d{user}", "RemoteEndPoint": ip, "NowPlayingItem": playing,
+        "PlayState": {"PositionTicks": position * MINUTE, "PlayMethod": "Transcode" if transcode else "DirectPlay"},
+        "TranscodingInfo": transcode,
+    }
+
+
+SESSIONS = [
+    stream(0, "103", "Emby for LG", "Living room", "192.168.1.20", 21, Id="1030", Name="Signal Lost", Type="Episode",
+           SeriesName="Last Orbit", SeriesId="103", ParentIndexNumber=2, IndexNumber=4),
+    stream(3, "201", "Emby for iOS", "iPad", "100.101.12.7", 74, transcode={
+        "VideoCodec": "h264", "AudioCodec": "aac", "Container": "ts", "Bitrate": 8_000_000, "Width": 1920, "Height": 1080,
+        "IsVideoDirect": False, "IsAudioDirect": False, "TranscodeReasons": ["ContainerBitrateExceedsLimit"]}),
+    stream(4, "206", "Emby for Android TV", "Bedroom", "192.168.1.34", 38),
+]
+
+
+@app.get("/{path:path}")
+async def answer(path: str, request: Request) -> Response:
+    query = request.query_params
+    if path.startswith("Items/") and "Images/Primary" in path:
+        poster = POSTERS / f"{path.split('/')[1]}.jpg"
+        return FileResponse(poster) if poster.is_file() else Response(status_code=404)
+    if path == "Sessions":
+        return JSONResponse(SESSIONS)
+    if path == "Users":
+        return JSONResponse([{"Id": f"u{i}", "Name": name, "ServerId": SERVER, "Policy": {"IsAdministrator": i == 0}}
+                             for i, name in enumerate(USERS)])
+    if path == "System/Info":
+        return JSONResponse({"ServerName": "Demo", "Version": "4.9", "Id": SERVER})
+    if path == "Library/VirtualFolders":
+        return JSONResponse([{"Id": "1", "Name": "Movies", "CollectionType": "movies"},
+                             {"Id": "2", "Name": "Series", "CollectionType": "tvshows"}])
+    if path == "Items":
+        types = (query.get("IncludeItemTypes") or "Movie,Series").replace("Episode", "Series").split(",")
+        found = [i for i in CATALOG if i["Type"] in types]
+        if query.get("Ids"):
+            found = [i for i in CATALOG if i["Id"] in query["Ids"].split(",")]
+        if query.get("SortBy") == "DateCreated":
+            found.sort(key=lambda i: i["DateCreated"], reverse=True)
+        start = int(query.get("StartIndex", 0))
+        return JSONResponse({"Items": found[start:start + int(query.get("Limit", 100))], "TotalRecordCount": len(found)})
+    return Response(status_code=404)
