@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.responses import Response
 
 from empulse.app import templates
+from empulse.database import MIN_PLAY_SECONDS
 from empulse.play_time_repair import PlayTimeRepair, RepairError
 from empulse.web.deps import admin_only
 
@@ -28,7 +29,7 @@ def _result(request: Request, **context) -> Response:
 @router.get("/check")
 async def check(request: Request, repair: PlayTimeRepair = Depends(get_repair)):
     return templates.TemplateResponse(
-        request, "partials/play_time_check.html", {"found": await repair.check()}
+        request, "partials/play_time_check.html", {"found": await repair.check(), "min_minutes": MIN_PLAY_SECONDS // 60},
     )
 
 

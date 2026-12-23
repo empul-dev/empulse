@@ -9,8 +9,10 @@ import pytest
 import pytest_asyncio
 
 from empulse import database
+from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
 from empulse.backups import backup_root, validate_backup
+from empulse.emby.models import EmbySessionInfo
 from empulse.play_time_repair import PlayTimeRepair, RepairError
 from empulse.web.auth import COOKIE_NAME, create_session_token, hash_token
 from tests.test_web import client  # noqa: F401
@@ -101,8 +103,19 @@ class TestCheck:
         await add_play(live, elapsed=0, counted=500, started_at="")
         await add_play(live, elapsed=100, counted=500, paused=400)
         await add_play(live, elapsed=-100, counted=500)
+        await add_play(live, elapsed=0, counted=20, stopped_at="unknown")
         found = await repair.check()
-        assert (found.plays, found.unusable) == ([], 4)
+        assert (found.plays, found.unusable) == ([], 5)
+
+    async def test_malformed_rows_do_not_stop_the_check(self, live, repair):
+        """SQLite stores any type, for example in a restored database."""
+        await add_play(live, elapsed=100, counted="abc")
+        await add_play(live, elapsed=100, counted=500, paused="abc")
+        await add_play(live, elapsed=100, counted=500, series_name="Show",
+                       season_number="abc", episode_number=1)
+        found = await repair.check()
+        assert ([p.title for p in found.plays], found.unusable) == (["Some Movie"], 2)
+        assert (await repair.repair()).play_count == 1
 
     async def test_times_without_offset_are_utc(self, live, repair):
         await add_play(live, elapsed=0, counted=5000, started_at="2026-05-01T20:00:00",
@@ -121,7 +134,7 @@ class TestRepair:
 
         result = await repair.repair()
 
-        assert (result.plays, result.removed_seconds) == (1, 7290)
+        assert (result.play_count, result.removed_seconds) == (1, 7290)
         assert await history(live) == expected
         assert await counted(live, wrong) == 210
         assert (await repair.check()).plays == []
@@ -167,7 +180,7 @@ class TestRepair:
         assert await history(live) == before
         assert await repair.log() == []
 
-    async def test_failure_half_way_changes_nothing(self, live, repair):
+    async def test_failure_half_way_changes_nothing(self, live, repair, tmp_path):
         await add_play(live, elapsed=210, counted=7500)
         last = await add_play(live, elapsed=210, counted=7500)
         await live.execute(
@@ -179,6 +192,40 @@ class TestRepair:
             await repair.repair()
         assert await history(live) == before
         assert await repair.log() == []
+        assert repair_backups(tmp_path) == []
+
+    async def test_keeps_the_last_backup_if_playback_starts_meanwhile(
+        self, live, repair, sessions, tmp_path
+    ):
+        await add_play(live, elapsed=210, counted=7500)
+        await repair.repair()
+        kept = repair_backups(tmp_path)
+        play = await add_play(live, elapsed=210, counted=7500)
+        async with sessions.lock:
+            task = asyncio.create_task(repair.repair())
+            while len(repair_backups(tmp_path)) < 2:
+                await asyncio.sleep(0.01)
+            sessions.update_session("k", {"progress_ticks": 0})
+            sessions.set_history_id("k", play)
+        assert await task is None
+        assert repair_backups(tmp_path) == kept
+
+    async def test_cancelled_request_keeps_the_backup_of_a_finished_repair(
+        self, live, repair, tmp_path
+    ):
+        play = await add_play(live, elapsed=210, counted=7500)
+        await live.execute("UPDATE history SET user_name = user_name")  # makes the repair wait
+        task = asyncio.create_task(repair.repair())
+        while not repair_backups(tmp_path):
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.1)
+        task.cancel()
+        await asyncio.sleep(0.05)
+        await live.commit()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert await counted(live, play) == 210
+        assert len(repair_backups(tmp_path)) == 1
 
     async def test_skips_plays_that_are_running(self, live, repair, sessions):
         play = await add_play(live, elapsed=210, counted=7500)
@@ -221,7 +268,7 @@ class TestRepair:
                 await repair.repair()
             with pytest.raises(RepairError):
                 await repair.undo(1)
-        assert (await first).plays == 1
+        assert (await first).play_count == 1
 
 
 class TestUndo:
@@ -281,7 +328,7 @@ class TestLog:
         [entry] = await repair.log()
         changes = await repair.changes(done.id)
 
-        assert (entry.plays, entry.removed_seconds, entry.restorable) == (2, 8090, 1)
+        assert (entry.play_count, entry.removed_seconds, entry.restorable) == (2, 8090, 1)
         assert [(c.history_id, c.old_seconds, c.new_seconds, c.title) for c in changes] == [
             (kept, 7500, 210, "Some Movie"), (gone, 900, 100, None)]
 
@@ -344,7 +391,7 @@ class TestSettings:
         assert "No play is counted longer than it lasted" in check.text
         assert "1 play skipped" in check.text
         assert 'hx-post="/api/play-time/repairs"' not in check.text
-        assert "nothing to repair" in (await admin.post("/api/play-time/repairs")).text
+        assert "Nothing was repaired" in (await admin.post("/api/play-time/repairs")).text
 
     async def test_failure_is_shown(self, live, admin, monkeypatch):
         await add_play(live, elapsed=210, counted=7500)
@@ -385,3 +432,27 @@ class TestSettings:
             "/api/play-time/repairs", headers={"Origin": "http://evil.example"})
         assert response.status_code == 403
         assert await counted(live, play) == 7500
+
+
+async def test_a_repaired_play_continues_from_the_repaired_value(live, repair, sessions):
+    now = datetime.now(timezone.utc)
+    play = await add_play(
+        live, elapsed=0, counted=5000, runtime_ticks=7200 * 10**7, progress_ticks=5000 * 10**7,
+        started_at=(now - timedelta(seconds=1000)).isoformat(),
+        stopped_at=(now - timedelta(seconds=600)).isoformat())
+    done = await repair.repair()
+    playing = EmbySessionInfo(
+        Id="s", UserId="u1", UserName="Ann", DeviceId="d",
+        NowPlayingItem={"Id": "i1", "Name": "Some Movie", "Type": "Movie",
+                        "RunTimeTicks": 7200 * 10**7},
+        PlayState={"PositionTicks": 5000 * 10**7, "IsPaused": False})
+    processor = ActivityProcessor(sessions, lambda: live)
+
+    await processor.process_sessions([playing])
+    assert (await repair.undo(done.id)).skipped == 1  # running
+    [session] = sessions.get_all_sessions()
+    session["active_seconds"] = 100.0
+    await processor.process_sessions([])
+
+    assert await counted(live, play) == pytest.approx(500, abs=2)
+    assert (await repair.undo(done.id)).skipped == 1  # changed since

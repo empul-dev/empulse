@@ -4,7 +4,7 @@
     {{ count_plays(found.plays | length) }} counted longer than possible,
     {{ duration(found.removed_seconds) }} too much in total.
     {% if found.no_longer_counted %}
-    {{ count_plays(found.no_longer_counted) }} would fall below 10 minutes and no longer count in statistics.
+    {{ count_plays(found.no_longer_counted) }} would fall below {{ min_minutes }} minutes and no longer count in statistics.
     {% endif %}
 </p>
 {% else %}

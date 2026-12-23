@@ -2,9 +2,9 @@
 {% if error %}
 <p class="error">{{ error }}</p>
 {% elif not done %}
-<p class="success">There is nothing to repair.</p>
+<p class="success">Nothing was repaired: no play that is not running is counted longer than it lasted.</p>
 {% elif action == "repair" %}
-<p class="success">{{ plays(done.plays) }} repaired, {{ duration(done.removed_seconds) }} removed.</p>
+<p class="success">{{ plays(done.play_count) }} repaired, {{ duration(done.removed_seconds) }} removed.</p>
 {% else %}
 <p class="success">{{ plays(done.restored) }} restored.
     {% if done.skipped %}{{ plays(done.skipped) }} left as is: running, deleted or changed since the repair.{% endif %}

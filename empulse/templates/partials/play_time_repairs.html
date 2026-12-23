@@ -3,7 +3,7 @@
 <div class="play-time-repair">
     <details>
         <summary hx-get="/api/play-time/repairs/{{ r.id }}" hx-trigger="click once" hx-target="next .play-time-changes">
-            {{ r.created_at | fmt_datetime(display) }}: {{ plays(r.plays) }}, {{ duration(r.removed_seconds) }} removed{% if r.undone %}, {{ r.undone }} undone{% endif %}
+            {{ r.created_at | fmt_datetime(display) }}: {{ plays(r.play_count) }}, {{ duration(r.removed_seconds) }} removed{% if r.undone %}, {{ r.undone }} undone{% endif %}
         </summary>
         <div class="play-time-changes"></div>
     </details>

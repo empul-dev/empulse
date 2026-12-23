@@ -13,9 +13,11 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, Literal
 
 logger = logging.getLogger("empulse.backups")
+
+BackupKind = Literal["update", "repair"]
 
 
 async def run_io(function: Callable[..., Any], *args: Any) -> Any:
@@ -180,7 +182,7 @@ def create_backup(
     source_version: str | None,
     target_version: str,
     secret_key: str,
-    kind: str,
+    kind: BackupKind,
 ) -> Path:
     """Create or reuse a verified snapshot in a ``<kind>-*`` directory."""
     root = backup_root(db_path)
@@ -318,7 +320,7 @@ def stage_restore(upload: Path, db_path: Path) -> None:
             shutil.rmtree(staging)
 
 
-def prune_backups(db_path: Path, retention: int, kind: str = "update") -> None:
+def prune_backups(db_path: Path, retention: int, kind: BackupKind = "update") -> None:
     """Prune only after the change commits, keeping the newest verified snapshots."""
     root = backup_root(db_path)
     candidates = sorted(root.glob(f"{kind}-*"), reverse=True)

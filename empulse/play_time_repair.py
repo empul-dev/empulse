@@ -10,6 +10,7 @@ poller could land in the middle of a repair.
 
 import asyncio
 import logging
+import shutil
 import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import AsyncIterator, Callable, Iterator
 
 from empulse.activity.session_state import SessionStateTracker
-from empulse.backups import create_backup, prune_backups, run_io
+from empulse.backups import backup_root, create_backup, prune_backups, run_io
 from empulse.database import MIN_PLAY_SECONDS
 from empulse.models import HistoryRecord
 from empulse.version import get_version
@@ -27,8 +28,6 @@ logger = logging.getLogger("empulse.repair")
 
 # Rounding and the time between two polls can add up to a little more.
 TOLERANCE_SECONDS = 60
-
-_TITLE_COLUMNS = "item_name, series_name, season_number, episode_number, year"
 
 
 class RepairError(Exception):
@@ -65,7 +64,7 @@ class CheckResult:
 class RepairEntry:
     id: int
     created_at: str
-    plays: int
+    play_count: int
     removed_seconds: int
     undone: int
     restorable: int  # plays that still have the repaired value
@@ -78,9 +77,14 @@ class UndoResult:
 
 
 def _title(row: sqlite3.Row) -> str:
-    return HistoryRecord(
-        id=0, session_key="", **{name: row[name] for name in _TITLE_COLUMNS.split(", ")}
-    ).title_short
+    try:
+        return HistoryRecord(
+            id=0, session_key="", item_name=row["item_name"], series_name=row["series_name"],
+            season_number=row["season_number"], episode_number=row["episode_number"],
+            year=row["year"],
+        ).title_short
+    except ValueError:  # malformed row
+        return str(row["item_name"])
 
 
 def _play_time_limit(started_at: str, stopped_at: str, paused_seconds: int | None) -> int | None:
@@ -99,21 +103,22 @@ def _play_time_limit(started_at: str, stopped_at: str, paused_seconds: int | Non
 def _scan(db: sqlite3.Connection, running_ids: set[int]) -> CheckResult:
     plays, unusable, running = [], 0, 0
     for row in db.execute(
-        f"SELECT id, user_name, started_at, stopped_at, duration_seconds, paused_seconds, "
-        f"{_TITLE_COLUMNS} FROM history WHERE duration_seconds > ? ORDER BY started_at DESC, id DESC",
-        [TOLERANCE_SECONDS],  # shorter ones can never exceed the limit
+        """SELECT id, user_name, started_at, stopped_at, duration_seconds, paused_seconds,
+                  item_name, series_name, season_number, episode_number, year
+           FROM history ORDER BY started_at DESC, id DESC"""
     ):
+        counted = row["duration_seconds"] or 0
         limit = _play_time_limit(row["started_at"], row["stopped_at"], row["paused_seconds"])
-        if limit is None:
+        if limit is None or not isinstance(counted, (int, float)):
             unusable += 1
-        elif row["duration_seconds"] <= limit + TOLERANCE_SECONDS:
+        elif counted <= limit + TOLERANCE_SECONDS:
             continue
         elif row["id"] in running_ids:
             running += 1
         else:
             plays.append(Change(
                 row["id"], row["user_name"], _title(row), row["started_at"],
-                row["duration_seconds"], limit,
+                counted, limit,
             ))
     return CheckResult(plays, unusable, running)
 
@@ -133,9 +138,10 @@ class PlayTimeRepair:
         async with self._exclusive():
             if not (await self.check()).plays:
                 return None
+            earlier = set(backup_root(self._db_path).glob("repair-*"))
             try:
                 release = get_version()
-                await run_io(
+                backup = await run_io(
                     create_backup, self._db_path, release, release, self._secret_key, "repair"
                 )
             except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
@@ -143,12 +149,20 @@ class PlayTimeRepair:
                 raise RepairError(
                     "The backup failed, so nothing was changed. See the server log."
                 ) from error
-            entry = await self._change(self._apply)
-            if entry:
-                logger.info(
-                    "Repair %s lowered the play time of %s plays by %s seconds",
-                    entry.id, entry.plays, entry.removed_seconds,
-                )
+            # Without a repair, the backup of the last one stays the latest. A cancelled
+            # request keeps its backup, because the repair may have been saved.
+            try:
+                entry = await self._write_exclusively(self._apply)
+            except RepairError:
+                await self._discard(backup, earlier)
+                raise
+            if entry is None:
+                await self._discard(backup, earlier)
+                return None
+            logger.info(
+                "Repair %s lowered the play time of %s plays by %s seconds",
+                entry.id, entry.play_count, entry.removed_seconds,
+            )
             try:
                 await run_io(prune_backups, self._db_path, 1, "repair")
             except Exception:
@@ -158,7 +172,7 @@ class PlayTimeRepair:
     async def undo(self, repair_id: int) -> UndoResult | None:
         """Put back the old values of one repair. None if there is no such repair."""
         async with self._exclusive():
-            result = await self._change(self._undo, repair_id)
+            result = await self._write_exclusively(self._undo, repair_id)
             if result:
                 logger.info(
                     "Undo of repair %s restored %s plays, skipped %s",
@@ -176,6 +190,11 @@ class PlayTimeRepair:
     def _running_ids(self) -> set[int]:
         return {s["history_id"] for s in self._sessions.get_all_sessions() if s.get("history_id")}
 
+    @staticmethod
+    async def _discard(backup: Path, earlier: set[Path]) -> None:
+        if backup not in earlier:  # an identical earlier one may have been reused
+            await run_io(shutil.rmtree, backup, True)
+
     @asynccontextmanager
     async def _exclusive(self) -> AsyncIterator[None]:
         if self._busy.locked():
@@ -183,7 +202,7 @@ class PlayTimeRepair:
         async with self._busy:
             yield
 
-    async def _change(self, change: Callable, *args):
+    async def _write_exclusively(self, change: Callable, *args):
         # Held so that no play starts, continues or ends in between: a session keeps
         # its play time in memory and would write the old total back.
         async with self._sessions.lock:
@@ -285,7 +304,8 @@ def _changes(db: sqlite3.Connection, repair_id: int) -> list[Change]:
             row["started_at"], row["old_seconds"], row["new_seconds"], row["undone_at"],
         )
         for row in db.execute(
-            f"""SELECT c.*, h.id, h.user_name, h.started_at, {_TITLE_COLUMNS}
+            """SELECT c.*, h.id, h.user_name, h.started_at, h.item_name, h.series_name,
+                      h.season_number, h.episode_number, h.year
                 FROM play_time_changes c LEFT JOIN history h ON h.id = c.history_id
                 WHERE c.repair_id = ?
                 ORDER BY h.id IS NULL, h.started_at DESC, h.id DESC""", [repair_id],
