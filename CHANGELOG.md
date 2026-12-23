@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Play time now only counts time that playback was observed. Seeking, or a player that reports position 0 before jumping to the resume point, no longer adds the skipped part. Skipping to the end still marks an item as watched.
+- If Emby is unreachable while something is playing and the session is gone afterwards, the play now ends when it was last seen instead of when Emby came back. If playback continued, the gap counts only as far as the position moved.
+- These changes apply to new plays. Existing history is not corrected.
+
 ## 0.2.22
 
 - Graphs: added "Local vs Remote", showing daily plays from the local network vs. outside it and the average bitrate of remote plays. Client IPs are classified on the server and never sent to the browser.

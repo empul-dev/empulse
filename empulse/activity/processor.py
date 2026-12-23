@@ -190,28 +190,8 @@ class ActivityProcessor:
         Accounts for base_duration/base_paused from merged records so the DB
         total accumulates correctly across resumed sessions.
         """
-        now = datetime.now(timezone.utc)
-        now_iso = now.isoformat()
-        started = session.get("started_at", now_iso)
         paused_seconds = session.get("paused_seconds", 0)
-
-        try:
-            start_dt = datetime.fromisoformat(started)
-        except (ValueError, TypeError):
-            start_dt = now
-
-        wall_duration = int((now - start_dt).total_seconds())
-        wall_actual = max(0, wall_duration - paused_seconds)
-
-        # Prefer tick-based duration from the player's reported position.
-        # Wall-clock is unreliable when sessions appear/disappear from the API.
-        start_ticks = session.get("start_progress_ticks", 0)
-        end_ticks = session.get("progress_ticks", 0)
-        tick_duration = max(0, (end_ticks - start_ticks) // 10_000_000)
-
-        # Use whichever is larger — tick-based catches late detection,
-        # wall-clock catches re-watches of the same segment.
-        session_duration = max(tick_duration, wall_actual)
+        session_duration = int(session.get("active_seconds", 0))
 
         runtime_seconds = session.get("runtime_ticks", 0) // 10_000_000
 
@@ -236,7 +216,7 @@ class ActivityProcessor:
         watched = percent >= 80
 
         return {
-            "stopped_at": now_iso,
+            "stopped_at": session["updated_at"],
             "duration_seconds": total_duration,
             "paused_seconds": total_paused,
             "pause_events": json.dumps(session.get("pause_events", [])),
