@@ -19,3 +19,13 @@ _Avoid_: time range, window, rolling N×24h, days
 **Previous period**:
 The period of the same length that ends where a period begins, used for comparison.
 _Avoid_: last period, prior window
+
+## Movies
+
+**Version**:
+One Emby item of a movie, such as its 4K or 1080p file. Every version has its own item ID, and a file that is imported again gets a new one.
+_Avoid_: duplicate, copy
+
+**Movie key**:
+What all versions of one movie share, and what statistics group by. A version that could not be identified has a movie key of its own.
+_Avoid_: movie ID (ambiguous with item ID)
