@@ -80,6 +80,27 @@ def test_provider_ids_missing_for_a_while_change_nothing(syncs):
     assert syncs.key("1") == "tmdb:5"
 
 
+@pytest.mark.parametrize("incomplete", [
+    movie("1", year=None),
+    movie("1", Imdb="tt1"),
+    movie("1", Tmdb="5"),
+])
+def test_incomplete_refresh_does_not_split_the_versions(syncs, incomplete):
+    full = [movie("1", Tmdb="5", Imdb="tt1"), movie("2", Imdb="tt1")]
+    syncs.run([played("1")], full).run([played("1")], [incomplete, full[1]])
+    assert syncs.key("1") == syncs.key("2") == "tmdb:5"
+    assert syncs.key("1", year=incomplete["ProductionYear"]) == "tmdb:5"
+
+
+@pytest.mark.parametrize("wrong_match", [{"Tmdb": "7"}, {}])
+def test_corrected_title_and_year_keep_the_old_plays(syncs, wrong_match):
+    file = {"RunTimeTicks": 100 * MIN + 1234567}
+    play = played("1", name="Wrong", year=1999) | {"runtime_ticks": file["RunTimeTicks"]}
+    syncs.run([play], [movie("1", name="Wrong", year=1999, **wrong_match) | file])
+    syncs.run([play], [movie("1", Tmdb="5") | file, movie("2", name="Wrong", year=1999, Tmdb="7")])
+    assert syncs.key("1", "Wrong", 1999) == syncs.key("1") == "tmdb:5"
+
+
 def test_corrected_metadata_replaces_the_match(syncs):
     syncs.run([played("1"), played("9")], [movie("1", Tmdb="5")])
     assert syncs.key("9") == "tmdb:5"
@@ -148,6 +169,7 @@ def test_movie_gone_completely_keeps_what_was_known(syncs):
     movie("1", name="Something else", year=1999, runtime=80, Tmdb="7"),
     movie("1", year=1982, runtime=80, Tmdb="7"),  # same title, other year
     movie("1", name="Something else", runtime=100.5, Tmdb="7"),  # same year, similar length
+    movie("1", name="Something else", year=1999, Tmdb="7"),  # length only known in minutes
 ])
 def test_id_reused_for_another_movie_is_not_trusted(syncs, now):
     syncs.run([played("1")], [now])
@@ -163,6 +185,14 @@ def test_two_movies_played_under_one_id_stay_apart(syncs):
     syncs.run([played("1", name="Old", year=1990, runtime=90), played("1")], [movie("1", Tmdb="5")])
     assert syncs.key("1") == "tmdb:5"
     assert syncs.key("1", "Old", 1990) not in ("tmdb:5", None)
+
+
+def test_two_unidentified_movies_stay_apart_after_their_id_is_gone(syncs):
+    plays = [played("1", name="Old", year=1990, runtime=90), played("1")]
+    syncs.run(plays, [movie("1")])
+    old = syncs.key("1", "Old", 1990)
+    syncs.run(plays, [movie("2", name="Other", Tmdb="6")])
+    assert syncs.key("1", "Old", 1990) == old != "item:1"
 
 
 @pytest.mark.parametrize("play", [

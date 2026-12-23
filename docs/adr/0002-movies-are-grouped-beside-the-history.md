@@ -5,5 +5,5 @@ Emby gives each version of a movie its own item ID and a new one when a file is 
 A wrong match is worse than a missing one, because it silently adds up two different movies:
 
 - A movie key belongs to an item ID together with the title and year that were played, because another Emby server gives the same IDs to other movies.
-- An ID that is gone from Emby is matched by title and year only while exactly one movie fits. This is decided anew on every sync.
+- An ID that is gone from Emby, or now belongs to another movie, is matched by title and year only while exactly one movie fits. This is decided anew on every sync.
 - Provider IDs are remembered after a version is deleted. They also count as candidates for title matches, so a deleted movie does not pass its plays on to a remake.

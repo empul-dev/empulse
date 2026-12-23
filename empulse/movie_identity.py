@@ -20,7 +20,7 @@ logger = logging.getLogger("empulse.movie_identity")
 
 SYNC_INTERVAL = 3600
 RETRY_INTERVAL = 300
-_SECOND = 10_000_000
+_MINUTE = 60 * 10_000_000
 
 
 def _provider_key(item: dict, provider: str) -> str:
@@ -39,14 +39,15 @@ def _normal(title: str | None) -> str:
 def _is_same_movie(played: dict, item: dict) -> bool:
     """Whether an ID still means what was played under it.
 
-    Another Emby server gives the same IDs to other movies. Within one server
-    the title or year can be corrected, or the file replaced, but not all at once.
+    Another Emby server gives the same IDs to other movies. The exact runtime
+    identifies the file even if its title and year were corrected, unless it is
+    whole minutes and so probably comes from metadata.
     """
     title = _normal(played["item_name"]) == _normal(item.get("Name")) != ""
     years = played["year"], item.get("ProductionYear")
     runtimes = played["runtime_ticks"] or 0, item.get("RunTimeTicks") or 0
-    if all(runtimes) and abs(runtimes[0] - runtimes[1]) < _SECOND:  # the same file
-        return title or (years[0] == years[1] and bool(years[0]))
+    if runtimes[0] == runtimes[1] != 0:
+        return bool(runtimes[0] % _MINUTE) or title or (years[0] == years[1] and bool(years[0]))
     return title and (years[0] == years[1] or not all(years))
 
 
@@ -60,14 +61,32 @@ def resolve_identities(
     the evidence for it does.
     """
     items = {str(item["Id"]): item for item in library}
-    provider_keys = {i: (_provider_key(m, "tmdb"), _provider_key(m, "imdb")) for i, m in items.items()}
     pks = {i: (i, m.get("Name") or "", m.get("ProductionYear") or 0) for i, m in items.items()}
-
-    identified_now = {pks[i] for i, keys in provider_keys.items() if any(keys)}
     remembered = [
-        row for row in known.values()
-        if row.source == "emby" and not row.movie_key.startswith("item:") and row.pk not in identified_now
+        row for row in known.values() if row.source == "emby" and not row.movie_key.startswith("item:")
     ]
+    remembered_by_id = defaultdict(list)
+    for row in remembered:
+        remembered_by_id[row.item_id].append(row)
+
+    provider_keys = {}
+    for item_id, item in items.items():
+        tmdb, imdb = _provider_key(item, "tmdb"), _provider_key(item, "imdb")
+        _, title, year = pks[item_id]
+        for old in remembered_by_id[item_id]:
+            # Emby can lack some of them for a while, for example during a metadata refresh
+            if (
+                _normal(old.title) == _normal(title)
+                and (old.year == year or not old.year or not year)
+                and tmdb in ("", old.movie_key)
+                and imdb in ("", old.imdb_key)
+            ):
+                tmdb = old.movie_key if old.movie_key.startswith("tmdb:") else tmdb
+                imdb = old.imdb_key
+                break
+        provider_keys[item_id] = tmdb, imdb
+    current = set(pks.values())
+    remembered = [row for row in remembered if row.pk not in current]
 
     # One version may only carry an IMDb ID while another carries both
     tmdb_by_imdb = defaultdict(set)
@@ -83,12 +102,7 @@ def resolve_identities(
     ids_by_key = defaultdict(list)
     for item_id, (tmdb, imdb) in provider_keys.items():
         pk = pks[item_id]
-        if tmdb or imdb:
-            key = tmdb or unify(imdb)
-        elif pk in found:  # Emby lost the provider IDs, for example during a metadata refresh
-            key, imdb = found[pk].movie_key, found[pk].imdb_key
-        else:
-            key = f"item:{item_id}"
+        key = tmdb or unify(imdb) or f"item:{item_id}"
         ids_by_key[key].append(item_id)
         found[pk] = MovieIdentity(*pk, key, item_id, "emby", imdb, current=True)
 
@@ -108,7 +122,8 @@ def resolve_identities(
             keys = keys_by_title.get((_normal(pk[1]), pk[2]), ())
             if len(keys) == 1:
                 found[pk] = MovieIdentity(*pk, next(iter(keys)), item_id, "title")
-            elif item:  # must not be added to the movie that has this ID now
+            elif item or (pk in known and known[pk].source == "none"):
+                # Must not be added to the other movie that has or had this ID
                 found[pk] = MovieIdentity(*pk, f"item:{item_id}:{pk[1]}:{pk[2]}", item_id, "none")
 
     def link(row: MovieIdentity) -> MovieIdentity:

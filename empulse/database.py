@@ -20,16 +20,15 @@ _db: aiosqlite.Connection | None = None
 # items (music videos, anime shorts) legitimately get dropped from counts.
 MIN_PLAY_SECONDS = 600
 
-# movie_key is equal for all versions of one movie; link_id is the ID Emby has it under
-# now. Everything else, and movies not identified yet, stands for itself.
-MOVIE_IDENTITY_JOIN = """
-LEFT JOIN movie_identity m ON h.item_type = 'Movie' AND m.item_id = h.item_id
-     AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)"""
+# movie_key is equal for all versions of one movie; link_id is the ID Emby has it
+# under now. Everything else, and movies not identified yet, stands for itself.
 _COUNTED_PLAYS = f"""counted_plays AS
 SELECT h.*,
        COALESCE(m.movie_key, 'item:' || h.item_id) AS movie_key,
        COALESCE(m.link_id, h.item_id) AS link_id
-FROM history h {MOVIE_IDENTITY_JOIN}
+FROM history h
+LEFT JOIN movie_identity m ON h.item_type = 'Movie' AND m.item_id = h.item_id
+     AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)
 WHERE h.duration_seconds >= {MIN_PLAY_SECONDS}"""
 
 SCHEMA = """

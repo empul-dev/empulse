@@ -1,10 +1,8 @@
 """Which versions are the same movie. History keeps the item ID that was played."""
 
-from dataclasses import astuple, dataclass
+from dataclasses import asdict, dataclass
 
 import aiosqlite
-
-from empulse.database import MOVIE_IDENTITY_JOIN
 
 
 @dataclass(frozen=True)
@@ -15,7 +13,7 @@ class MovieIdentity:
     year: int  # 0 if unknown
 
     movie_key: str
-    link_id: str  # the ID Emby has this movie under now
+    link_id: str  # the ID Emby has this movie under now, else the one that was played
     source: str  # "emby" (by ID), "title" (by title and year) or "none"
     imdb_key: str = ""
     current: bool = False  # this is what Emby has under item_id now
@@ -37,10 +35,8 @@ async def get_played_movies(db: aiosqlite.Connection) -> list[dict]:
 
 
 async def get_identities(db: aiosqlite.Connection) -> dict[tuple[str, str, int], MovieIdentity]:
-    cursor = await db.execute(
-        "SELECT item_id, title, year, movie_key, link_id, source, imdb_key, current FROM movie_identity"
-    )
-    rows = [MovieIdentity(*r[:7], current=bool(r[7])) for r in await cursor.fetchall()]
+    cursor = await db.execute("SELECT * FROM movie_identity")
+    rows = [MovieIdentity(**dict(r)) for r in await cursor.fetchall()]
     return {row.pk: row for row in rows}
 
 
@@ -50,8 +46,8 @@ async def update_identities(
     await db.executemany(
         "INSERT OR REPLACE INTO movie_identity "
         "(item_id, title, year, movie_key, link_id, source, imdb_key, current) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [astuple(row) for row in changed],
+        "VALUES (:item_id, :title, :year, :movie_key, :link_id, :source, :imdb_key, :current)",
+        [asdict(row) for row in changed],
     )
     await db.executemany(
         "DELETE FROM movie_identity WHERE item_id = ? AND title = ? AND year = ?", removed
@@ -67,9 +63,12 @@ async def find_movie(db: aiosqlite.Connection, item_id: str) -> tuple[str, str]:
     row = await cursor.fetchone()
     if not row:
         cursor = await db.execute(
-            f"""SELECT COALESCE(m.movie_key, 'item:' || h.item_id), COALESCE(m.link_id, h.item_id)
-                FROM history h {MOVIE_IDENTITY_JOIN}
-                WHERE h.item_id = ? ORDER BY h.started_at DESC LIMIT 1""",
+            """SELECT movie_key, link_id FROM movie_identity
+               WHERE (item_id, title, year) = (
+                   SELECT CASE WHEN item_type = 'Movie' THEN item_id END,
+                          COALESCE(item_name, ''), COALESCE(year, 0)
+                   FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1
+               )""",
             [item_id],
         )
         row = await cursor.fetchone()
