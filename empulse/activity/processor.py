@@ -152,6 +152,10 @@ class ActivityProcessor:
 
     async def process_sessions(self, emby_sessions: list[EmbySessionInfo]):
         """Process a fresh list of sessions from Emby. Detect new, updated, and stopped sessions."""
+        async with self.state.lock:
+            await self._process_sessions(emby_sessions)
+
+    async def _process_sessions(self, emby_sessions: list[EmbySessionInfo]):
         # Filter to only sessions that are actually playing something
         active = {
             f"{s.user_id}_{s.device_id}_{s.now_playing_item.id}": s

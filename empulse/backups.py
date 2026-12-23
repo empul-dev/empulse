@@ -167,13 +167,25 @@ def prepare_backup(
     secret_key: str,
 ) -> Path:
     """Create or reuse a verified pre-upgrade snapshot. Never prune on failure."""
+    # Interrupted attempts leave only staging files; the app holds the DB lock.
+    # Only safe at startup: later on, a restore upload may be staged there.
+    for abandoned in backup_root(db_path).glob(".tmp-*"):
+        if abandoned.is_dir() and not abandoned.is_symlink():
+            shutil.rmtree(abandoned)
+    return create_backup(db_path, source_version, target_version, secret_key, "update")
+
+
+def create_backup(
+    db_path: Path,
+    source_version: str | None,
+    target_version: str,
+    secret_key: str,
+    kind: str,
+) -> Path:
+    """Create or reuse a verified snapshot in a ``<kind>-*`` directory."""
     root = backup_root(db_path)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(root, 0o700)
-    # Interrupted attempts leave only staging files; the app holds the DB lock.
-    for abandoned in root.glob(".tmp-*"):
-        if abandoned.is_dir() and not abandoned.is_symlink():
-            shutil.rmtree(abandoned)
     staging = Path(tempfile.mkdtemp(prefix=".tmp-", dir=root))
     try:
         snapshot = staging / "database.sqlite3"
@@ -200,7 +212,7 @@ def prepare_backup(
 
         # Reuse only an intact snapshot of the same data and file-based key.
         # A previous app may have written new data between failed upgrades.
-        for previous in sorted(root.glob("update-*")):
+        for previous in sorted(root.glob(f"{kind}-*")):
             try:
                 metadata = json.loads((previous / "manifest.json").read_text())
                 if not isinstance(metadata, dict):
@@ -212,7 +224,7 @@ def prepare_backup(
                     and metadata.get("secret_sha256") == secret_hash
                 ):
                     validate_backup(previous)
-                    logger.info("Reusing verified upgrade backup at %s", previous)
+                    logger.info("Reusing verified %s backup at %s", kind, previous)
                     return previous
             except (OSError, ValueError, RuntimeError, sqlite3.Error):
                 # A corrupt backup does not replace today's verified snapshot.
@@ -237,10 +249,10 @@ def prepare_backup(
                 os.fsync(stream.fileno())
         _sync_directory(staging)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-        final = root / f"update-{stamp}-{uuid.uuid4().hex[:8]}"
+        final = root / f"{kind}-{stamp}-{uuid.uuid4().hex[:8]}"
         os.replace(staging, final)
         _sync_directory(root)
-        logger.info("Verified upgrade backup saved at %s", final)
+        logger.info("Verified %s backup saved at %s", kind, final)
         return final
     finally:
         if staging.exists():
@@ -306,10 +318,10 @@ def stage_restore(upload: Path, db_path: Path) -> None:
             shutil.rmtree(staging)
 
 
-def prune_backups(db_path: Path, retention: int) -> None:
-    """Prune only after startup commits, keeping the newest verified snapshots."""
+def prune_backups(db_path: Path, retention: int, kind: str = "update") -> None:
+    """Prune only after the change commits, keeping the newest verified snapshots."""
     root = backup_root(db_path)
-    candidates = sorted(root.glob("update-*"), reverse=True)
+    candidates = sorted(root.glob(f"{kind}-*"), reverse=True)
     if len(candidates) <= retention:
         return
     valid = []
@@ -324,4 +336,4 @@ def prune_backups(db_path: Path, retention: int) -> None:
         valid.append(candidate)
     for expired in valid[max(1, retention) :]:
         shutil.rmtree(expired)
-        logger.info("Removed old upgrade backup %s", expired)
+        logger.info("Removed old %s backup %s", kind, expired)

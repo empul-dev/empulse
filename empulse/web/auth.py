@@ -178,6 +178,7 @@ ADMIN_PREFIXES = (
     "/api/restore",
     "/api/test-connection",
     "/api/update-check",
+    "/api/play-time",
 )
 ADMIN_METHODS_ROUTES = [
     # (method, prefix) — routes that require admin for specific methods

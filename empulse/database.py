@@ -163,6 +163,20 @@ CREATE TABLE IF NOT EXISTS movie_identity (
     current INTEGER NOT NULL,
     PRIMARY KEY (item_id, title, year)
 );
+
+CREATE TABLE IF NOT EXISTS play_time_repairs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS play_time_changes (
+    repair_id INTEGER NOT NULL,
+    history_id INTEGER NOT NULL,
+    old_seconds INTEGER NOT NULL,
+    new_seconds INTEGER NOT NULL,
+    undone_at TEXT,
+    PRIMARY KEY (repair_id, history_id)
+);
 """ + f"CREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
 
 

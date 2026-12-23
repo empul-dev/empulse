@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Settings: added "Database Check". It lists old plays whose counted play time is longer than the time from start to stop without pauses, and repairs them on request. Up to 0.2.22, skipping ahead could be counted as play time. Repaired plays under 10 minutes no longer count in statistics.
+- A repair only lowers the counted play time, never deletes plays and skips running ones. A verified backup is created first, and every repair is listed and can be undone. Nothing is changed automatically.
+
 ## 0.2.23
 
 - A movie now counts once in all statistics, even if it was played in several versions (such as 4K and 1080p) or was imported into Emby again under a new ID. Versions are matched by TMDB or IMDb ID. An ID that no longer exists in Emby, or now belongs to another movie, is matched by the provider ID it had before, or else only if exactly one movie has the same title and year.

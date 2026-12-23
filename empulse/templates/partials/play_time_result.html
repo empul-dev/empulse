@@ -1,0 +1,12 @@
+{% from "partials/play_time_macros.html" import duration, plays %}
+{% if error %}
+<p class="error">{{ error }}</p>
+{% elif not done %}
+<p class="success">There is nothing to repair.</p>
+{% elif action == "repair" %}
+<p class="success">{{ plays(done.plays) }} repaired, {{ duration(done.removed_seconds) }} removed.</p>
+{% else %}
+<p class="success">{{ plays(done.restored) }} restored.
+    {% if done.skipped %}{{ plays(done.skipped) }} left as is: running, deleted or changed since the repair.{% endif %}
+</p>
+{% endif %}
