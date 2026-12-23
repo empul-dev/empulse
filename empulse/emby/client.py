@@ -166,6 +166,42 @@ class EmbyClient:
         r.raise_for_status()
         return r.json().get("Items", [])
 
+    _MOVIE_FIELDS = "ProviderIds,ProductionYear,RunTimeTicks"
+
+    async def get_all_movies(self, page_size: int = 1000) -> list[dict]:
+        """Every movie in every library, with provider IDs."""
+        movies: list[dict] = []
+        while True:
+            r = await self._client.get(
+                f"{self.base_url}/Items",
+                params={
+                    "Recursive": "true",
+                    "IncludeItemTypes": "Movie",
+                    "SortBy": "SortName",
+                    "StartIndex": str(len(movies)),
+                    "Limit": str(page_size),
+                    "Fields": self._MOVIE_FIELDS,
+                },
+            )
+            r.raise_for_status()
+            page = r.json().get("Items", [])
+            movies += page
+            if len(page) < page_size:
+                return movies
+
+    async def get_movies_by_id(self, item_ids: list[str], page_size: int = 100) -> list[dict]:
+        """Those of the given movies that still exist."""
+        ids = [i for i in item_ids if i.isdigit()]  # anything else is not an Emby ID
+        movies: list[dict] = []
+        for start in range(0, len(ids), page_size):
+            r = await self._client.get(
+                f"{self.base_url}/Items",
+                params={"Ids": ",".join(ids[start:start + page_size]), "Fields": self._MOVIE_FIELDS},
+            )
+            r.raise_for_status()
+            movies += [i for i in r.json().get("Items", []) if i.get("Type") == "Movie"]
+        return movies
+
     async def get_random_poster_ids(self, limit: int) -> list[str]:
         """Random Movie/Series IDs that have a primary image (login poster wall)."""
         params = {

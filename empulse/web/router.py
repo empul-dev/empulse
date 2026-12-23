@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
-from empulse.db import users as users_db, libraries as libraries_db, history as history_db, stats as stats_db
+from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
 from empulse.period import Period
 from empulse.web.auth import (
@@ -172,6 +172,14 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
             if series_item or from_history:
                 item_data = series_item or item_data
                 item_id, status = series_id, series_status
+
+    elif status is EmbyStatus.MISSING:
+        # The movie may still be there under another ID
+        _, link_id = await movies_db.find_movie(db, item_id)
+        if link_id != item_id:
+            current, link_status = await _load_item(request, link_id)
+            if link_status is EmbyStatus.OK:
+                item_data, item_id, status = current, link_id, link_status
 
     # Without an API key Emby refuses every request, which says nothing about the item
     notice = _ITEM_NOTICES.get(status) if settings.emby_api_key else None
