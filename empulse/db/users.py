@@ -54,7 +54,7 @@ _USER_SELECT = """
            COALESCE(cp.duration, 0) AS total_duration
     FROM users u
     LEFT JOIN (SELECT user_id, COUNT(*) AS plays, SUM(duration_seconds) AS duration
-               FROM counted_plays GROUP BY user_id) cp
+               FROM recorded_plays GROUP BY user_id) cp
       ON cp.user_id = u.emby_user_id
 """
 
@@ -82,7 +82,8 @@ async def get_all_users(
 
 async def get_user(db: aiosqlite.Connection, emby_user_id: str) -> dict | None:
     cursor = await db.execute(
-        _USER_SELECT + " WHERE u.emby_user_id = ?", [emby_user_id]
+        _USER_SELECT.replace("GROUP BY user_id", "WHERE user_id = ? GROUP BY user_id")
+        + " WHERE u.emby_user_id = ?", [emby_user_id, emby_user_id]
     )
     row = await cursor.fetchone()
     return dict(row) if row else None

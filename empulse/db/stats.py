@@ -12,22 +12,34 @@ def _safe_order(metric: str) -> str:
     return "plays" if metric == "plays" else "total_duration"
 
 
+# The views compute these names, which no index can serve. The IN lists are the plays that can
+# match at all; the comparison after them decides. Each takes its value three times.
+_IN_SERIES = """id IN (SELECT id FROM history WHERE series_name = ?
+                  UNION SELECT id FROM history WHERE series_name IN
+                      (SELECT series_name FROM series_identity WHERE current_name = ?))
+           AND series_name = ?"""
+_IN_MOVIE = """id IN (SELECT id FROM history WHERE item_id = substr(?, 6)
+                 UNION SELECT id FROM history WHERE item_id IN
+                     (SELECT item_id FROM movie_identity WHERE movie_key = ?))
+          AND movie_key = ?"""
+
 # A started_at upper bound later than any stored timestamp.
 _OPEN_END = "9999"
 
 
 async def _totals_by_window(
     db: aiosqlite.Connection,
-    column: str,
-    value: str,
+    source: str,
+    where: str,
+    params: list,
     tz: str,
     labels: tuple[str, ...],
     select: str,
 ) -> dict:
-    """Totals for rows where *column* = *value*, per fixed window label.
+    """Totals for rows of *source* that match *where*, per fixed window label.
 
     last_24h is a rolling 24 hours; last_7d/last_30d are Periods; all_time is unbounded.
-    *column* and *select* are trusted SQL from this module, never user input.
+    *source*, *where* and *select* are trusted SQL from this module, never user input.
     """
     now = datetime.now(timezone.utc)
     windows = {
@@ -42,23 +54,22 @@ async def _totals_by_window(
     result = {}
     for label in labels:
         cursor = await db.execute(
-            f"SELECT {select} FROM counted_plays "
-            f"WHERE {column} = ? AND started_at >= ? AND started_at < ?",
-            [value, *windows[label]],
+            f"SELECT {select} FROM {source} WHERE {where} AND started_at >= ? AND started_at < ?",
+            [*params, *windows[label]],
         )
         result[label] = dict(await cursor.fetchone())
     return result
 
 
 async def get_total_plays(db: aiosqlite.Connection) -> int:
-    cursor = await db.execute("SELECT COUNT(*) FROM counted_plays")
+    cursor = await db.execute("SELECT COUNT(*) FROM recorded_plays")
     row = await cursor.fetchone()
     return row[0]
 
 
 async def get_total_duration(db: aiosqlite.Connection) -> int:
     cursor = await db.execute(
-        "SELECT COALESCE(SUM(duration_seconds), 0) FROM counted_plays"
+        "SELECT COALESCE(SUM(duration_seconds), 0) FROM recorded_plays"
     )
     row = await cursor.fetchone()
     return row[0]
@@ -71,7 +82,7 @@ async def get_top_users(
     cursor = await db.execute(
         f"""SELECT user_id, user_name, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY user_id
            ORDER BY {order} DESC LIMIT ?""",
@@ -121,8 +132,23 @@ async def get_most_popular_movies(
     return [dict(r) for r in rows]
 
 
-# In the poster lookups of series, the + keeps SQLite from using the item_type index. It
-# walks started_at instead, which stops at the first match and is many times faster.
+async def _with_series_posters(db: aiosqlite.Connection, rows, name: str) -> list[dict]:
+    """The rows, each with the series ID of its latest play as the poster, if there is one.
+
+    Looked up here for the few rows shown, because a subquery would run for every series.
+    """
+    result = [dict(r) for r in rows]
+    for row in result:
+        # The + keeps SQLite from walking every episode through the item_type index
+        cursor = await db.execute(
+            f"""SELECT series_id FROM counted_plays
+                WHERE {_IN_SERIES} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL
+                ORDER BY started_at DESC LIMIT 1""",
+            [row[name]] * 3,
+        )
+        if found := await cursor.fetchone():
+            row["poster_id"] = found[0]
+    return result
 
 
 async def get_most_watched_shows(
@@ -133,18 +159,7 @@ async def get_most_watched_shows(
         f"""SELECT h.series_name, COUNT(*) as plays,
                   COUNT(DISTINCT user_id) as users,
                   SUM(duration_seconds) as total_duration,
-                  COALESCE(
-                      (
-                          SELECT h2.series_id
-                          FROM counted_plays h2
-                          WHERE +h2.item_type = 'Episode'
-                            AND h2.series_name = h.series_name
-                            AND NULLIF(h2.series_id, '') IS NOT NULL
-                          ORDER BY h2.started_at DESC
-                          LIMIT 1
-                      ),
-                      MIN(h.item_id)
-                  ) as poster_id
+                  MIN(h.item_id) as poster_id
            FROM counted_plays h
            WHERE h.item_type = 'Episode' AND h.series_name IS NOT NULL
                  AND started_at >= ? AND started_at < ?
@@ -153,7 +168,7 @@ async def get_most_watched_shows(
         [*period.bounds, limit],
     )
     rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return await _with_series_posters(db, rows, "series_name")
 
 
 async def get_most_popular_shows(
@@ -162,18 +177,7 @@ async def get_most_popular_shows(
     cursor = await db.execute(
         """SELECT h.series_name, COUNT(DISTINCT user_id) as users,
                   COUNT(*) as plays,
-                  COALESCE(
-                      (
-                          SELECT h2.series_id
-                          FROM counted_plays h2
-                          WHERE +h2.item_type = 'Episode'
-                            AND h2.series_name = h.series_name
-                            AND NULLIF(h2.series_id, '') IS NOT NULL
-                          ORDER BY h2.started_at DESC
-                          LIMIT 1
-                      ),
-                      MIN(h.item_id)
-                  ) as poster_id
+                  MIN(h.item_id) as poster_id
            FROM counted_plays h
            WHERE h.item_type = 'Episode' AND h.series_name IS NOT NULL
                  AND started_at >= ? AND started_at < ?
@@ -182,7 +186,7 @@ async def get_most_popular_shows(
         [*period.bounds, limit],
     )
     rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return await _with_series_posters(db, rows, "series_name")
 
 
 async def get_recently_watched(db: aiosqlite.Connection, limit: int = 5) -> list[dict]:
@@ -241,7 +245,7 @@ async def get_most_active_platforms(
     cursor = await db.execute(
         """SELECT client, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY client
            ORDER BY plays DESC LIMIT ?""",
@@ -257,7 +261,7 @@ async def get_most_active_libraries(
     cursor = await db.execute(
         """SELECT item_type, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY item_type
            ORDER BY plays DESC LIMIT ?""",
@@ -271,7 +275,7 @@ async def get_plays_per_day(db: aiosqlite.Connection, period: Period) -> list[di
     cursor = await db.execute(
         """SELECT local_date(started_at, ?) as date, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY date
            ORDER BY date""",
@@ -285,7 +289,7 @@ async def get_plays_by_type(db: aiosqlite.Connection, period: Period) -> list[di
     cursor = await db.execute(
         """SELECT item_type, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY item_type ORDER BY plays DESC""",
         [*period.bounds],
@@ -299,7 +303,7 @@ async def get_user_stats(db: aiosqlite.Connection, user_id: str) -> dict:
         """SELECT COUNT(*) as total_plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration,
                   MAX(started_at) as last_play
-           FROM counted_plays WHERE user_id = ?""",
+           FROM recorded_plays WHERE user_id = ?""",
         [user_id],
     )
     row = await cursor.fetchone()
@@ -312,8 +316,9 @@ async def get_item_stats(
     """Get play stats for a specific item, in all versions of a movie, across time periods."""
     return await _totals_by_window(
         db,
-        "movie_key",
-        (await find_movie(db, item_id))[0],
+        "counted_plays",
+        _IN_MOVIE,
+        [(await find_movie(db, item_id))[0]] * 3,
         tz,
         ("last_24h", "last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration",
@@ -323,11 +328,11 @@ async def get_item_stats(
 async def get_item_user_stats(db: aiosqlite.Connection, item_id: str) -> list[dict]:
     """Get per-user play stats for an item, in all versions of a movie."""
     cursor = await db.execute(
-        """SELECT user_id, user_name, COUNT(*) as plays,
+        f"""SELECT user_id, user_name, COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration
-           FROM counted_plays WHERE movie_key = ?
+           FROM counted_plays WHERE {_IN_MOVIE}
            GROUP BY user_id ORDER BY plays DESC""",
-        [(await find_movie(db, item_id))[0]],
+        [(await find_movie(db, item_id))[0]] * 3,
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -339,8 +344,9 @@ async def get_series_stats(
     """Get play stats for a series across time periods."""
     return await _totals_by_window(
         db,
-        "series_name",
-        series_name,
+        "counted_plays",
+        _IN_SERIES,
+        [series_name] * 3,
         tz,
         ("last_24h", "last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration",
@@ -352,11 +358,11 @@ async def get_series_user_stats(
 ) -> list[dict]:
     """Get per-user play stats for a series."""
     cursor = await db.execute(
-        """SELECT user_id, user_name, COUNT(*) as plays,
+        f"""SELECT user_id, user_name, COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration
-           FROM counted_plays WHERE series_name = ?
+           FROM counted_plays WHERE {_IN_SERIES}
            GROUP BY user_id ORDER BY plays DESC""",
-        [series_name],
+        [series_name] * 3,
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -368,7 +374,7 @@ async def get_user_plays_per_day(
     cursor = await db.execute(
         """SELECT local_date(started_at, ?) as date, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE user_id = ? AND started_at >= ? AND started_at < ?
            GROUP BY date
            ORDER BY date""",
@@ -383,7 +389,7 @@ async def get_user_plays_by_type(
 ) -> list[dict]:
     cursor = await db.execute(
         """SELECT item_type, COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE user_id = ? AND started_at >= ? AND started_at < ?
            GROUP BY item_type ORDER BY plays DESC""",
         [user_id, *period.bounds],
@@ -396,22 +402,9 @@ async def get_user_most_watched(
     db: aiosqlite.Connection, user_id: str, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT
-               COALESCE(h.series_name, h.item_name) as title,
-               COALESCE(
-                   (
-                       SELECT h2.series_id
-                       FROM counted_plays h2
-                       WHERE h2.user_id = h.user_id
-                         AND h2.item_type = 'Episode'
-                         AND h2.series_name = h.series_name
-                         AND NULLIF(h2.series_id, '') IS NOT NULL
-                       ORDER BY h2.started_at DESC
-                       LIMIT 1
-                   ),
-                   NULLIF(h.series_id, ''),
-                   h.link_id
-               ) as poster_id,
+        """WITH ranked AS (SELECT
+               COALESCE(h.series_name, h.item_name) as title, h.series_name,
+               COALESCE(NULLIF(h.series_id, ''), h.link_id) as fallback,
                COUNT(*) as plays,
                SUM(duration_seconds) as total_duration,
                MAX(started_at) as last_play
@@ -419,8 +412,15 @@ async def get_user_most_watched(
            WHERE h.user_id = ? AND h.started_at >= ? AND started_at < ?
            GROUP BY CASE WHEN h.item_type = 'Movie' THEN h.movie_key
                          ELSE COALESCE(h.series_name, h.item_name) END
-           ORDER BY plays DESC LIMIT ?""",
-        [user_id, *period.bounds, limit],
+           ORDER BY plays DESC LIMIT ?)
+           SELECT title, COALESCE((SELECT h2.series_id FROM counted_plays h2
+                                   WHERE h2.user_id = ? AND h2.item_type = 'Episode'
+                                     AND h2.series_name = ranked.series_name
+                                     AND NULLIF(h2.series_id, '') IS NOT NULL
+                                   ORDER BY h2.started_at DESC LIMIT 1), fallback) as poster_id,
+                  plays, total_duration, last_play
+           FROM ranked""",
+        [user_id, *period.bounds, limit, user_id],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -431,8 +431,9 @@ async def get_library_stats(
 ) -> dict:
     return await _totals_by_window(
         db,
-        "item_type",
-        item_type,
+        "recorded_plays",
+        "item_type = ?",
+        [item_type],
         tz,
         ("last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration, "
@@ -446,18 +447,7 @@ async def get_library_top_items(
     if item_type == "Episode":
         cursor = await db.execute(
             """SELECT h.series_name as title,
-                      COALESCE(
-                          (
-                              SELECT h2.series_id
-                              FROM counted_plays h2
-                              WHERE +h2.item_type = 'Episode'
-                                AND h2.series_name = h.series_name
-                                AND NULLIF(h2.series_id, '') IS NOT NULL
-                              ORDER BY h2.started_at DESC
-                              LIMIT 1
-                          ),
-                          MIN(h.item_id)
-                      ) as poster_id,
+                      MIN(h.item_id) as poster_id,
                       COUNT(*) as plays,
                       SUM(duration_seconds) as total_duration,
                       COUNT(DISTINCT user_id) as users
@@ -467,6 +457,7 @@ async def get_library_top_items(
                ORDER BY plays DESC LIMIT ?""",
             [item_type, *period.bounds, limit],
         )
+        return await _with_series_posters(db, await cursor.fetchall(), "title")
     else:
         cursor = await db.execute(
             """SELECT item_name as title, link_id as poster_id,
@@ -490,7 +481,7 @@ async def get_library_top_users(
     cursor = await db.execute(
         """SELECT user_id, user_name, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE item_type = ? AND started_at >= ? AND started_at < ?
            GROUP BY user_id
            ORDER BY plays DESC LIMIT ?""",
@@ -506,7 +497,7 @@ async def get_library_plays_per_day(
     cursor = await db.execute(
         """SELECT local_date(started_at, ?) as date, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE item_type = ? AND started_at >= ? AND started_at < ?
            GROUP BY date
            ORDER BY date""",
@@ -522,7 +513,7 @@ async def get_plays_by_day_of_week(
     cursor = await db.execute(
         """SELECT local_dow(started_at, ?) as dow,
                   COUNT(*) as plays, SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY dow ORDER BY dow""",
         [period.tz, *period.bounds],
@@ -535,7 +526,7 @@ async def get_plays_by_hour(db: aiosqlite.Connection, period: Period) -> list[di
     cursor = await db.execute(
         """SELECT local_hour(started_at, ?) as hour,
                   COUNT(*) as plays, SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY hour ORDER BY hour""",
         [period.tz, *period.bounds],
@@ -548,7 +539,7 @@ async def get_plays_per_month(db: aiosqlite.Connection, period: Period) -> list[
     cursor = await db.execute(
         """SELECT local_month(started_at, ?) as month,
                   COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY month ORDER BY month""",
         [period.tz, *period.bounds],
@@ -563,7 +554,7 @@ async def get_plays_by_date_stacked(
     cursor = await db.execute(
         """SELECT local_date(started_at, ?) as date, item_type,
                   COUNT(*) as plays, SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY date, item_type
            ORDER BY date""",
@@ -581,7 +572,7 @@ async def get_plays_by_stream_type(
     cursor = await db.execute(
         """SELECT local_date(started_at, ?) as date, play_method,
                   COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY date, play_method
            ORDER BY date""",
@@ -605,7 +596,7 @@ async def get_source_resolution_distribution(
                    ELSE 'Unknown'
                END as resolution,
                COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY resolution
            ORDER BY plays DESC""",
@@ -618,7 +609,7 @@ async def get_source_resolution_distribution(
 async def get_transcode_ratio(db: aiosqlite.Connection, period: Period) -> list[dict]:
     cursor = await db.execute(
         """SELECT play_method, COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ? AND play_method IS NOT NULL
            GROUP BY play_method ORDER BY plays DESC""",
         [*period.bounds],
@@ -635,8 +626,11 @@ async def get_transcode_reasons_by_client(
     with none stored (pre-0.2.8 rows, or Emby gave none) count as "Unknown".
     Reasons beyond the top ``reasons`` overall collapse into "Other"."""
     cursor = await db.execute(
-        """WITH t AS (
-               SELECT client, stream_info FROM counted_plays
+        """WITH t AS MATERIALIZED (  -- else SQLite joins it row by row
+               SELECT client,
+                      CASE WHEN json_valid(stream_info)
+                           THEN stream_info -> '$.transcode.reasons' END AS reasons
+               FROM recorded_plays
                WHERE started_at >= ? AND started_at < ?
                  AND play_method = 'Transcode' AND client IS NOT NULL
            ), top AS (
@@ -645,10 +639,7 @@ async def get_transcode_reasons_by_client(
            )
            SELECT t.client, r.value AS reason, COUNT(*) AS plays
            FROM t JOIN top USING (client)
-           LEFT JOIN json_each(
-               CASE WHEN json_valid(t.stream_info) THEN t.stream_info END,
-               '$.transcode.reasons'
-           ) r
+           LEFT JOIN json_each(t.reasons) r
            GROUP BY t.client, r.value
            ORDER BY MAX(top.n) DESC, t.client""",
         [*period.bounds, clients],
@@ -689,7 +680,7 @@ async def get_top_platforms_with_stream_type(
 ) -> list[dict]:
     cursor = await db.execute(
         """SELECT client, play_method, COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ? AND client IS NOT NULL
            GROUP BY client, play_method
            ORDER BY plays DESC""",
@@ -704,7 +695,7 @@ async def get_top_users_with_stream_type(
 ) -> list[dict]:
     cursor = await db.execute(
         """SELECT user_id, user_name, play_method, COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY user_id, play_method
            ORDER BY plays DESC""",
@@ -727,7 +718,7 @@ async def get_completion_breakdown(
                    ELSE '0-25%'
                END as range,
                COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY range
            ORDER BY
@@ -775,7 +766,7 @@ async def get_bandwidth_stats(db: aiosqlite.Connection, period: Period) -> list[
         """SELECT local_date(started_at, ?) as date,
                   AVG(json_extract(stream_info, '$.media.bitrate')) as avg_bitrate,
                   COUNT(*) as plays
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
                  AND json_extract(stream_info, '$.media.bitrate') IS NOT NULL
                  AND json_extract(stream_info, '$.media.bitrate') > 0
@@ -799,7 +790,7 @@ async def get_plays_by_location(db: aiosqlite.Connection, period: Period) -> lis
            FROM (SELECT local_date(started_at, ?) as date,
                         ip_scope(ip_address) as scope,
                         json_extract(stream_info, '$.media.bitrate') as bitrate
-                 FROM counted_plays
+                 FROM recorded_plays
                  WHERE started_at >= ? AND started_at < ?)
            GROUP BY date
            ORDER BY date""",
@@ -818,7 +809,7 @@ async def get_watch_heatmap(db: aiosqlite.Connection, period: Period) -> list[di
                   local_hour(started_at, ?) as hour,
                   COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?
            GROUP BY dow, hour
            ORDER BY dow, hour""",
@@ -839,7 +830,7 @@ async def get_concurrent_streams(
     start, end = period.bounds
     cursor = await db.execute(
         """SELECT started_at, stopped_at, play_method = 'Transcode' as transcode
-           FROM counted_plays
+           FROM recorded_plays
            WHERE started_at < ? AND stopped_at > ?""",
         [end, start],
     )

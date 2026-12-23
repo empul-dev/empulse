@@ -45,6 +45,25 @@ LEFT JOIN movie_identity m ON h.item_type = 'Movie' AND m.item_id = h.item_id
      AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)
 WHERE h.duration_seconds >= {MIN_PLAY_SECONDS}"""
 
+# Counted plays under the names they were played with. SQLite does not drop an unused LEFT
+# JOIN from an aggregate, so queries that need neither the current series_name nor
+# movie_key are several times faster with this view.
+_RECORDED_PLAYS = f"""recorded_plays AS
+SELECT * FROM history WHERE duration_seconds >= {MIN_PLAY_SECONDS}"""
+
+# They cover the statistics, which then never load the wide rows with their stream_info.
+_INDEXES = """
+CREATE INDEX IF NOT EXISTS idx_history_plays_by_time ON history(started_at, duration_seconds,
+    item_type, user_id, user_name, client, play_method, percent_complete, stopped_at,
+    series_name, series_id, item_id, item_name, year);
+CREATE INDEX IF NOT EXISTS idx_history_plays_by_user ON history(user_id, started_at,
+    duration_seconds, item_type, series_name, series_id, item_id, item_name, year);
+CREATE INDEX IF NOT EXISTS idx_history_plays_by_type ON history(item_type, started_at,
+    duration_seconds, user_id, user_name, series_name, series_id, item_id, item_name, year);
+CREATE INDEX IF NOT EXISTS idx_history_series_name ON history(series_name, started_at);
+CREATE INDEX IF NOT EXISTS idx_movie_identity_key ON movie_identity(movie_key);
+"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -108,11 +127,7 @@ CREATE TABLE IF NOT EXISTS history (
     watched INTEGER DEFAULT 0
 );
 
-CREATE INDEX IF NOT EXISTS idx_history_user_id ON history(user_id);
 CREATE INDEX IF NOT EXISTS idx_history_item_id ON history(item_id);
-CREATE INDEX IF NOT EXISTS idx_history_started_at ON history(started_at);
-CREATE INDEX IF NOT EXISTS idx_history_item_type ON history(item_type);
-CREATE INDEX IF NOT EXISTS idx_history_user_started ON history(user_id, started_at);
 
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -209,7 +224,7 @@ CREATE TABLE IF NOT EXISTS review_hidden (
     year INTEGER NOT NULL,
     PRIMARY KEY (user_id, item_type, item_id, title, year)
 );
-""" + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
+""" + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n" + f"CREATE VIEW IF NOT EXISTS {_RECORDED_PLAYS};\n" + _INDEXES
 
 
 async def close_db() -> None:
@@ -345,12 +360,9 @@ async def _migrate(db: aiosqlite.Connection):
         "CREATE INDEX IF NOT EXISTS idx_login_sessions_token ON login_sessions(token_hash)"
     )
 
-    # D-4: composite index for per-user stats queries (the single-column indexes
-    # ship in SCHEMA; this one covers WHERE user_id = ? ORDER BY started_at).
-    await db.execute(
-        "CREATE INDEX IF NOT EXISTS idx_history_user_started "
-        "ON history(user_id, started_at)"
-    )
+    # Each of these is the beginning of one of the _INDEXES, which serve the same queries.
+    for name in ("user_id", "started_at", "item_type", "user_started"):
+        await db.execute(f"DROP INDEX IF EXISTS idx_history_{name}")
 
     # Ensure display_settings table exists (for pre-existing DBs)
     await db.execute("""
@@ -367,9 +379,11 @@ async def _migrate(db: aiosqlite.Connection):
     # takes effect on restart). Stats/count queries read from this; the history
     # table keeps every row so the history page still shows sub-threshold plays.
     await db.execute("DROP VIEW IF EXISTS counted_plays")
+    await db.execute("DROP VIEW IF EXISTS recorded_plays")
     await db.execute("DROP VIEW IF EXISTS current_history")
     await db.execute(f"CREATE VIEW {_CURRENT_HISTORY}")
     await db.execute(f"CREATE VIEW {_COUNTED_PLAYS}")
+    await db.execute(f"CREATE VIEW {_RECORDED_PLAYS}")
 
     # Null out implausible stored transcode framerates (Emby sometimes reports
     # absurd values like 5792 fps). New captures are clamped in the processor;

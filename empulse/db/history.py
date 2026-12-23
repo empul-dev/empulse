@@ -101,7 +101,8 @@ async def get_history(
 
     col = SORTABLE_COLUMNS.get(sort_by, "started_at")
     direction = "ASC" if sort_order == "asc" else "DESC"
-    query += f" ORDER BY {col} {direction} LIMIT ? OFFSET ?"
+    # Without the ID, pages could repeat or skip plays that are equal in that column
+    query += f" ORDER BY {col} {direction}{'' if col == 'started_at' else ', id'} LIMIT ? OFFSET ?"
     params.extend([limit, offset])
 
     cursor = await db.execute(query, params)
@@ -116,7 +117,8 @@ async def get_history_count(
     play_method: str | None = None,
     search: str | None = None,
 ) -> int:
-    query = "SELECT COUNT(*) FROM current_history WHERE 1=1"
+    # Only a search reads the current series name
+    query = f"SELECT COUNT(*) FROM {'current_history' if search else 'history'} WHERE 1=1"
     params: list = []
 
     if user_id:
