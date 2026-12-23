@@ -1,32 +1,18 @@
 # Empulse
 
-Empulse records who watches what on your [Emby](https://emby.media) server.
+Empulse is a playback dashboard for [Emby](https://emby.media). It shows what's playing now and keeps a history you can filter by user, title or player.
 
-![Dashboard](docs/images/dashboard.png)
+![Empulse dashboard with sample playback data](docs/images/dashboard.png)
 
-## What Empulse records
+## Playback history
 
-For every play, Empulse stores:
+Open a play to see the device, IP address, watch time and pauses. If Emby transcoded the stream, Empulse shows the reason Emby reported and the source and output formats.
 
-- user, player, device and IP address
-- start, stop, pauses and the time actually watched
-- direct play, direct stream or transcode, with the reason Emby gives
-- container, codec, resolution, bitrate and audio channels, for the file and for the transcoded stream
+![Playback details for a sample stream](docs/images/history.png)
 
-![A play in the history](docs/images/history.png)
+Open **Graphs → Transcode Reasons by Client** to see which players keep requesting a transcode and why. Use **Unwatched** to find movies and series nobody has played since Empulse started tracking them. You can export the filtered history as CSV or JSON.
 
-## What you can do with it
-
-- **Find out why Emby transcodes.** "Graphs" lists the reasons for each player.
-- **Check your upload.** "Local vs Remote" shows the plays from outside your network and their average bitrate, "Concurrent Streams" the peak of each day.
-- **Clean up your library.** "Unwatched" lists the movies and series that nobody has played.
-- **Look up a title or a user.** Each has a page with its plays. Several versions of a movie count as one.
-- **Export the history** as CSV or JSON, with the filters you have set.
-- **Stop a stream** from the dashboard.
-
-In December and January, the dashboard links to a year in review for each user.
-
-![Transcodes and their reasons for each player](docs/images/graphs.png)
+![Transcode reasons grouped by player](docs/images/graphs.png)
 
 ## Install
 
@@ -39,7 +25,7 @@ You need Docker and an API key from Emby. Create the key in Emby under "Settings
      empulse:
        image: ghcr.io/empul-dev/empulse:latest
        ports:
-         - "8189:8189"
+         - "127.0.0.1:8189:8189"
        volumes:
          - empulse-data:/app/data
        environment:
@@ -56,7 +42,7 @@ You need Docker and an API key from Emby. Create the key in Emby under "Settings
 3. Run `docker compose up -d` and open [http://localhost:8189](http://localhost:8189).
 4. Sign in with your Emby admin account. To let other users in, enable them under "Users".
 
-Empulse only knows the plays since its installation. Users who are not admins see the dashboard and the graphs, but only their own history.
+This example publishes the dashboard on the Docker host's loopback interface. Empulse starts collecting playback history once it connects to Emby. Viewers can see the dashboard and graphs, and can open their own playback history.
 
 ## Update
 
@@ -64,7 +50,7 @@ Empulse only knows the plays since its installation. Users who are not admins se
 docker compose pull && docker compose up -d
 ```
 
-Empulse backs up its database before each update. [Backups and restore](docs/backups.md) explains how to go back.
+On the first start with a different version, Empulse backs up the existing database. [Backups and restore](docs/backups.md) explains how to go back.
 
 ## Settings
 
@@ -77,17 +63,13 @@ Set these as environment variables, under `environment` in `docker-compose.yml` 
 | `DB_PATH` | `empulse.db` in the project directory | Path of the database |
 | `POLL_INTERVAL` | `10` | Seconds between two requests for the active streams |
 | `AUTH_PASSWORD` | none | Password for an admin login that also works while Emby is down |
-| `SECRET_KEY` | generated | Key that signs the logins. Changing it signs everyone out. |
+| `SECRET_KEY` | generated | Key used to sign login sessions. Changing it signs everyone out. |
 | `BACKUP_RETENTION` | `3` | Number of update backups to keep |
 | `DISABLE_UPDATE_CHECK` | `false` | `true` stops the check for new releases |
 | `EMPULSE_HOST` | `127.0.0.1` | Address that `python run.py` listens on, not used in Docker |
 | `EMPULSE_PORT` | `8189` | Port that `python run.py` listens on, not used in Docker |
 
-## Troubleshooting
-
-- **You cannot sign in.** Use your Emby user name and password, not the API key.
-- **Emby is down.** Sign in with the `AUTH_PASSWORD`, if you have set one.
-- **No streams appear.** Check `EMBY_URL`. Inside the container, `localhost` is the container and not your server. `docker compose logs empulse` shows the errors.
+If no streams show up, check `docker compose logs empulse`. For an Emby server outside the Empulse container, use an address the container can reach.
 
 ## Development
 
