@@ -22,8 +22,8 @@ async def rename(db, series_id, old, new):
     await db.commit()
 
 
-async def posters(db, metric="plays"):
-    watched = await stats_db.get_most_watched_shows(db, JANUARY, metric=metric)
+async def posters(db):
+    watched = await stats_db.get_most_watched_shows(db, JANUARY)
     popular = await stats_db.get_most_popular_shows(db, JANUARY)
     library = await stats_db.get_library_top_items(db, "Episode", JANUARY)
     user = await stats_db.get_user_most_watched(db, "u1", JANUARY)

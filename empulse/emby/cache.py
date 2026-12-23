@@ -4,12 +4,12 @@ import asyncio
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from typing import Any
-from weakref import WeakKeyDictionary
+from weakref import WeakKeyDictionary, ref
 
 CATALOG_SECONDS = 300
 CATALOG_PAGE_SIZE = 1000
 RECENT_SECONDS = 60
-MAX_ANSWERS = 16  # a catalog can take several MB
+MAX_ANSWERS = 16  # of each kind; a catalog can take several MB
 
 _answers: WeakKeyDictionary[Any, OrderedDict[tuple, asyncio.Future]] = WeakKeyDictionary()
 
@@ -20,26 +20,31 @@ async def remember_for(
     """The answer of *load*, for *seconds* after it arrived. It is shared: do not change it.
 
     Requests at the same time wait for one answer. A failure is raised, but not kept.
-    *owner* is what the answers belong to: they go when it does.
+    *owner* is what the answers belong to: they go when it does. The first part of *key*
+    is their kind, of which the *limit* used last are kept.
     """
     answers = _answers.setdefault(owner, OrderedDict())
     answer = answers.get(key)
     if answer is None:
         answer = answers[key] = asyncio.ensure_future(load())
 
+        # Weak, or the timer would keep an answer in memory that has made room for others
+        this = ref(answer)
+
         def forget() -> None:
-            if answers.get(key) is answer:
+            if key in answers and answers[key] is this():
                 del answers[key]
 
-        def loaded(_: asyncio.Future) -> None:
-            if answer.cancelled() or answer.exception():
+        def loaded(done: asyncio.Future) -> None:
+            if done.cancelled() or done.exception():
                 forget()
             else:
-                answer.get_loop().call_later(seconds, forget)
+                done.get_loop().call_later(seconds, forget)
 
         answer.add_done_callback(loaded)
-        if len(answers) > limit:
-            answers.popitem(last=False)
+        kind = [k for k in answers if k[0] == key[0]]
+        if len(kind) > limit:
+            del answers[kind[0]]
     else:
         answers.move_to_end(key)
     # Shielded, because others may wait for it when this request is cancelled
@@ -66,7 +71,9 @@ async def get_catalog(client: Any, search: str, parent_id: str, include_item_typ
             if complete or not found:
                 return items
 
-    return await remember_for(client, ("catalog", search, parent_id, include_item_types), CATALOG_SECONDS, load)
+    # Searches are a kind of their own: every few typed letters are one
+    key = ("search" if search else "catalog", search, parent_id, include_item_types)
+    return await remember_for(client, key, CATALOG_SECONDS, load)
 
 
 async def get_recently_added(client: Any, limit: int, item_type: str) -> list[dict]:

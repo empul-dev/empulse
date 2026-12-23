@@ -26,7 +26,7 @@ def _in_series(name: str) -> tuple[str, list[str]]:
 
 
 def _in_movie(movie_key: str) -> tuple[str, list[str]]:
-    """The same for a movie in all its versions."""
+    """The same for a movie in all its versions. A key of "item:" and an ID is that of an unidentified one."""
     return """id IN (SELECT id FROM history WHERE item_id = substr(?, 6)
                  UNION SELECT id FROM history WHERE item_id IN
                      (SELECT item_id FROM movie_identity WHERE movie_key = ?))

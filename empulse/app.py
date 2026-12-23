@@ -36,8 +36,12 @@ VERSION = get_version()
 
 def asset_url(path: str) -> str:
     """URL of a static file that changes with the file, so that browsers can keep it."""
+    try:
+        changed = (STATIC_DIR / path).stat().st_mtime_ns
+    except OSError:
+        changed = 0  # a missing file must not break the page
     # The release too, because a package can have the same modification time in every build
-    return f"/static/{path}?v={VERSION}-{(STATIC_DIR / path).stat().st_mtime_ns}"
+    return f"/static/{path}?v={VERSION}-{changed}"
 
 
 class EmpulseTemplates(Jinja2Templates):

@@ -23,9 +23,10 @@ _EPISODE_KEY = """CASE WHEN season_number IS NOT NULL AND episode_number IS NOT 
 _TITLE_KEY = "CASE item_type WHEN 'Movie' THEN movie_key ELSE series_name END"
 # The review is about watching, so music and audiobooks stay out.
 _WATCHED = "COALESCE(item_type, '') NOT IN ('Audio', 'AudioBook')"
-_IN_YEAR = f"FROM counted_plays WHERE user_id = ? AND started_at >= ? AND started_at < ? AND {_WATCHED}"
+_OF_USER_IN_YEAR = f"WHERE user_id = ? AND started_at >= ? AND started_at < ? AND {_WATCHED}"
+_IN_YEAR = f"FROM counted_plays {_OF_USER_IN_YEAR}"
 # For what needs neither the current series_name nor movie_key.
-_RECORDED_IN_YEAR = _IN_YEAR.replace("counted_plays", "recorded_plays")
+_RECORDED_IN_YEAR = f"FROM recorded_plays {_OF_USER_IN_YEAR}"
 
 
 @cached
@@ -45,7 +46,7 @@ async def has_review(
 ) -> bool:
     """Whether the user, or anyone, has something to review in that year."""
     cursor = await db.execute(
-        f"""SELECT 1 FROM counted_plays WHERE (? IS NULL OR user_id = ?)
+        f"""SELECT 1 FROM recorded_plays WHERE (? IS NULL OR user_id = ?)
             AND started_at >= ? AND started_at < ? AND {_WATCHED} LIMIT 1""",
         [user_id, user_id, *_review_year(year, tz, now).bounds],
     )

@@ -1,6 +1,8 @@
 """Pages must not ask Emby again for what it has just answered, nor keep a failure."""
 
 import asyncio
+import gc
+import weakref
 
 from empulse.emby import cache as emby_cache
 from tests.test_media_cache import emby  # noqa: F401
@@ -110,3 +112,32 @@ async def test_avatars_are_asked_for_once_but_not_after_a_failure(client, emby):
     for name in ("Alice", "Bob"):
         assert f">{name[0]}<" in (await client.get(f"/api/img/user/u1?name={name}")).text
     assert len(emby.requests) == asked + 1
+
+
+async def test_searches_do_not_push_out_the_catalog(client):  # noqa: F811
+    catalog = client._test_app.state.emby_client = FakeCatalog(60)
+    await unwatched(client)
+    for i in range(2 * emby_cache.MAX_ANSWERS):
+        await unwatched(client, f"search={i:04d}")
+    loaded = catalog.calls
+    assert (await unwatched(client))["total"] == 60
+    assert catalog.calls == loaded
+
+
+async def test_answers_that_were_pushed_out_free_their_memory():
+    class Item(dict):
+        """A dict that can have weak references."""
+
+    class Catalog:
+        async def get_catalog_page(self, search, **kwargs):
+            item = Item(Id=search)
+            items.append(weakref.ref(item))
+            return {"items": [item], "total": 1}
+
+    items = []
+    catalog = Catalog()
+    for i in range(10 * emby_cache.MAX_ANSWERS):
+        await emby_cache.get_catalog(catalog, str(i), "", "Movie")
+    await asyncio.sleep(0)
+    gc.collect()
+    assert sum(item() is not None for item in items) == emby_cache.MAX_ANSWERS

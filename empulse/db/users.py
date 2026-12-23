@@ -50,6 +50,7 @@ async def update_user_stats(db: aiosqlite.Connection, user_id: str, duration: in
 # absurd values (e.g. pre-cap zombie sessions). ponytail: counter columns left
 # in place but no longer read.
 def _user_select(only: str = "") -> str:
+    """*only* limits the plays that are added up, so that one user does not cost as much as all."""
     return f"""
     SELECT u.id, u.emby_user_id, u.username, u.is_admin, u.enabled,
            u.thumb_url, u.last_seen,

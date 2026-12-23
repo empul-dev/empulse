@@ -23,23 +23,23 @@ def play_now():
     return {**PLAY, "started_at": now, "stopped_at": now}
 
 
-async def count_queries(db, monkeypatch):
-    """Counts the statements that read plays."""
+def record_queries(monkeypatch):
+    """A list that every statement reading plays is added to."""
     seen = []
     execute = aiosqlite.Connection.execute
 
-    def counting(self, sql, *args):
+    def recording(self, sql, *args):
         if "recorded_plays" in sql or "counted_plays" in sql:
             seen.append(sql)
         return execute(self, sql, *args)
 
-    monkeypatch.setattr(aiosqlite.Connection, "execute", counting)
+    monkeypatch.setattr(aiosqlite.Connection, "execute", recording)
     return seen
 
 
 async def test_a_chart_is_computed_once_until_a_play_is_added_or_deleted(client, monkeypatch):  # noqa: F811
     db = client._test_db
-    seen = await count_queries(db, monkeypatch)
+    seen = record_queries(monkeypatch)
 
     async def plays():
         r = await client.get("/api/charts/plays-by-type?days=7")

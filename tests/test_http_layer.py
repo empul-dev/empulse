@@ -75,3 +75,8 @@ async def test_every_answer_has_the_security_headers(client, path, status):  # n
 async def test_https_answers_demand_https(client):  # noqa: F811
     r = await client.get("https://test/login")
     assert r.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
+
+
+async def test_a_missing_asset_does_not_break_the_page(client, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(app_mod, "STATIC_DIR", tmp_path)
+    assert (await client.get("/login")).status_code == 200
