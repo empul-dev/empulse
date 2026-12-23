@@ -1,15 +1,16 @@
 /* Year in review, soundtrack: synthesised here, so there is no music licence to care about.
-   120 bpm, one bar is two seconds. The sections match the scenes in review.js. */
+   Everything is placed in bars of four beats. The sections match the scenes in review.js. */
 (function () {
     "use strict";
 
-    var BEAT = 0.5, RATE = 48000;
+    var RATE = 48000, VOLUME = 0.5;
     // Am, F, C, G: bass note and chord as MIDI numbers.
     var CHORDS = [[45, [57, 60, 64, 71]], [41, [57, 60, 65, 72]], [48, [55, 60, 64, 71]], [43, [55, 59, 62, 69]]];
 
     function hz(note) { return 440 * Math.pow(2, (note - 69) / 12); }
 
-    window.renderReviewAudio = function (seconds) {
+    window.renderReviewAudio = function (seconds, beat) {
+        var bar = 4 * beat;
         var ctx = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
         var out = ctx.createDynamicsCompressor(), master = ctx.createGain(), clip = ctx.createWaveShaper();
         out.threshold.value = -14;
@@ -19,13 +20,13 @@
         master.gain.setValueAtTime(0.72, seconds - 1.6);
         master.gain.linearRampToValueAtTime(0, seconds - 0.05);
         // Soft clipping keeps the peaks below full scale.
-        clip.curve = new Float32Array(1025).map(function (_, i) { return 0.84 * Math.tanh((i / 512 - 1) * 1.5); });
+        clip.curve = new Float32Array(1025).map(function (_, i) { return VOLUME * Math.tanh((i / 512 - 1) * 1.5); });
         clip.oversample = "4x";
         out.connect(master).connect(clip).connect(ctx.destination);
 
         // Everything but the drums ducks under the kick.
         var music = ctx.createGain(), echo = ctx.createDelay(1), feedback = ctx.createGain(), wet = ctx.createGain(), level = ctx.createGain();
-        echo.delayTime.value = BEAT * 0.75;
+        echo.delayTime.value = beat * 0.75;
         feedback.gain.value = 0.42;
         wet.gain.value = 0.3;
         level.gain.value = 2.6;
@@ -108,36 +109,36 @@
 
         // The year counts in, one digit per beat.
         [69, 69, 69, 76].forEach(function (note, k) {
-            tone(k * BEAT + 0.02, note, "square", 0.3, 0.16, 5000, out);
-            kick(k * BEAT + 0.02, 0.6);
+            tone(k * beat + 0.02, note, "square", 0.3, 0.16, 5000, out);
+            kick(k * beat + 0.02, 0.6);
         });
 
-        for (var bar = 1; bar < seconds / 2; bar++) {
-            var at = bar * 2, chord = CHORDS[(bar - 1) % 4];
-            var intro = bar < 3, breakdown = at >= 22 && at < 26, outro = at >= 30;
+        for (var n = 1; n < Math.round(seconds / bar); n++) {
+            var at = n * bar, chord = CHORDS[(n - 1) % 4];
+            var intro = n < 3, breakdown = n === 11 || n === 12, outro = n >= 15;
             var drums = !intro && !breakdown && !outro;
 
             chord[1].forEach(function (note) {
-                [-7, 7].forEach(function (d) { pad(at, note, d, 0.04, 2.02, intro || breakdown ? 1100 : 2400); });
+                [-7, 7].forEach(function (d) { pad(at, note, d, 0.04, bar + 0.02, intro || breakdown ? 1100 : 2400); });
             });
             for (var s = 0; s < 16 && !outro; s++) {
-                var time = at + s * BEAT / 4, note = chord[1][[0, 2, 1, 3, 2, 0, 3, 1][s % 8]] + 12;
+                var time = at + s * beat / 4, note = chord[1][[0, 2, 1, 3, 2, 0, 3, 1][s % 8]] + 12;
                 if (intro && s % 2) continue;
-                var pluck = tone(time, note, "triangle", breakdown ? 0.1 : 0.17, 0.2, intro ? 1200 + bar * 700 : 5200, music);
+                var pluck = tone(time, note, "triangle", breakdown ? 0.1 : 0.17, 0.2, intro ? 1200 + n * 700 : 5200, music);
                 if (s % 4 === 2) pluck.connect(echo);
                 if (drums) hiss(time, s % 4 === 2 ? 0.16 : 0.05, s % 4 === 2 ? 0.09 : 0.035, "highpass", 8000, 9500);
                 if (drums && s % 4) tone(time, chord[0] - 12 + (s % 8 === 7 ? 12 : 0), "sawtooth", 0.3, 0.13, 700, music);
             }
-            if (breakdown) tone(at, chord[0] - 12, "sine", 0.4, 2, 300, music);
+            if (breakdown) tone(at, chord[0] - 12, "sine", 0.4, bar, 300, music);
             for (var b = 0; b < 4 && drums; b++) {
-                kick(at + b * BEAT, 0.7);
-                if (b % 2) clap(at + b * BEAT);
+                kick(at + b * beat, 0.7);
+                if (b % 2) clap(at + b * beat);
             }
         }
-        riser(3.5, 6);
-        riser(16.5, 18);
-        riser(24, 26);
-        [2, 6, 18, 26, 30].forEach(impact);
+        riser(1.75 * bar, 3 * bar);
+        riser(8.25 * bar, 9 * bar);
+        riser(12 * bar, 13 * bar);
+        [1, 3, 9, 13, 15].forEach(function (n) { impact(n * bar); });
         return ctx.startRendering();
     };
 })();

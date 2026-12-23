@@ -3,7 +3,10 @@
 (function () {
     "use strict";
 
-    var W = 1080, H = 1920, M = 84, FPS = 30, LENGTH = 32, STILL = 29.5, BEAT = 0.5;
+    var W = 1080, H = 1920, M = 84, FPS = 30;
+    // Scenes and beats are timed at 120 bpm; PACE stretches picture and sound together.
+    var PACE = 1.2, BEAT = 0.5, END = 32, LENGTH = END * PACE, STILL = 29.5 * PACE;
+    var BITRATE = 2850000;
     var DISPLAY = '"Big Shoulders Display", Impact, sans-serif';
     var TEXT = '"Hanken Grotesk", system-ui, sans-serif';
     // Loaded only when a video is made. The version and hash belong together.
@@ -388,8 +391,9 @@
         [14, race, 0, H], [18, winner, W / 2, H * 0.45], [22, type, W / 2, H * 0.53], [26, summary, W / 2, H * 0.4]
     ];
 
-    function draw(t) {
-        t = Math.min(t, LENGTH - 0.001);
+    // seconds is the time in the finished video.
+    function draw(seconds) {
+        var t = Math.min(seconds / PACE, END - 0.001);
         var i = SCENES.length - 1;
         while (t < SCENES[i][0]) i--;
         var scene = SCENES[i], local = t - scene[0], open = i ? span(local, 0, 0.45) : 1, beat = pulse(t);
@@ -413,7 +417,7 @@
 
     // ---- Playback and files -------------------------------------------------------------
 
-    function audio() { return soundtrack || (soundtrack = renderReviewAudio(LENGTH)); }
+    function audio() { return soundtrack || (soundtrack = renderReviewAudio(LENGTH, BEAT * PACE)); }
 
     function stop() {
         cancelAnimationFrame(frame);
@@ -462,9 +466,9 @@
     // Renders frame by frame, independent of how fast the device is.
     async function encodeVideo(progress) {
         var lib = await loadMuxer();
-        // WhatsApp takes 16 MB, so this leaves room for 32 seconds with sound.
-        // The profile is named because the baseline profile the library picks for Safari fails there.
-        var size = { width: W, height: H, bitrate: 3400000, fullCodecString: "avc1.640028" }, sound = { numberOfChannels: 2, sampleRate: 48000, bitrate: 128000 };
+        // WhatsApp takes 16 MB, so this leaves room for 38 seconds with sound.
+        // High profile everywhere: the library would pick the weaker baseline profile for Safari.
+        var size = { width: W, height: H, bitrate: BITRATE, fullCodecString: "avc1.640028" }, sound = { numberOfChannels: 2, sampleRate: 48000, bitrate: 128000 };
         if (!await lib.canEncodeVideo("avc", size)) return null;
         var output = new lib.Output({ format: new lib.Mp4OutputFormat({ fastStart: "in-memory" }), target: new lib.BufferTarget() });
         var video = new lib.CanvasSource(canvas, { codec: "avc", fullCodecString: size.fullCodecString, bitrate: size.bitrate, keyFrameInterval: 2 });
@@ -474,32 +478,38 @@
             track = new lib.AudioBufferSource({ codec: "aac", bitrate: sound.bitrate });
             output.addAudioTrack(track);
         }
-        await output.start();
-        if (track) { await track.add(await audio()); track.close(); }
-        for (var i = 0; i < FPS * LENGTH; i++) {
-            draw(i / FPS);
-            await video.add(i / FPS, 1 / FPS);
-            if (i % 15 === 0) {
-                progress(Math.round(i / FPS / LENGTH * 100));
-                await new Promise(function (r) { setTimeout(r); });
+        try {
+            await output.start();
+            if (track) { await track.add(await audio()); track.close(); }
+            for (var i = 0; i < Math.round(FPS * LENGTH); i++) {
+                draw(i / FPS);
+                await video.add(i / FPS, 1 / FPS);
+                if (i % 15 === 0) {
+                    progress(Math.round(i / FPS / LENGTH * 100));
+                    await new Promise(function (r) { setTimeout(r); });
+                }
             }
+            video.close();
+            await output.finalize();
+        } catch (e) {
+            await output.cancel();   // frees the encoder for the next try
+            throw e;
         }
-        video.close();
-        await output.finalize();
         silent = !track;
         return new Blob([output.target.buffer], { type: "video/mp4" });
     }
 
     // Without HTTPS browsers hide WebCodecs. Recording takes as long as the video, but still works.
-    async function recordVideo(progress) {
+    async function recordVideo(progress, context) {
         var type = window.MediaRecorder && ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
             .find(function (t) { return MediaRecorder.isTypeSupported(t); });
         if (!type) return null;
-        var context = player = new AudioContext(), speaker = context.createMediaStreamDestination();
+        await context.resume();
+        var speaker = context.createMediaStreamDestination();
         var source = new AudioBufferSourceNode(context, { buffer: await audio() });
         source.connect(speaker);
         var stream = new MediaStream(canvas.captureStream(FPS).getTracks().concat(speaker.stream.getTracks()));
-        var recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 3400000 }), chunks = [];
+        var recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: BITRATE }), chunks = [];
         recorder.ondataavailable = function (e) { chunks.push(e.data); };
         var stopped = new Promise(function (resolve) { recorder.onstop = resolve; });
         recorder.start();
@@ -544,22 +554,28 @@
         var button = document.getElementById("review-video"), outcome = null;
         function progress(p) { button.textContent = copy.recording(p); }
         stop();
+        // Browsers only start audio during a click, and the fallback may need it much later.
+        var context = player = new AudioContext();
         setBusy(true);
         progress(0);
         try {
             var blob = null;
             silent = false;
-            if (window.VideoEncoder) {
-                try { blob = await encodeVideo(progress); } catch (e) { console.warn("Year in review: recording instead of encoding:", e); }
+            // A busy hardware encoder can give up halfway, so it gets a second try.
+            for (var tries = 0; window.VideoEncoder && !blob && tries < 2; tries++) {
+                try {
+                    blob = await encodeVideo(progress);
+                    if (!blob) break;
+                } catch (e) { console.warn("Year in review: encoding failed:", e); }
             }
-            blob = blob || await recordVideo(progress);
+            blob = blob || await recordVideo(progress, context);
             if (blob) videoFile = new File([blob], fileName(blob.type === "video/mp4" ? "mp4" : "webm"), { type: blob.type });
             else outcome = copy.noVideo;
         } catch (e) {
             console.error("Year in review video:", e);
-            stop();
             outcome = copy.failed;
         }
+        stop();
         setBusy(false);
         draw(STILL);
         label();
