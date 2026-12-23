@@ -1,5 +1,6 @@
 /* Year in review, soundtrack: synthesised here, so there is no music licence to care about.
-   Everything is placed in bars of four beats. The sections match the scenes in review.js. */
+   Everything is placed in bars of four beats. The plan with the sections comes from review.js:
+   bars (length), hits (scenes that open with an impact), calm (scene without drums), finale. */
 (function () {
     "use strict";
 
@@ -9,8 +10,8 @@
 
     function hz(note) { return 440 * Math.pow(2, (note - 69) / 12); }
 
-    window.renderReviewAudio = function (seconds, beat) {
-        var bar = 4 * beat;
+    window.renderReviewAudio = function (plan, beat) {
+        var bar = 4 * beat, seconds = plan.bars * bar;
         var ctx = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
         var out = ctx.createDynamicsCompressor(), master = ctx.createGain(), clip = ctx.createWaveShaper();
         out.threshold.value = -14;
@@ -113,9 +114,9 @@
             kick(k * beat + 0.02, 0.6);
         });
 
-        for (var n = 1; n < Math.round(seconds / bar); n++) {
+        for (var n = 1; n < plan.bars; n++) {
             var at = n * bar, chord = CHORDS[(n - 1) % 4];
-            var intro = n < 3, breakdown = n === 11 || n === 12, outro = n >= 15;
+            var intro = n < plan.hits[0], breakdown = n >= plan.calm && n < plan.finale, outro = n === plan.bars - 1;
             var drums = !intro && !breakdown && !outro;
 
             chord[1].forEach(function (note) {
@@ -135,10 +136,9 @@
                 if (b % 2) clap(at + b * beat);
             }
         }
-        riser(1.75 * bar, 3 * bar);
-        riser(8.25 * bar, 9 * bar);
-        riser(12 * bar, 13 * bar);
-        [1, 3, 9, 13, 15].forEach(function (n) { impact(n * bar); });
+        plan.hits.forEach(function (n, i) { riser((n - (i ? 0.75 : 1.25)) * bar, n * bar); });
+        riser((plan.finale - 1) * bar, plan.finale * bar);
+        [1, plan.finale, plan.bars - 1].concat(plan.hits).forEach(function (n) { impact(n * bar); });
         return ctx.startRendering();
     };
 })();

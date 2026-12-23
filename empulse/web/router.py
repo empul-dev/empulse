@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
-from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
+from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, review as review_db, series as series_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
 from empulse.period import Period
 from empulse.web.auth import (
@@ -160,6 +160,18 @@ def _default_review_year(years: list[int], now: datetime) -> int | None:
     return years[0] if years else None
 
 
+async def _movie_ratings(request: Request, movies: list[dict]) -> dict[str, float]:
+    """Community ratings from Emby. The review also works without them."""
+    client = getattr(request.app.state, "emby_client", None)
+    if not client or not movies:
+        return {}
+    try:
+        return await client.get_movie_ratings([m["poster_id"] for m in movies])
+    except (httpx.HTTPError, ValueError) as e:
+        logger.warning("Year in review without movie ratings: %s", type(e).__name__)
+        return {}
+
+
 @router.get("/users/{user_id}/review")
 async def user_review(request: Request, user_id: str, year: int | None = None):
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
@@ -167,15 +179,18 @@ async def user_review(request: Request, user_id: str, year: int | None = None):
     db = get_db()
     tz = display_tz(request)
     user_data = await users_db.get_user(db, user_id)
-    years = await stats_db.get_review_years(db, user_id, tz)
+    years = await review_db.get_review_years(db, user_id, tz)
     if year not in years:
         year = _default_review_year(years, datetime.now(timezone.utc))
     cursor = await db.execute("SELECT server_name FROM server_info WHERE id = 1")
     server = await cursor.fetchone()
     review = None
     if year is not None:
-        review = {
-            **await stats_db.get_year_review(db, user_id, year, tz),
+        review = await review_db.get_year_review(db, user_id, year, tz)
+        movies = review["movies"]
+        review |= {
+            **review_db.movie_highlights(movies, await _movie_ratings(request, movies)),
+            "movies": len(movies),
             "username": (user_data or {}).get("username") or "Unknown",
             "server_name": server["server_name"] if server else None,
         }
