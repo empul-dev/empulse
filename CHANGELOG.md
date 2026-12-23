@@ -1,12 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.24
 
 - Settings: added "Database Check". It lists old plays whose counted play time is longer than the time from start to stop without pauses, and repairs them on request. Up to 0.2.22, skipping ahead could be counted as play time. Repaired plays under 10 minutes no longer count in statistics.
 - A repair only lowers the counted play time, never deletes plays and skips running ones. A verified backup is created first, and every repair is listed and can be undone. Nothing is changed automatically.
 - When a series gets another name in Emby, for example because it was identified again, its earlier plays now follow to the new name in statistics, history and on the series page. Links with the old name keep working. This is checked at startup and every hour and is stored separately: the recorded history is not changed.
 - A series is only renamed if at least one played episode is still in Emby with the same file. Episode titles stay as they were when played.
 - Series rankings load faster.
+- Item pages: the TMDB link of a series now opens the series instead of an unrelated movie with the same number.
 
 ## 0.2.23
 
