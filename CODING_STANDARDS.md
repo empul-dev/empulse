@@ -1,0 +1,26 @@
+# Coding standards
+
+What a review checks beyond Ruff and `tests/test_conventions.py`.
+
+## Statistics
+
+- **Pick the view by the names the query needs.** `counted_plays` has the current `series_name` and the `movie_key`. A query that needs neither reads `recorded_plays`, which is several times faster. Both leave out plays that are too short to count.
+- **Read `history` itself only to record or merge plays, or for totals that show no name.** See `docs/adr/0003-series-follow-their-emby-name.md`.
+- **Put `@cached` (`db/cached.py`) on a query for a page or chart**, and `@cached_response` on a chart handler in `web/api.py`. Both remember the result until the database changes. A result that depends on the current time beyond the day stays uncached. So does a handler that depends on the user or the request.
+- **Give every `ORDER BY` with a limit or pages a unique last column**, such as `id`. Equal rows otherwise change places when an index changes.
+
+## Database
+
+- **Values go into SQL as parameters.** Only constants from the code may be put into the text of a query.
+- **Changes to recorded plays by an admin use `safe_write.py`**: backup first, own connection, no running plays.
+- **Never roll back on the shared connection.** Cached results would then be out of date.
+
+## Caches
+
+- **A limit on entries must also free them.** A timer or closure that still holds an evicted answer keeps it in memory; test it with a weak reference.
+
+## Pages
+
+- **English texts, and the button classes of Empulse** (`settings-btn`) instead of the blue default buttons of Pico. Only content made for recipients, such as the review video, is bilingual.
+- **Each text on a page says something that is not already visible there.**
+- **A new page reuses the pattern of its neighbours**: filter toolbar and compact table.

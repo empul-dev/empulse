@@ -1,41 +1,35 @@
 # AGENTS.md
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
-
-## Language & Stack
-
-This project uses Python as the primary language, with HTML, CSS, and vanilla JS for the frontend. Always prefer Python conventions (type hints, PEP 8) for backend code.
-
-## What is Empulse
-
-Activity monitoring dashboard for Emby media servers. Tracks active streams, playback history, per-user/library stats, and graphs. Python async backend with server-rendered HTML frontend.
+Activity monitoring dashboard for Emby media servers: active streams, playback history, per-user and library statistics, graphs. Async Python backend, server-rendered HTML, vanilla JS.
 
 ## Commands
 
+[uv](https://docs.astral.sh/uv/) installs the versions from `uv.lock` on its own, also in a fresh worktree. Keep to the Python in `.python-version`, which is the one of the Docker image: some deadlocks do not happen on older versions.
+
 ```bash
-# Install (dev)
-pip install -e ".[dev]"
-
-# Run dev server (auto-reload)
-uvicorn empulse.app:create_app --factory --reload --port 8189
-
-# Run all tests
-pytest tests/
-
-# Run a single test file
-pytest tests/test_auth.py -v
-
-# Run a specific test
-pytest tests/test_auth.py::test_create_session_token -v
-
-# Lint
-ruff check empulse/
-
-# Format
-ruff format empulse/
+make test                                                    # all tests, about 10 s
+uv run --locked --extra dev pytest tests/test_auth.py -v     # one file
+make lint                                                    # Ruff, required by CI
+make dev                                                     # dev server on port 8189
+uv lock                                                      # after changing pyproject.toml
 ```
 
-Tests use pytest-asyncio with `asyncio_mode = "auto"` — all async test functions run automatically without `@pytest.mark.asyncio`. Test fixtures provide an in-memory SQLite database (`db`) and sample Emby session data.
+The code is not formatted with `ruff format`; match the lines around your change.
+
+Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory database.
+
+## Working in this repository
+
+- Start feature work in its own worktree from `origin/main`: `git worktree add -b feat/<name> ../empulse-<name> origin/main`. Several sessions often run at the same time and the main checkout is shared.
+- `tasks/` is gitignored, so it exists only in the main checkout (first line of `git worktree list`). Read `tasks/lessons.md` there before you start, and add the pattern when the user corrects you.
+- Before you write a statistics query or review a change, read `CODING_STANDARDS.md`.
+- `GLOSSARY.md` defines the terms, `docs/adr/` the decisions behind the data model.
+- After changing queries, caching or middleware, compare with `origin/main` under load: `tools/bench/README.md`. The test suite has missed a deadlock that this found.
+- To publish a version, follow `docs/releasing.md`.
+
+## Git identity
+
+Commit and push with the repo-local git config, `empul-dev <empul-dev@users.noreply.github.com>`, and leave that config unchanged. If a commit shows another author, stop and tell the user.
 
 ## Architecture
 
@@ -65,7 +59,7 @@ No build step. Server-rendered HTML with lightweight client-side enhancements.
 
 - **Templates:** `templates/` — Jinja2 with `base.html` layout. `EmpulseTemplates` subclass auto-injects `current_user` and `csp_nonce`. `templates/partials/` for htmx-swappable fragments.
 - **CSS:** PicoCSS (CDN) + `static/css/style.css` for custom styles.
-- **JS:** `static/js/app.js` (~384 lines) — auto-reconnecting WebSocket, htmx event handlers, Chart.js rendering. No framework, no bundler.
+- **JS:** `static/js/app.js` — auto-reconnecting WebSocket, htmx event handlers, Chart.js rendering. No framework, no bundler.
 - **Static files** served at `/static` via Starlette `StaticFiles`. Always link them with `{{ asset_url('css/style.css') }}`: browsers keep them until the file changes.
 
 ### Frontend ↔ Backend Communication
@@ -97,99 +91,11 @@ Three patterns:
 | `empulse/static/js/app.js` | Client-side JS of every page |
 | `empulse/static/js/review-*.js` | Year in review: `film` (scenes), `gl`, `audio`, `video` (file export), `copy` (texts), `player`, `page` and `batch` (the two pages) |
 | `empulse/templates/base.html` | Base layout template |
-| `pyproject.toml` | Dependencies, pytest config |
-
-## Workflow
-
-### Workflow Preferences
-When making changes, run relevant tests and linters before considering a task complete. Use `bash` to verify changes work end-to-end rather than just editing files.
-
-### Planning
-- Enter plan mode for ANY non-trivial task (3+ steps or architectural decisions)
-- If something goes sideways, STOP and re-plan immediately — don't keep pushing
-- Use plan mode for verification steps, not just building
-- Write detailed specs upfront to reduce ambiguity
-
-### When to Use Subagents
-
-**Direct handling (no subagent):**
-- Single-file bug fixes (auth, template, CSS)
-- Isolated features (new stats query, new db helper)
-- Small refactors within one module
-- Changes touching ≤2 files
-
-**Subagent for research, then implement directly:**
-- Understanding how a feature works before changing it (activity pipeline, pause tracking)
-- Investigating coupling before a refactor
-- Exploring Emby API behavior or DB migration edge cases
-
-**Parallel subagents for cross-cutting changes:**
-- New page/route: one subagent for API + DB queries, another for template + JS
-- New metadata field end-to-end: schema/migrations, processor/models, routes/templates
-- Any change touching 3+ modules with parallelizable work
-
-**Always use subagents for:**
-- Database schema changes (subagent designs schema + migration, main implements)
-- Activity pipeline refactors (poller → processor → session_state are tightly coupled)
-- Heavy refactors across `activity/`, `db/`, and `web/` layers
-
-**Decision rule:** If the task touches 3+ files and parts can be done in parallel, use subagents. If it requires investigation before implementation, use a research subagent first. Otherwise, handle directly.
-
-### Self-Improvement
-- After ANY correction from the user: update `tasks/lessons.md` with the pattern
-- Write rules for yourself that prevent the same mistake
-- Ruthlessly iterate on these lessons until mistake rate drops
-- Review lessons at session start for relevant project
-
-### Verification
-- Never mark a task complete without proving it works
-- Diff behavior between main and your changes when relevant
-- Ask yourself: "Would a staff engineer approve this?"
-- Run tests, check logs, demonstrate correctness
-
-### Elegance (Balanced)
-- For non-trivial changes: pause and ask "is there a more elegant way?"
-- If a fix feels hacky: "Knowing everything I know now, implement the elegant solution"
-- Skip this for simple, obvious fixes — don't over-engineer
-
-### Autonomous Bug Fixing
-- When given a bug report: just fix it. Don't ask for hand-holding
-- Point at logs, errors, failing tests — then resolve them
-- Zero context switching required from the user
-
-## Task Management
-
-For complex tasks, break work into subtasks using TodoWrite to track progress. Update task status as you go so the user can see incremental progress.
-
-1. **Plan First**: Write plan to `tasks/todo.md` with checkable items
-2. **Verify Plan**: Check in before starting implementation
-3. **Track Progress**: Mark items complete as you go
-4. **Explain Changes**: High-level summary at each step
-5. **Document Results**: Add review section to `tasks/todo.md`
-6. **Capture Lessons**: Update `tasks/lessons.md` after corrections
-
-## Git Identity
-
-All commits and pushes MUST use the repo-local git config:
-- **Name:** `empul-dev`
-- **Email:** `empul-dev@users.noreply.github.com`
-
-NEVER run `git config user.name` or `git config user.email` to change these. If a commit somehow shows a different author, stop and alert the user.
-
-## Core Principles
-
-- **Simplicity First**: Make every change as simple as possible. Impact minimal code.
-- **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
-- **Minimal Impact**: Changes should only touch what's necessary. Avoid introducing bugs.
+| `pyproject.toml` | Dependencies, Ruff and pytest config |
 
 ## Key conventions
 
-- Async throughout — all DB ops, HTTP calls, and route handlers use `async`/`await`
-- Parameterized SQL queries only (no string interpolation)
-- Statistics that need neither the current `series_name` nor `movie_key` read the `recorded_plays` view, others `counted_plays`; `@cached` (`db/cached.py`) remembers their results until the database changes
-- Never read properties of the database connection (such as `db.total_changes`) in the event loop: it can deadlock with the Python SQL functions
-- Database migrations go in `_migrate()` in `database.py` using `ALTER TABLE` with try/except for idempotency
-- Pydantic models for all Emby API responses (`emby/models.py`) and settings (`config.py` using pydantic-settings)
-- Settings loaded from env vars / `.env` file via `empulse/config.py` `settings` singleton
-- Security headers (CSP, HSTS, X-Frame-Options) applied via middleware in `app.py`
+- Async throughout: database, HTTP calls and route handlers
+- Database migrations go in `_migrate()` in `database.py` and must be safe to run twice
+- Pydantic models for all Emby API responses (`emby/models.py`)
 - Auth tokens: HMAC-signed 5-part format `{timestamp}.{nonce}.{user_id_b64}.{role}.{hmac}`
