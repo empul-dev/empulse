@@ -40,6 +40,12 @@
     --subtle-overlay: rgba(255,255,255,0.03);
 }
 
+/* Pico sets these per theme, in blue. */
+:root[data-theme] {
+    --pico-primary-border: var(--accent);
+    --pico-primary-focus: var(--accent-glow);
+}
+
 html[data-theme="dark"] {
     --pico-background-color: var(--bg-primary);
     --pico-card-background-color: var(--bg-card);
@@ -3006,15 +3012,23 @@ html[data-theme="light"] .login-poster-wall {
     pointer-events: all;
 }
 
-.nav-user-menu a {
-    display: block;
-    padding: 0.5rem 0.8rem !important;
-    font-size: 0.84em !important;
+.nav-user-menu button {
+    width: 100%;
+    margin: 0;
+    padding: 0.5rem 0.8rem;
+    border: none;
     border-radius: 5px;
+    background: none;
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 0.84em;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
 }
 
-.nav-user-menu a:hover {
-    background: rgba(255,255,255,0.06);
+.nav-user-menu button:hover {
+    background: var(--hover-overlay);
 }
 
 /* === Theme Toggle === */
@@ -3458,9 +3472,11 @@ img[loading="lazy"] {
 .review-actions p { margin: 0 0 8px; color: var(--text-secondary); font-size: 0.9rem; }
 .review-actions .review-browser { padding-left: 12px; border-left: 3px solid var(--accent); }
 .review-actions select, .review-actions button { margin: 0; width: 100%; }
+.review-actions select { border-color: var(--border); border-radius: 6px; background-color: var(--bg-secondary); color: var(--text-primary); }
+.review-actions select[hidden] { display: none; }
 .review-actions .settings-btn { justify-content: center; text-align: center; padding: 12px 16px; font-size: 0.95rem; }
-/* Pico's check boxes and focus rings are blue. */
-.review-page, .review-batch { --pico-primary-background: var(--accent); --pico-primary-border: var(--accent); --pico-primary-focus: var(--accent-glow); }
+/* Pico's check boxes are blue. */
+.review-page, .review-batch { --pico-primary-background: var(--accent); }
 .review-page button[hidden], .review-batch button[hidden] { display: none; }
 .review-page button:disabled, .review-batch button:disabled { opacity: 0.5; cursor: default; }
 .review-row { display: flex; gap: 12px; }

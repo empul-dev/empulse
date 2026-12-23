@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Years in review — Empulse{% endblock %}
+{% block title %}Year in review — Empulse{% endblock %}
 
 {% block content %}
 {% if users %}
 <div class="review-batch" id="reviews" data-year="{{ year }}">
     <div class="review-actions">
-        <h1>Years in review</h1>
+        <h1>Year in review {{ year }}</h1>
         <p>Select the people you want to send a video to. The videos are created one after another.</p>
         <p>Share or save them before you close this page, because Empulse does not keep them.</p>
         {% include "partials/review_options.html" %}

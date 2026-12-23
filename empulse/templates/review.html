@@ -6,7 +6,7 @@
 <div class="review-page" id="review" data-user="{{ user_id }}" data-year="{{ year }}">
     <canvas id="review-canvas" width="1080" height="1920" role="img"></canvas>
     <div class="review-actions">
-        <h1>Year in review</h1>
+        <h1>Year in review {{ year }}</h1>
         <p id="review-about" aria-live="polite"></p>
         {% include "partials/review_options.html" %}
         {% include "partials/review_controls.html" %}
