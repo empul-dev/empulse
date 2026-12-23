@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Years in review — Empulse{% endblock %}
+
+{% block content %}
+{% if users %}
+<div class="review-batch" id="reviews" data-year="{{ year }}">
+    <div class="review-actions">
+        <h1 data-copy="batch"></h1>
+        <p data-copy="batchHint"></p>
+        <p id="review-browser" class="review-browser" hidden></p>
+        {% include "partials/review_menus.html" %}
+        <button id="review-start" data-copy="makeAll" disabled></button>
+        <canvas id="review-canvas" width="1080" height="1920" aria-hidden="true" hidden></canvas>
+    </div>
+    <figure>
+    <table>
+        <thead>
+            <tr>
+                <th><input type="checkbox" id="review-everyone"></th>
+                <th data-copy="person"></th>
+                <th data-copy="played"></th>
+                <th data-copy="state"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for user in users %}
+            <tr data-user="{{ user.user_id }}">
+                <td><input type="checkbox" aria-label="{{ user.username }}"></td>
+                <td><a href="/users/{{ user.user_id | urlencode }}/review?year={{ year }}" target="_blank">{{ user.username }}</a></td>
+                <td data-seconds="{{ user.seconds }}"></td>
+                <td>
+                    <span class="review-state"></span>
+                    <button class="review-share" data-copy="shareShort" hidden></button>
+                    <button class="review-save secondary" data-copy="saveShort" hidden></button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </figure>
+</div>
+{% else %}
+<p class="empty-state">No plays yet, so there is no year to review. It appears here after the first play.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if users %}{% with script = "batch" %}{% include "partials/review_scripts.html" %}{% endwith %}{% endif %}
+{% endblock %}

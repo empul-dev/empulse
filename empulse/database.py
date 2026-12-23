@@ -198,6 +198,12 @@ CREATE TABLE IF NOT EXISTS series_identity (
     current_name TEXT NOT NULL,
     PRIMARY KEY (series_id, series_name)
 );
+
+-- Plays whose title an admin keeps out of the year in review. Marking the plays
+-- instead of the title survives a new name or ID in Emby.
+CREATE TABLE IF NOT EXISTS review_hidden (
+    history_id INTEGER PRIMARY KEY
+);
 """ + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
 
 

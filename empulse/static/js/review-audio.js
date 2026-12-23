@@ -1,5 +1,5 @@
 /* Year in review, soundtrack: synthesised here, so there is no music licence to care about.
-   Everything is placed in bars of four beats. The plan with the sections comes from review.js:
+   Everything is placed in bars of four beats. The plan with the sections comes from review-film.js:
    bars (length), hits (scenes that open with an impact), calm (scene without drums), finale. */
 (function () {
     "use strict";
@@ -50,34 +50,33 @@
             g.connect(target);
             return g;
         }
-        function tone(at, note, type, peak, length, cutoff, target, detune, attack) {
-            var osc = ctx.createOscillator(), low = ctx.createBiquadFilter(), g = envelope(at, attack || 0.005, peak, length, target);
+        // Oscillator and lowpass into a gain; returns the cutoff.
+        function voice(at, note, type, detune, length, gain) {
+            var osc = ctx.createOscillator(), low = ctx.createBiquadFilter();
             osc.type = type;
             osc.frequency.value = hz(note);
-            osc.detune.value = detune || 0;
+            osc.detune.value = detune;
             low.type = "lowpass";
-            low.frequency.setValueAtTime(cutoff, at);
-            low.frequency.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.35), at + length);
-            osc.connect(low).connect(g);
+            osc.connect(low).connect(gain);
             osc.start(at);
-            osc.stop(at + length + 0.02);
+            osc.stop(at + length);
+            return low.frequency;
+        }
+        function tone(at, note, type, peak, length, cutoff, target) {
+            var g = envelope(at, 0.005, peak, length, target), filter = voice(at, note, type, 0, length + 0.02, g);
+            filter.setValueAtTime(cutoff, at);
+            filter.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.35), at + length);
             return g;
         }
         // A chord note that holds until just before its end.
         function pad(at, note, detune, peak, length, cutoff) {
-            var osc = ctx.createOscillator(), low = ctx.createBiquadFilter(), g = ctx.createGain();
-            osc.type = "sawtooth";
-            osc.frequency.value = hz(note);
-            osc.detune.value = detune;
-            low.type = "lowpass";
-            low.frequency.value = cutoff;
+            var g = ctx.createGain();
             g.gain.setValueAtTime(0, at);
             g.gain.linearRampToValueAtTime(peak, at + 0.06);
             g.gain.setValueAtTime(peak * 0.9, at + length - 0.15);
             g.gain.linearRampToValueAtTime(0, at + length);
-            osc.connect(low).connect(g).connect(music);
-            osc.start(at);
-            osc.stop(at + length);
+            g.connect(music);
+            voice(at, note, "sawtooth", detune, length, g).value = cutoff;
         }
         function hiss(at, peak, length, type, from, to, attack) {
             var src = ctx.createBufferSource(), f = ctx.createBiquadFilter();

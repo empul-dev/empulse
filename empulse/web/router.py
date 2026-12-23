@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
-from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, review as review_db, series as series_db, stats as stats_db
+from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
 from empulse.period import Period
 from empulse.web.auth import (
@@ -151,51 +151,6 @@ async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> di
     except (json.JSONDecodeError, TypeError):
         pass
     return item
-
-
-def _default_review_year(years: list[int], now: datetime) -> int | None:
-    """The newest year, but not a running one before November if there is an older one."""
-    if len(years) > 1 and years[0] == now.year and now.month < 11:
-        return years[1]
-    return years[0] if years else None
-
-
-async def _movie_ratings(request: Request, movies: list[dict]) -> dict[str, float]:
-    """Community ratings from Emby. The review also works without them."""
-    client = getattr(request.app.state, "emby_client", None)
-    if not client or not movies:
-        return {}
-    try:
-        return await client.get_movie_ratings([m["poster_id"] for m in movies])
-    except (httpx.HTTPError, ValueError) as e:
-        logger.warning("Year in review without movie ratings: %s", type(e).__name__)
-        return {}
-
-
-@router.get("/users/{user_id}/review")
-async def user_review(request: Request, user_id: str, year: int | None = None):
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
-        return forbidden
-    db = get_db()
-    tz = display_tz(request)
-    user_data = await users_db.get_user(db, user_id)
-    years = await review_db.get_review_years(db, user_id, tz)
-    if year not in years:
-        year = _default_review_year(years, datetime.now(timezone.utc))
-    server = await libraries_db.get_server_info(db)
-    review = None
-    if year is not None:
-        review = await review_db.get_year_review(db, user_id, year, tz)
-        movies = review.pop("movies")
-        review |= {
-            **review_db.movie_highlights(movies, await _movie_ratings(request, movies)),
-            "movie_count": len(movies),
-            "username": (user_data or {}).get("username") or "Unknown",
-            "server_name": server["server_name"] if server else None,
-        }
-    return templates.TemplateResponse(request, "review.html", {
-        "active": "users", "user_id": user_id, "years": years, "review": review,
-    })
 
 
 @router.get("/item/{item_id}")

@@ -28,6 +28,10 @@ _Avoid_: period (always ends today), last 365 days
 The part of the day that describes a user's habit: night, dawn, day or dusk. It is the one with the most play time, except that a third of the time at night already counts as night, because nearly everyone peaks in the evening.
 _Avoid_: viewer type (a viewer is a role)
 
+**Hidden title**:
+A series or movie that an admin keeps out of one user's year in review. It is not named or shown, but its plays still count in the totals.
+_Avoid_: excluded, deleted
+
 ## Movies
 
 **Version**:

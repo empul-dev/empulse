@@ -257,6 +257,11 @@
                 gl.uniform1f(card.u("K"), light);
                 gl.uniform1f(card.u("W"), sheen);
                 gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            },
+
+            close: function () {
+                var extension = gl.getExtension("WEBGL_lose_context");
+                if (extension) extension.loseContext();
             }
         };
     };

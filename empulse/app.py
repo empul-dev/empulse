@@ -214,11 +214,13 @@ def create_app() -> FastAPI:
     from empulse.web.router import router as web_router
     from empulse.web.api import router as api_router
     from empulse.web.play_time import router as play_time_router
+    from empulse.web.review import router as review_router
     from empulse.web.websocket import router as ws_router
 
     app.include_router(web_router)
     app.include_router(api_router, prefix="/api")
     app.include_router(play_time_router, prefix="/api")
+    app.include_router(review_router)
     app.include_router(ws_router)
 
     @app.exception_handler(404)
@@ -257,7 +259,7 @@ def create_app() -> FastAPI:
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}' https://unpkg.com https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
-            "font-src https://fonts.gstatic.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
             "img-src 'self' data:; "
             "connect-src 'self' ws: wss: https://cdn.jsdelivr.net; "
             "frame-ancestors 'none'"

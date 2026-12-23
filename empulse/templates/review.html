@@ -2,28 +2,25 @@
 {% block title %}Year in review — Empulse{% endblock %}
 
 {% block content %}
-{% if review %}
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=Hanken+Grotesk:wght@700&display=swap">
-<script type="application/json" id="review-data">{{ review | tojson }}</script>
-<div class="review-page">
+{% if years %}
+<div class="review-page" id="review" data-user="{{ user_id }}" data-year="{{ year }}">
     <canvas id="review-canvas" width="1080" height="1920" role="img"></canvas>
     <div class="review-actions">
         <h1 id="review-heading"></h1>
-        <p id="review-hint"></p>
+        <p id="review-hint" aria-live="polite"></p>
         <p id="review-browser" class="review-browser" hidden></p>
-        <div class="review-row">
-            <select id="review-year" aria-label="Year">
-                {% for y in years %}<option value="{{ y }}" {% if y == review.year %}selected{% endif %}>{{ y }}</option>{% endfor %}
-            </select>
-            <select id="review-lang" aria-label="Language">
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-            </select>
-        </div>
+        {% include "partials/review_menus.html" %}
         <button id="review-video"></button>
         <button id="review-save" class="secondary" hidden></button>
         <button id="review-image" class="secondary"></button>
         <button id="review-replay" class="outline"></button>
+        {% if current_user and current_user.role == 'admin' %}
+        <details id="review-titles" class="review-titles" hidden>
+            <summary id="review-titles-summary"></summary>
+            <p id="review-titles-hint"></p>
+            <div id="review-titles-list"></div>
+        </details>
+        {% endif %}
     </div>
 </div>
 {% else %}
@@ -32,9 +29,5 @@
 {% endblock %}
 
 {% block scripts %}
-{% if review %}
-<script nonce="{{ csp_nonce }}" src="/static/js/review-gl.js?v={{ cache_v }}"></script>
-<script nonce="{{ csp_nonce }}" src="/static/js/review-audio.js?v={{ cache_v }}"></script>
-<script nonce="{{ csp_nonce }}" src="/static/js/review.js?v={{ cache_v }}"></script>
-{% endif %}
+{% if years %}{% with script = "page" %}{% include "partials/review_scripts.html" %}{% endwith %}{% endif %}
 {% endblock %}

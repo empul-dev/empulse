@@ -8,7 +8,7 @@ import httpx
 from empulse.db import review as review_db
 from empulse.db.review import _daypart, _longest_streak, movie_highlights
 from empulse.emby.client import EmbyClient
-from empulse.web.router import _default_review_year, _movie_ratings
+from empulse.web.review import _default_review_year, _movie_ratings
 
 NOW = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
 
@@ -24,6 +24,10 @@ async def _play(db, started_at, seconds=3600, item_type="Movie", user="u1", item
          minutes * 600_000_000, watched, started_at, started_at, seconds],
     )
     await db.commit()
+
+
+def _record(review):
+    return {k: review["record"][k] for k in ("episodes", "title")}
 
 
 def test_longest_streak():
@@ -77,7 +81,7 @@ async def test_series_rank_by_play_time_without_movies(db):
     ]
     assert review["series"][0]["months"] == [4000, 4000] + [16000] * 10
     assert review["episodes"] == 4
-    assert review["record"] == {"episodes": 2, "title": "Severance"}
+    assert _record(review) == {"episodes": 2, "title": "Severance"}
 
 
 async def test_record_can_belong_to_a_series_with_less_play_time(db):
@@ -89,13 +93,13 @@ async def test_record_can_belong_to_a_series_with_less_play_time(db):
 
     review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
     assert review["series"][0]["title"] == "Top"
-    assert review["record"] == {"episodes": 9, "title": "Binge"}
+    assert _record(review) == {"episodes": 9, "title": "Binge"}
 
     for episode in range(10, 19):
         await _play(db, f"2025-03-01T{episode}:00:00+00:00", 1200, "Episode", item=f"c{episode}", series="Top",
                     episode=episode)
     review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
-    assert review["record"] == {"episodes": 9, "title": "Top"}  # a tie goes to more play time
+    assert _record(review) == {"episodes": 9, "title": "Top"}  # a tie goes to more play time
 
 
 async def test_audio_is_not_watching(db):
@@ -124,8 +128,63 @@ async def test_movie_over_two_evenings_is_one_viewing(db):
     assert [(m["title"], m["viewings"]) for m in movies] == [("Tenet", 0), ("Heat", 2), ("Dune", 1)]
 
 
+async def _names(db, year=2025):
+    review = await review_db.get_year_review(db, "u1", year, "UTC", NOW)
+    return [t["title"] for t in review["series"]], [m["title"] for m in review["movies"]], review
+
+
+async def _play_id(db, item):
+    return (await (await db.execute("SELECT id FROM history WHERE item_id = ?", [item])).fetchone())[0]
+
+
+async def test_hidden_titles_are_not_named_but_still_count(db):
+    await _play(db, "2025-01-01T20:00:00+00:00", 9000, "Episode", item="a1", series="Guilty Pleasure", episode=1)
+    await _play(db, "2025-01-01T23:00:00+00:00", 9000, "Episode", item="a2", series="Guilty Pleasure", episode=2)
+    await _play(db, "2025-01-02T20:00:00+00:00", 3000, "Episode", item="b1", series="Dark", episode=1)
+    await _play(db, "2025-01-03T20:00:00+00:00", 6000, item="m1", name="Heat")
+    await _play(db, "2025-01-04T20:00:00+00:00", 6000, item="m2", name="Dune")
+
+    for item in ("a1", "m1"):
+        assert await review_db.set_title_hidden(db, "u1", await _play_id(db, item), True)
+    series, movies, review = await _names(db)
+    assert (series, movies) == (["Dark"], ["Dune"])
+    assert _record(review) == {"episodes": 1, "title": "Dark"}
+    assert (review["seconds"], review["episodes"], review["movie_count"]) == (33000, 3, 2)
+    assert sorted(t["title"] for t in review["hidden"]) == ["Guilty Pleasure", "Heat"]
+
+    # Any play of the title brings it back, not only the one it was hidden with.
+    assert await review_db.set_title_hidden(db, "u1", await _play_id(db, "a2"), False)
+    assert (await _names(db))[0] == ["Guilty Pleasure", "Dark"]
+    assert not await review_db.set_title_hidden(db, "u2", await _play_id(db, "b1"), True)
+
+
+async def test_title_stays_hidden_after_new_plays_and_a_new_name(db):
+    await _play(db, "2025-01-01T20:00:00+00:00", 9000, "Episode", item="a1", series="Old Name", episode=1)
+    await db.execute("UPDATE history SET series_id = 's1'")
+    assert await review_db.set_title_hidden(db, "u1", await _play_id(db, "a1"), True)
+
+    await db.execute("INSERT INTO series_identity VALUES ('s1', 'Old Name', 'New Name')")
+    await _play(db, "2026-01-01T20:00:00+00:00", 9000, "Episode", item="a2", series="New Name", episode=2)
+    assert (await _names(db))[0] == (await _names(db, 2026))[0] == []
+
+
+async def test_review_users_of_a_year(db):
+    await db.execute("INSERT INTO users (emby_user_id, username) VALUES ('u1', 'lisa'), ('u2', 'Ben')")
+    await _play(db, "2025-01-01T20:00:00+00:00", 7000)
+    await _play(db, "2025-01-02T20:00:00+00:00", 7000)
+    await _play(db, "2025-12-31T23:30:00+00:00", user="u2")
+    await _play(db, "2025-02-01T20:00:00+00:00", item_type="Audio", user="u3")
+
+    assert await review_db.get_review_users(db, 2025, "UTC", NOW) == [
+        {"user_id": "u2", "username": "Ben", "seconds": 3600},
+        {"user_id": "u1", "username": "lisa", "seconds": 14000},
+    ]
+    assert [u["user_id"] for u in await review_db.get_review_users(db, 2025, "Europe/Berlin", NOW)] == ["u1"]
+    assert await review_db.get_review_years(db, tz="Europe/Berlin") == [2026, 2025]
+
+
 def _movie(title, viewings=1, runtime=6000):
-    return {"title": title, "poster_id": title, "viewings": viewings, "runtime": runtime}
+    return {"title": title, "poster_id": title, "viewings": viewings, "runtime": runtime, "play_id": 1}
 
 
 def test_movie_fact_prefers_rewatched_then_rated_then_longest():
