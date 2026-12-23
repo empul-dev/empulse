@@ -24,6 +24,7 @@ SPECS.md
 docs/SECURITY-STRIDE.md
 docs/SECURITY-ACTION-PLAN.md
 backups/
+/cache/
 *.before-restore-*/
 .*.restore-*
 .*.lock

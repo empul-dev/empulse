@@ -1,0 +1,337 @@
+"""Item pages and images must survive an Emby outage and the removal of an item."""
+
+import os
+import time
+
+import httpx
+import pytest
+
+from empulse.db import history as history_db
+from empulse.web import api as api_mod, router as router_mod
+from empulse.web.media_cache import MediaCache
+from tests.test_web import client  # noqa: F401
+
+EMBY_URL = "http://localhost:8096"
+UNREACHABLE = "Emby is currently unreachable."
+DELETED = "This item is no longer in Emby."
+SAVED = "Showing saved details."
+
+
+class FakeEmby:
+    """Answers image requests; `reply` is a status, (type, content), or None while down."""
+
+    def __init__(self):
+        self.reply = ("image/jpeg", b"poster")
+        self.requests = []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        if self.reply is None:
+            raise httpx.ConnectError("down")
+        if isinstance(self.reply, int):
+            return httpx.Response(self.reply)
+        content_type, content = self.reply
+        return httpx.Response(200, content=content, headers={"content-type": content_type})
+
+
+@pytest.fixture
+def emby(monkeypatch):
+    fake = FakeEmby()
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        api_mod.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(fake), **kw),
+    )
+
+    async def no_sleep(_):
+        pass
+
+    monkeypatch.setattr(api_mod.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(api_mod, "_last_image_warning", float("-inf"))
+    return fake
+
+
+@pytest.fixture
+def cache_dir(tmp_path):
+    return tmp_path / "cache"
+
+
+@pytest.fixture
+def app_client(client, cache_dir):  # noqa: F811
+    client._test_app.state.media_cache = MediaCache(cache_dir, EMBY_URL)
+    return client
+
+
+def expire(cache_dir):
+    old = time.time() - 7200
+    for path in cache_dir.iterdir():
+        os.utime(path, (old, old))
+
+
+IMAGE_PATHS = ["/api/img/42?w=400", "/api/img/backdrop/42"]
+
+
+@pytest.mark.parametrize("path", IMAGE_PATHS)
+@pytest.mark.parametrize("failure", [None, 503, 404, ("text/html", b"<h1>Bad gateway</h1>")])
+async def test_saved_image_is_served_when_emby_cannot(app_client, emby, cache_dir, path, failure):
+    r = await app_client.get(path)
+    assert (r.content, r.headers["content-type"]) == (b"poster", "image/jpeg")
+
+    expire(cache_dir)
+    emby.reply = failure
+    emby.requests.clear()
+    r = await app_client.get(path)
+    assert (r.content, r.headers["content-type"]) == (b"poster", "image/jpeg")
+    assert r.headers["cache-control"] == "public, max-age=300"
+    assert len(emby.requests) == 1
+    assert emby.requests[0].extensions["timeout"]["connect"] == 3
+
+
+@pytest.mark.parametrize("path", IMAGE_PATHS)
+async def test_image_is_reused_while_fresh_and_refreshed_after(app_client, emby, cache_dir, path):
+    await app_client.get(path)
+    emby.reply = ("image/png", b"new poster")
+    assert (await app_client.get(path)).content == b"poster"
+    assert len(emby.requests) == 1
+
+    expire(cache_dir)
+    assert (await app_client.get(path)).content == b"new poster"
+    assert (await app_client.get(path)).headers["content-type"] == "image/png"
+    assert len(emby.requests) == 2
+
+
+async def test_other_width_only_replaces_a_failed_request(app_client, emby):
+    await app_client.get("/api/img/42?w=300")
+    emby.reply = ("image/jpeg", b"larger")
+    assert (await app_client.get("/api/img/42?w=400")).content == b"larger"
+    emby.reply = None
+    assert (await app_client.get("/api/img/42?w=150")).content == b"larger"
+
+
+@pytest.mark.parametrize("path", IMAGE_PATHS)
+@pytest.mark.parametrize("failure, cache_control, attempts", [
+    (None, "no-store", 2),
+    (503, "no-store", 2),
+    (("text/html", b"<h1>Bad gateway</h1>"), "no-store", 2),
+    (404, "public, max-age=300", 1),
+])
+async def test_placeholder_without_a_copy(
+    app_client, emby, cache_dir, path, failure, cache_control, attempts
+):
+    emby.reply = failure
+    r = await app_client.get(path)
+    assert r.headers["content-type"] == "image/svg+xml"
+    assert r.headers["cache-control"] == cache_control
+    assert len(emby.requests) == attempts
+    assert not cache_dir.exists()
+
+
+async def test_avatar_falls_back_to_generated_image(app_client, emby):
+    emby.reply = None
+    r = await app_client.get("/api/img/user/u1?name=Alice")
+    assert r.headers["content-type"] == "image/svg+xml"
+    assert ">A</text>" in r.text
+
+
+async def test_failed_images_are_logged_once_without_the_key(app_client, emby, caplog, monkeypatch):
+    monkeypatch.setattr(api_mod.settings, "emby_api_key", "secret-key")
+    emby.reply = None
+    for item_id in ("41", "42", "43"):
+        await app_client.get(f"/api/img/{item_id}")
+    [record] = [r for r in caplog.records if r.name == "empulse.api"]
+    assert "41" in record.getMessage() and "ConnectError" in record.getMessage()
+    assert "secret-key" not in caplog.text
+
+
+async def test_cached_image_requires_login_and_valid_id(app_client, emby):
+    await app_client.get("/api/img/42?w=400")
+    assert (await app_client.get("/api/img/4.2")).status_code == 400
+    app_client.cookies.clear()
+    r = await app_client.get("/api/img/42?w=400", follow_redirects=False)
+    assert r.status_code == 302
+    assert r.headers["location"] == "/login"
+
+
+async def test_entries_belong_to_one_emby_server(cache_dir):
+    old = MediaCache(cache_dir, "http://old:8096")
+    await old.put_image("Primary", "42", 400, b"old", "image/jpeg")
+    await old.put_item("42", {"Name": "Old"})
+    new = MediaCache(cache_dir, "http://new:8096")
+    assert await new.get_image("Primary", "42", 400) is None
+    assert await new.get_item("42") == {}
+    assert await MediaCache(cache_dir, "http://old:8096/").get_item("42") == {"Name": "Old"}
+
+
+async def test_size_cap_evicts_oldest_and_leaves_foreign_files(cache_dir):
+    cache_dir.mkdir()
+    foreign = cache_dir / "someone-elses-file"
+    foreign.write_bytes(b"x" * 5000)
+    os.utime(foreign, (0, 0))
+    cache = MediaCache(cache_dir, EMBY_URL, max_bytes=1000)
+    for i in range(12):
+        await cache.put_image("Primary", str(i), 400, b"x" * 100, "image/jpeg")
+        for path in cache_dir.iterdir():  # age everything, so the order is unambiguous
+            stat = path.stat()
+            os.utime(path, (stat.st_atime, stat.st_mtime - 10))
+    assert await cache.get_image("Primary", "0", 400) is None
+    assert await cache.get_image("Primary", "11", 400) is not None
+    assert sum(p.stat().st_size for p in cache_dir.iterdir() if p != foreign) <= 1000
+    assert foreign.exists()
+
+
+async def test_only_raster_images_are_stored(cache_dir):
+    cache = MediaCache(cache_dir, EMBY_URL)
+    await cache.put_image("Primary", "42", 400, b"<svg/>", "image/svg+xml")
+    assert await cache.get_image("Primary", "42", 400) is None
+
+
+async def test_unusable_directory_is_logged_once(app_client, emby, tmp_path, caplog):
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    app_client._test_app.state.media_cache = MediaCache(blocker / "cache", EMBY_URL)
+    for _ in range(2):
+        assert (await app_client.get("/api/img/42")).content == b"poster"
+    assert len([r for r in caplog.records if r.name == "empulse.media_cache"]) == 1
+
+
+async def test_memory_database_has_no_cache(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cache = MediaCache.beside_database(":memory:", EMBY_URL)
+    await cache.put_item("42", {"Name": "Film"})
+    assert await cache.get_item("42") == {}
+    assert not list(tmp_path.iterdir())
+
+
+# --- Item page ---
+
+
+class FakeEmbyClient:
+    def __init__(self, items):
+        self.items = items
+        self.down = False
+        self.requested = []
+
+    async def get_item(self, item_id):
+        self.requested.append(item_id)
+        if self.down:
+            raise httpx.ConnectError("down")
+        return self.items.get(item_id, {})
+
+
+FILM = {"Id": "42", "Name": "Test Film", "Type": "Movie", "Overview": "Saved overview"}
+SERIES = {"Id": "s1", "Name": "Test Show", "Type": "Series", "Overview": "Series overview"}
+EPISODE = {"Id": "e1", "Name": "Pilot", "Type": "Episode", "SeriesId": "s1",
+           "SeriesName": "Test Show", "Overview": "Episode overview"}
+
+
+@pytest.fixture
+def library(app_client, monkeypatch):
+    monkeypatch.setattr(router_mod.settings, "emby_api_key", "key")
+    fake = FakeEmbyClient({"42": FILM, "s1": SERIES, "e1": EPISODE})
+    app_client._test_app.state.emby_client = fake
+    return fake
+
+
+async def add_play(client, **fields):  # noqa: F811
+    await history_db.insert_history(client._test_db, {
+        "session_key": "k", "user_id": "u1", "user_name": "Alice",
+        "started_at": "2026-01-01T20:00:00", "stopped_at": "2026-01-01T21:00:00",
+        "duration_seconds": 3600, **fields,
+    })
+
+
+def go_down(library):
+    library.down = True
+
+
+def delete_all(library):
+    library.items.clear()
+
+
+FAILURES = pytest.mark.parametrize("fail, sentence", [(go_down, UNREACHABLE), (delete_all, DELETED)])
+
+
+async def test_item_page_normal_has_no_notice(app_client, library):
+    r = await app_client.get("/item/42")
+    assert "Saved overview" in r.text
+    assert "item-notice" not in r.text
+
+
+@FAILURES
+async def test_item_page_uses_saved_metadata(app_client, library, fail, sentence):
+    await app_client.get("/item/42")
+    fail(library)
+    r = await app_client.get("/item/42")
+    assert "Saved overview" in r.text
+    assert f"{sentence} {SAVED}" in r.text
+
+
+@FAILURES
+async def test_item_page_with_only_history(app_client, library, fail, sentence):
+    await add_play(app_client, item_id="42", item_name="Played Film", item_type="Movie",
+                   stream_info='{"video": {"codec": "HEVC", "height": 2160}}')
+    fail(library)
+    r = await app_client.get("/item/42")
+    assert "Played Film" in r.text
+    assert "2160p" in r.text
+    assert f"{sentence} {SAVED}" in r.text
+
+
+@FAILURES
+async def test_item_page_with_nothing(app_client, library, fail, sentence):
+    fail(library)
+    r = await app_client.get("/item/42")
+    assert r.status_code == 200
+    assert sentence in r.text
+    assert SAVED not in r.text
+
+
+async def test_item_page_without_api_key_has_no_notice(app_client, library, monkeypatch):
+    monkeypatch.setattr(router_mod.settings, "emby_api_key", "")
+    library.down = True
+    r = await app_client.get("/item/42")
+    assert r.status_code == 200
+    assert "item-notice" not in r.text
+
+
+async def test_series_page_asks_a_dead_server_once(app_client, library):
+    url = "/item/e1?type=series&name=Test%20Show"
+    await app_client.get(url)
+    library.requested.clear()
+    library.down = True
+    r = await app_client.get(url)
+    assert library.requested == ["e1"]
+    assert "Series overview" in r.text
+    assert f"{UNREACHABLE} {SAVED}" in r.text
+
+
+async def test_series_found_through_history_during_outage(app_client, library):
+    await add_play(app_client, item_id="e1", item_name="Pilot", item_type="Episode",
+                   series_name="Test Show", series_id="s1")
+    await app_client.get("/item/s1?type=series&name=Test%20Show")
+    library.requested.clear()
+    library.down = True
+    r = await app_client.get("/item/e1?type=series&name=Test%20Show")
+    assert library.requested == ["e1"]
+    assert "Series overview" in r.text
+    assert UNREACHABLE in r.text
+
+
+@pytest.mark.parametrize("episode_seen", [True, False])
+async def test_deleted_episode_of_existing_series_has_no_notice(app_client, library, episode_seen):
+    await add_play(app_client, item_id="e1", item_name="Pilot", item_type="Episode",
+                   series_name="Test Show", series_id="s1")
+    url = "/item/e1?type=series&name=Test%20Show"
+    if episode_seen:
+        await app_client.get(url)
+    del library.items["e1"]
+    r = await app_client.get(url)
+    assert "Series overview" in r.text
+    assert "item-notice" not in r.text
+
+
+async def test_unavailable_series_leaves_live_episode_without_notice(app_client, library):
+    del library.items["s1"]
+    r = await app_client.get("/item/e1?type=series&name=Test%20Show")
+    assert "Episode overview" in r.text
+    assert "item-notice" not in r.text

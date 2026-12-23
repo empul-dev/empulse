@@ -1,6 +1,8 @@
+import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
+from enum import Enum
 from urllib.parse import urlencode
 
 import hmac
@@ -76,85 +78,117 @@ async def user_detail(request: Request, user_id: str):
     })
 
 
+class EmbyStatus(Enum):
+    OK = "ok"
+    MISSING = "missing"  # Emby answered, but does not have the item
+    UNREACHABLE = "unreachable"
+
+
+_ITEM_NOTICES = {
+    EmbyStatus.MISSING: "This item is no longer in Emby.",
+    EmbyStatus.UNREACHABLE: "Emby is currently unreachable.",
+}
+
+
+async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> tuple[dict, EmbyStatus]:
+    """Item metadata from Emby, or the copy saved when it was last loaded."""
+    cache = request.app.state.media_cache
+    emby_client = getattr(request.app.state, "emby_client", None)
+    status = EmbyStatus.UNREACHABLE
+    if emby_client and ask_emby:
+        try:
+            item = await emby_client.get_item(item_id)
+        except Exception as e:
+            logger.warning("Could not fetch item %s: %s", item_id, type(e).__name__)
+        else:
+            if item:
+                await cache.put_item(item_id, item)
+                return item, EmbyStatus.OK
+            status = EmbyStatus.MISSING
+    return await cache.get_item(item_id), status
+
+
+async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> dict:
+    """Rebuild basic metadata from the latest matching play, or {} if there is none."""
+    if as_series and name:
+        cursor = await db.execute(
+            "SELECT item_id, item_name, item_type, year, series_name, series_id, "
+            "season_number, episode_number, runtime_ticks, stream_info "
+            "FROM history WHERE series_name = ? ORDER BY started_at DESC LIMIT 1",
+            [name],
+        )
+    else:
+        cursor = await db.execute(
+            "SELECT item_id, item_name, item_type, year, series_name, series_id, "
+            "season_number, episode_number, runtime_ticks, stream_info "
+            "FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1",
+            [item_id],
+        )
+    row = await cursor.fetchone()
+    if not row:
+        return {}
+    rec = dict(row)
+    item = {
+        "Id": (rec.get("series_id") if as_series else None) or item_id,
+        "Name": (name or rec.get("series_name") or rec.get("item_name") or "Unknown"),
+        "Type": "Series" if as_series else (rec.get("item_type") or ""),
+        "ProductionYear": rec.get("year"),
+        "SeriesName": rec.get("series_name") or "",
+        "SeriesId": rec.get("series_id") or "",
+        "ParentIndexNumber": rec.get("season_number"),
+        "IndexNumber": rec.get("episode_number"),
+        "RunTimeTicks": rec.get("runtime_ticks") or 0,
+    }
+    # Parse stream_info JSON for video/audio badges
+    try:
+        si = json.loads(rec.get("stream_info") or "{}")
+        if si.get("video"):
+            v = si["video"]
+            item["_local_video"] = {
+                "Codec": v.get("codec", ""),
+                "Height": v.get("height"),
+                "Width": v.get("width"),
+            }
+        if si.get("audio"):
+            a = si["audio"]
+            item["_local_audio"] = {
+                "Codec": a.get("codec", ""),
+                "Channels": a.get("channels"),
+            }
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return item
+
+
 @router.get("/item/{item_id}")
 async def item_detail(request: Request, item_id: str, type: str = "", name: str = ""):
     db = get_db()
-    emby_client = getattr(request.app.state, "emby_client", None)
-    requested_type = type
+    as_series = type == "series"
 
-    async def _load_item(target_id: str) -> dict:
-        if not emby_client:
-            return {}
-        try:
-            return await emby_client.get_item(target_id)
-        except Exception as e:
-            logger.warning(f"Could not fetch item {target_id}: {e}")
-            return {}
+    item_data, status = await _load_item(request, item_id)
+    from_history = not item_data
+    if from_history:
+        item_data = await _item_from_history(db, item_id, as_series, name)
 
-    # Fetch item metadata from Emby
-    item_data = {}
-    if emby_client:
-        item_data = await _load_item(item_id)
-        if requested_type == "series":
-            resolved_series_id = item_data.get("SeriesId")
-            if item_data.get("Type") != "Series" and resolved_series_id and resolved_series_id != item_id:
-                series_item = await _load_item(resolved_series_id)
-                if series_item:
-                    item_data = series_item
-                    item_id = resolved_series_id
-
-    # Fallback to local history data when Emby returns nothing (404 / deleted items)
-    local_record = None
-    if not item_data:
-        import json as _json
-        if requested_type == "series" and name:
-            cursor = await db.execute(
-                "SELECT item_id, item_name, item_type, year, series_name, series_id, "
-                "season_number, episode_number, runtime_ticks, stream_info "
-                "FROM history WHERE series_name = ? ORDER BY started_at DESC LIMIT 1",
-                [name],
-            )
+    if as_series:
+        # The given ID can be an episode's, or one that only history can map to its series
+        if from_history:
+            series_id = item_data.get("Id")
         else:
-            cursor = await db.execute(
-                "SELECT item_id, item_name, item_type, year, series_name, series_id, "
-                "season_number, episode_number, runtime_ticks, stream_info "
-                "FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1",
-                [item_id],
+            series_id = item_data.get("SeriesId") if item_data.get("Type") != "Series" else None
+        if series_id and series_id != item_id:
+            # A second request to a dead server would double the wait
+            series_item, series_status = await _load_item(
+                request, series_id, ask_emby=status is not EmbyStatus.UNREACHABLE
             )
-        local_record = await cursor.fetchone()
-        if local_record:
-            rec = dict(local_record)
-            if requested_type == "series" and rec.get("series_id"):
-                item_id = rec["series_id"]
-            item_data = {
-                "Id": item_id,
-                "Name": (name or rec.get("series_name") or rec.get("item_name") or "Unknown"),
-                "Type": "Series" if requested_type == "series" else (rec.get("item_type") or ""),
-                "ProductionYear": rec.get("year"),
-                "SeriesName": rec.get("series_name") or "",
-                "SeriesId": rec.get("series_id") or "",
-                "ParentIndexNumber": rec.get("season_number"),
-                "IndexNumber": rec.get("episode_number"),
-                "RunTimeTicks": rec.get("runtime_ticks") or 0,
-            }
-            # Parse stream_info JSON for video/audio badges
-            try:
-                si = _json.loads(rec.get("stream_info") or "{}")
-                if si.get("video"):
-                    v = si["video"]
-                    item_data["_local_video"] = {
-                        "Codec": v.get("codec", ""),
-                        "Height": v.get("height"),
-                        "Width": v.get("width"),
-                    }
-                if si.get("audio"):
-                    a = si["audio"]
-                    item_data["_local_audio"] = {
-                        "Codec": a.get("codec", ""),
-                        "Channels": a.get("channels"),
-                    }
-            except (_json.JSONDecodeError, TypeError):
-                pass
+            if series_item or from_history:
+                item_data = series_item or item_data
+                item_id, status = series_id, series_status
+
+    # Without an API key Emby refuses every request, which says nothing about the item
+    notice = _ITEM_NOTICES.get(status) if settings.emby_api_key else None
+    if notice and item_data:
+        notice += " Showing saved details."
 
     # For series/episodes, use series name for stats
     is_series = type == "series" or item_data.get("Type") in ("Series", "Episode")
@@ -215,6 +249,7 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
     return templates.TemplateResponse(request, "item.html", {
         "active": "",
         "item": item_data,
+        "notice": notice,
         "item_id": item_id,
         "poster_id": poster_id,
         "backdrop_id": backdrop_id,
