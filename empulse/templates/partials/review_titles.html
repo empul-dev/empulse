@@ -1,0 +1,7 @@
+{% if current_user and current_user.role == 'admin' %}
+<details id="review-titles" class="review-titles" hidden>
+    <summary>Hide titles</summary>
+    <p>Uncheck a title to leave it out of the video. The next one takes its place, and the hours stay the same.</p>
+    <div id="review-titles-list"></div>
+</details>
+{% endif %}

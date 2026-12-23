@@ -3456,11 +3456,27 @@ img[loading="lazy"] {
 .review-titles input { flex: none; margin: 0; }
 .review-batch { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 40px; align-items: start; padding-top: 24px; }
 .review-batch td button { width: auto; margin: 0 0 0 8px; }
-.review-batch td a { color: var(--accent); font-weight: 600; text-decoration-color: currentColor; }
+.review-batch td .review-watch { margin: 0; }
+.review-batch > .review-actions { position: sticky; top: 96px; }
+.review-actions p:empty { display: none; }
+/* Pico makes a dialog as large as the window and centres its content, which cuts off the top of tall content. */
+.review-dialog { display: block; width: fit-content; min-width: 0; height: fit-content; min-height: 0; max-width: 94vw; max-height: 94vh; margin: auto; padding: 0; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); }
+.review-dialog:not([open]) { display: none; }
+.review-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.review-dialog .review-page { padding: 24px; }
+.review-dialog canvas:focus { outline: none; }
+.review-dialog h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.review-actions .review-close { width: auto; padding: 8px 14px; }
+.review-dialog .review-page canvas { height: min(84vh, 800px); }
 @media (max-width: 760px) {
     .review-batch { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .review-state { display: block; }
+    .review-hours { display: none; }
+    .review-batch > .review-actions { position: static; }
+    .review-dialog .review-page { padding: 16px; }
     .review-batch td button { margin: 6px 6px 0 0; }
     .review-page { grid-template-columns: minmax(0, 420px); gap: 24px; }
     .review-page canvas { width: 100%; height: auto; }
+    /* leaves room for the buttons */
+    .review-dialog .review-page canvas { width: auto; max-width: 100%; height: 62vh; margin: 0 auto; }
 }

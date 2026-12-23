@@ -6,10 +6,10 @@
 <div class="review-batch" id="reviews" data-year="{{ year }}">
     <div class="review-actions">
         <h1>Years in review</h1>
-        <p>Select people to create their video files one after another. Empulse does not store the files, so share or save them before you close this page.</p>
-        <p>Click Watch to see a review or hide titles. You don't need a video file for that.</p>
+        <p>Select the people you want to send a video to. The videos are created one after another.</p>
+        <p>Share or save them before you close this page, because Empulse does not keep them.</p>
         {% include "partials/review_options.html" %}
-        <button id="review-start" class="settings-btn settings-btn-primary" disabled>Create video files</button>
+        <button id="review-start" class="settings-btn settings-btn-primary" disabled>Create videos</button>
     </div>
     <figure>
     <table>
@@ -17,18 +17,18 @@
             <tr>
                 <th><input type="checkbox" id="review-everyone" aria-label="Select all"></th>
                 <th>User</th>
-                <th>Watched</th>
+                <th class="review-hours">Watched</th>
                 <th>Review</th>
-                <th>Video file</th>
+                <th>Video</th>
             </tr>
         </thead>
         <tbody>
             {% for user in users %}
             <tr data-user="{{ user.user_id }}">
                 <td><input type="checkbox" aria-label="{{ user.username }}"></td>
-                <td>{{ user.username }}</td>
-                <td>{{ "%.0f" | format(user.seconds / 3600) }} h</td>
-                <td><a href="/users/{{ user.user_id | urlencode }}/review?year={{ year }}" target="_blank">Watch</a></td>
+                <td class="review-user">{{ user.username }}</td>
+                <td class="review-hours">{{ "%.0f" | format(user.seconds / 3600) }} h</td>
+                <td><button class="review-watch settings-btn settings-btn-secondary">Watch</button></td>
                 <td>
                     <span class="review-state"></span>
                     <button class="review-share settings-btn settings-btn-primary" hidden>Share</button>
@@ -40,6 +40,19 @@
     </table>
     </figure>
 </div>
+<dialog id="review-dialog" class="review-dialog" aria-labelledby="review-name">
+    <div class="review-page">
+        <canvas id="review-canvas" width="1080" height="1920" role="img" tabindex="-1" autofocus></canvas>
+        <div class="review-actions">
+            <div class="review-row">
+                <h1 id="review-name"></h1>
+                <button class="review-close settings-btn settings-btn-secondary">Close</button>
+            </div>
+            {% include "partials/review_controls.html" %}
+            {% include "partials/review_titles.html" %}
+        </div>
+    </div>
+</dialog>
 {% else %}
 <p class="empty-state">No plays yet, so there is no year to review. It appears here after the first play.</p>
 {% endif %}
