@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Users — Empulse{% endblock %}
 
+{% from "partials/play_time_macros.html" import play_count_label %}
+{% set is_admin = current_user and current_user.role == 'admin' %}
+
+{% macro delete_question(user) -%}
+Delete all data of {{ user.username or "Unknown" }} from Empulse?
+{%- if user.total_plays %} {{ play_count_label(user.total_plays) }} will also disappear from the statistics.{% endif %}
+{%- if user.username and user.username.casefold() in names_in_emby %} Another user named {{ user.username }} still exists in Emby and is not affected.{% endif %}
+{%- endmacro %}
+
 {% macro sort_header(label, col) %}
 {% set is_active = sort_by == col %}
 {% set next_order = 'asc' if (is_active and sort_order == 'desc') else 'desc' %}
@@ -16,10 +25,14 @@
 {% block content %}
 <div class="section-header">
     <h2>Users</h2>
-    {% if users and current_user and current_user.role == 'admin' %}
+    {% if users and is_admin %}
     <a class="settings-btn settings-btn-primary" href="/reviews">Year in review</a>
     {% endif %}
 </div>
+
+{% if is_admin and server_changed %}
+<p>None of the earlier users exist in Emby. Is this another server?</p>
+{% endif %}
 
 {% if users %}
 <figure>
@@ -30,7 +43,7 @@
             {{ sort_header('Total Plays', 'plays') }}
             {{ sort_header('Total Duration', 'duration') }}
             {{ sort_header('Last Seen', 'last_seen') }}
-            {% if current_user and current_user.role == 'admin' %}
+            {% if is_admin %}
             <th>Login</th>
             {% endif %}
         </tr>
@@ -38,13 +51,17 @@
     <tbody>
         {% for user in users %}
         <tr>
-            <td><a href="/users/{{ user.emby_user_id }}">{{ user.username or "Unknown" }}</a></td>
+            <td><a href="/users/{{ user.emby_user_id }}">{{ user.username or "Unknown" }}</a>
+                {%- if is_admin and user.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
             <td>{{ user.total_plays }}</td>
             <td>{{ user.total_duration_display }}</td>
             <td>{{ user.last_seen | fmt_last_seen(display) if user.last_seen else "Never" }}</td>
-            {% if current_user and current_user.role == 'admin' %}
+            {% if is_admin %}
             <td>
-                {% if user.is_admin %}
+                {% if user.presence == 'removed' %}
+                    <button class="delete-user" data-user-id="{{ user.emby_user_id }}"
+                            data-question="{{ delete_question(user) }}">Delete data</button>
+                {% elif user.is_admin %}
                     <small>Admin</small>
                 {% else %}
                     <button class="toggle-enabled {% if user.enabled %}enabled{% else %}disabled{% endif %}"
@@ -92,6 +109,24 @@ document.addEventListener('click', function(e) {
     }).finally(function() {
         btn.disabled = false;
     });
+});
+
+document.addEventListener('click', async function(e) {
+    var btn = e.target.closest('.delete-user');
+    if (!btn || !confirm(btn.dataset.question)) return;
+    btn.disabled = true;
+    try {
+        var r = await fetch('/api/users/' + encodeURIComponent(btn.dataset.userId), {method: 'DELETE'});
+        if (r.ok) {
+            location.reload();
+            return;
+        }
+        var data = await r.json().catch(function() { return {}; });
+        alert(data.error || 'Could not delete the data (status ' + r.status + ')');
+    } catch (err) {
+        alert('Network error. Reload the page to see whether the data was deleted.');
+    }
+    btn.disabled = false;
 });
 </script>
 {% endblock %}

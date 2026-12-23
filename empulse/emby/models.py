@@ -90,6 +90,7 @@ class EmbySessionInfo(BaseModel):
 class EmbyUser(BaseModel):
     id: str = Field(alias="Id", default="")
     name: str = Field(alias="Name", default="")
+    server_id: str | None = Field(alias="ServerId", default=None)
     has_password: bool = Field(alias="HasPassword", default=False)
     primary_image_tag: str | None = Field(alias="PrimaryImageTag", default=None)
 

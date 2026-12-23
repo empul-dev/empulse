@@ -135,6 +135,8 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT,
     is_admin INTEGER DEFAULT 0,
     enabled INTEGER DEFAULT 0,
+    presence TEXT NOT NULL DEFAULT 'present',
+    server_id TEXT,
     thumb_url TEXT,
     last_seen TEXT,
     total_plays INTEGER DEFAULT 0,
@@ -327,6 +329,12 @@ async def _migrate(db: aiosqlite.Connection):
         # Auto-enable existing admins
         await db.execute("UPDATE users SET enabled = 1 WHERE is_admin = 1")
         logger.info("Migration: added enabled column to users")
+    if "presence" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN presence TEXT NOT NULL DEFAULT 'present'")
+        logger.info("Migration: added presence column to users")
+    if "server_id" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN server_id TEXT")
+        logger.info("Migration: added server_id column to users")
 
     if "pause_events" not in cols:
         await db.execute(

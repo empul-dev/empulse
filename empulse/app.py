@@ -129,9 +129,13 @@ async def _lifespan(app: FastAPI):
     state_tracker = SessionStateTracker()
     if settings.db_path != ":memory:":
         from empulse.play_time_repair import PlayTimeRepair
+        from empulse.removed_users import RemovedUsers
 
         app.state.play_time_repair = PlayTimeRepair(
             Path(settings.db_path), settings.secret_key, state_tracker
+        )
+        app.state.removed_users = RemovedUsers(
+            Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client
         )
 
     if not settings.auth_password and not settings.emby_api_key:

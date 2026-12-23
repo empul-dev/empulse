@@ -5,7 +5,8 @@ from starlette.responses import Response
 
 from empulse.app import templates
 from empulse.database import MIN_PLAY_SECONDS
-from empulse.play_time_repair import PlayTimeRepair, RepairError
+from empulse.play_time_repair import PlayTimeRepair
+from empulse.safe_write import ChangeError
 from empulse.web.deps import admin_only
 
 router = APIRouter(prefix="/play-time", dependencies=[Depends(admin_only)])
@@ -44,7 +45,7 @@ async def list_repairs(request: Request, repair: PlayTimeRepair = Depends(get_re
 async def start_repair(request: Request, repair: PlayTimeRepair = Depends(get_repair)):
     try:
         return _result(request, action="repair", done=await repair.repair())
-    except RepairError as error:
+    except ChangeError as error:
         return _result(request, error=str(error))
 
 
@@ -66,7 +67,7 @@ async def undo_repair(
 ):
     try:
         done = await repair.undo(repair_id)
-    except RepairError as error:
+    except ChangeError as error:
         return _result(request, error=str(error))
     if done is None:
         raise HTTPException(status_code=404)

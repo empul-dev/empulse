@@ -22,6 +22,7 @@ from empulse.db.cached import remember
 from empulse.emby import cache as emby_cache
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
+from empulse.safe_write import ChangeError
 from empulse.web.deps import (
     admin_only,
     get_period,
@@ -1081,6 +1082,18 @@ async def test_connection(request: Request):
     except Exception as e:
         logger.error(f"Connection test failed: {e}")
         return '<p class="error">Connection failed. Check server logs for details.</p>'
+
+
+@router.delete("/users/{user_id}", dependencies=[Depends(admin_only)])
+async def delete_removed_user(request: Request, user_id: str):
+    removed_users = getattr(request.app.state, "removed_users", None)
+    if removed_users is None:  # in-memory database
+        return Response(status_code=503)
+    try:
+        await removed_users.delete(user_id)
+    except ChangeError as error:
+        return JSONResponse({"error": str(error)}, status_code=409)
+    return JSONResponse({"status": "deleted"})
 
 
 @router.put("/users/{user_id}/enabled", dependencies=[Depends(admin_only)])

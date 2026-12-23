@@ -3,37 +3,22 @@
 Up to 0.2.22 a jump of the playback position could be counted as play time. A play
 cannot have more play time than the time from start to stop without its pauses, so
 that is what a repair lowers it to. Only history.duration_seconds is ever changed.
-
-Writes use their own connection: on the shared one, a commit or rollback by the
-poller could land in the middle of a repair.
 """
 
-import asyncio
 import logging
-import shutil
 import sqlite3
-from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import AsyncIterator, Callable, Iterator, TypeVar
 
-from empulse.activity.session_state import SessionStateTracker
-from empulse.backups import backup_root, create_backup, run_io
+from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
 from empulse.models import HistoryRecord
-from empulse.version import get_version
+from empulse.safe_write import SafeWriter
 
 logger = logging.getLogger("empulse.repair")
 
-T = TypeVar("T")
-
 # Rounding and the time between two polls can add up to a little more.
 TOLERANCE_SECONDS = 60
-
-
-class RepairError(Exception):
-    """Nothing was changed. The message is safe to show."""
 
 
 @dataclass(frozen=True)
@@ -127,48 +112,27 @@ def _scan(db: sqlite3.Connection, running_ids: set[int]) -> CheckResult:
     return CheckResult(plays, unusable, running)
 
 
-class PlayTimeRepair:
-    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker):
-        self._db_path = db_path.resolve()
-        self._secret_key = secret_key
-        self._sessions = sessions
-        self._busy = asyncio.Lock()
+def _running_ids(sessions: list[dict]) -> set[int]:
+    return {s["history_id"] for s in sessions if s.get("history_id")}
+
+
+class PlayTimeRepair(SafeWriter):
+    _backup_kind = "repair"
 
     async def check(self) -> CheckResult:
-        return await run_io(self._read, _scan, self._running_ids())
+        return await run_io(self._read, _scan, _running_ids(self._sessions.get_all_sessions()))
 
     async def repair(self) -> RepairEntry | None:
         """Repair what a fresh check finds. None if there is nothing to repair."""
         async with self._exclusive():
             if not (await self.check()).plays:
                 return None
-            earlier = set(backup_root(self._db_path).glob("repair-*"))
-            try:
-                release = get_version()
-                backup = await run_io(
-                    create_backup, self._db_path, release, release, self._secret_key, "repair"
+            entry = await self._write_with_backup(self._apply)
+            if entry:
+                logger.info(
+                    "Repair %s lowered the play time of %s plays by %s seconds",
+                    entry.id, entry.play_count, entry.removed_seconds,
                 )
-            except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-                logger.exception("Repair not started, the backup failed")
-                raise RepairError(
-                    "The backup failed, so nothing was changed. See the server log."
-                ) from error
-            # Without a repair, the backup of the last one stays the latest. A cancelled
-            # request keeps its backup, because the repair may have been saved.
-            try:
-                entry = await self._write_exclusively(self._apply)
-            except RepairError:
-                await self._discard(backup, earlier)
-                raise
-            if entry is None:
-                await self._discard(backup, earlier)
-                return None
-            logger.info(
-                "Repair %s lowered the play time of %s plays by %s seconds",
-                entry.id, entry.play_count, entry.removed_seconds,
-            )
-            for old in earlier - {backup}:
-                await run_io(shutil.rmtree, old, True)
             return entry
 
     async def undo(self, repair_id: int) -> UndoResult | None:
@@ -189,59 +153,9 @@ class PlayTimeRepair:
     async def changes(self, repair_id: int) -> list[Change]:
         return await run_io(self._read, _changes, repair_id)
 
-    def _running_ids(self) -> set[int]:
-        return {s["history_id"] for s in self._sessions.get_all_sessions() if s.get("history_id")}
-
     @staticmethod
-    async def _discard(backup: Path, earlier: set[Path]) -> None:
-        if backup not in earlier:  # an identical earlier one may have been reused
-            await run_io(shutil.rmtree, backup, True)
-
-    @asynccontextmanager
-    async def _exclusive(self) -> AsyncIterator[None]:
-        if self._busy.locked():
-            raise RepairError("Another repair or undo is still running.")
-        async with self._busy:
-            yield
-
-    async def _write_exclusively(self, change: Callable[..., T], *args) -> T:
-        # Held so that no play starts, continues or ends in between: a session keeps
-        # its play time in memory and would write the old total back.
-        async with self._sessions.lock:
-            try:
-                return await run_io(self._write, change, self._running_ids(), *args)
-            except sqlite3.Error as error:
-                logger.exception("Repair or undo failed and was rolled back")
-                raise RepairError("It failed and nothing was changed. See the server log.") from error
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self._db_path, timeout=5, isolation_level=None)
-        db.row_factory = sqlite3.Row
-        try:
-            yield db
-        finally:
-            db.close()
-
-    def _read(self, query: Callable[..., T], *args) -> T:
-        with self._connect() as db:
-            return query(db, *args)
-
-    def _write(self, change: Callable[..., T], *args) -> T:
-        with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            try:
-                result = change(db, *args)
-                db.execute("COMMIT")
-            except BaseException:
-                if db.in_transaction:
-                    db.execute("ROLLBACK")
-                raise
-            return result
-
-    @staticmethod
-    def _apply(db: sqlite3.Connection, running_ids: set[int]) -> RepairEntry | None:
-        found = _scan(db, running_ids)
+    def _apply(db: sqlite3.Connection, sessions: list[dict]) -> RepairEntry | None:
+        found = _scan(db, _running_ids(sessions))
         if not found.plays:
             return None
         now = datetime.now(timezone.utc).isoformat()
@@ -265,11 +179,12 @@ class PlayTimeRepair:
 
     @staticmethod
     def _undo(
-        db: sqlite3.Connection, running_ids: set[int], repair_id: int
+        db: sqlite3.Connection, sessions: list[dict], repair_id: int
     ) -> UndoResult | None:
         if not db.execute("SELECT 1 FROM play_time_repairs WHERE id = ?", [repair_id]).fetchone():
             return None
         now = datetime.now(timezone.utc).isoformat()
+        running_ids = _running_ids(sessions)
         restored = skipped = 0
         for change in db.execute(
             "SELECT history_id, old_seconds, new_seconds FROM play_time_changes "
