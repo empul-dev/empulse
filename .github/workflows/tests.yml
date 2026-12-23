@@ -10,6 +10,24 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - name: Install uv
+        run: pip install uv
+
+      # --locked also fails when uv.lock does not match pyproject.toml.
+      - name: Run Ruff
+        run: uv run --locked --extra dev ruff check
+
   pytest:
     runs-on: ubuntu-latest
     strategy:

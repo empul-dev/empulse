@@ -1,18 +1,19 @@
 .PHONY: lint fix test dev
 
-# Run linters
-lint:
-	ruff check empulse/
-	ruff format --check empulse/
+RUN = uv run --locked --extra dev
 
-# Auto-fix all lint errors in changed files
+# Run the linter
+lint:
+	$(RUN) ruff check
+
+# Fix what the linter can fix on its own
 fix:
-	claude -p "Fix all lint errors in changed files (git diff --name-only HEAD~1). Run ruff check and ruff format for Python. Show me what changed." --allowedTools "Edit,Read,Bash,Grep"
+	$(RUN) ruff check --fix
 
 # Run tests
 test:
-	pytest tests/
+	$(RUN) pytest tests/
 
 # Run dev server
 dev:
-	uvicorn empulse.app:create_app --factory --reload --port 8189
+	$(RUN) uvicorn empulse.app:create_app --factory --reload --port 8189

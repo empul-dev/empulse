@@ -168,9 +168,8 @@ docker compose pull && docker compose up -d
 # Run tests
 pytest tests/
 
-# Lint & format
-ruff check empulse/
-ruff format empulse/
+# Lint
+ruff check
 ```
 
 ## License
