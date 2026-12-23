@@ -99,6 +99,10 @@ All settings are via environment variables (in `.env` or `docker-compose.yml`):
 | `SECRET_KEY` | auto-generated | Session signing key |
 | `DISABLE_UPDATE_CHECK` | `false` | Set `true` to disable the automatic update checker |
 
+Posters and item details from Emby are cached in a `cache/` directory beside the
+database (at most 200 MB), so item pages keep working while Emby is unreachable
+or after an item was deleted. The directory can be deleted at any time.
+
 ## Troubleshooting
 
 ### `401` / redirect loop back to `/login`

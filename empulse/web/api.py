@@ -4,8 +4,12 @@ import hashlib
 import io
 import json
 import logging
+import math
 import re
+import time
 from urllib.parse import quote
+
+import httpx
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 from empulse.app import templates
@@ -35,12 +39,12 @@ _PLACEHOLDER_SVG = (
 )
 
 
-def _placeholder_response() -> Response:
+def _placeholder_response(cache_control: str) -> Response:
     """Return a placeholder SVG for missing/broken images."""
     return Response(
         content=_PLACEHOLDER_SVG,
         media_type="image/svg+xml",
-        headers={"Cache-Control": "public, max-age=300"},
+        headers={"Cache-Control": cache_control},
     )
 
 
@@ -406,23 +410,93 @@ async def export_history(
     )
 
 
-async def _fetch_emby_image(
-    url: str, params: dict | None = None, headers: dict | None = None, retries: int = 1
-) -> tuple[bytes, str] | None:
-    """Fetch an image from Emby with retry. Returns (content, content_type) or None."""
-    import httpx
+class EmbyImageError(Exception):
+    """Emby could not be asked for an image, as opposed to not having one."""
 
+
+async def _fetch_emby_image(
+    path: str, width: int, retries: int = 1, timeout: float = 10
+) -> tuple[bytes, str] | None:
+    """Fetch an image from Emby. Returns (content, content_type), or None if Emby has no such image.
+
+    Raises EmbyImageError if every attempt failed."""
+    error = ""
     for attempt in range(1 + retries):
-        try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                r = await client.get(url, params=params, headers=headers)
-                if r.status_code == 200:
-                    return r.content, r.headers.get("content-type", "image/jpeg")
-        except Exception:
-            pass
-        if attempt < retries:
+        if attempt:
             await asyncio.sleep(1)
-    return None
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                r = await client.get(
+                    f"{settings.emby_url.rstrip('/')}{path}",
+                    params={"maxWidth": str(width)},
+                    headers={"X-Emby-Token": settings.emby_api_key},
+                )
+        except Exception as e:
+            error = type(e).__name__
+            continue
+        if r.status_code == 404:
+            return None
+        content_type = r.headers.get("content-type", "image/jpeg").partition(";")[0].strip().lower()
+        if r.status_code != 200:
+            error = f"HTTP {r.status_code}"
+        elif not content_type.startswith("image/"):
+            # e.g. a proxy answering 200 with its own error page
+            error = f"unexpected content type {content_type}"
+        else:
+            return r.content, content_type
+    raise EmbyImageError(error)
+
+
+IMAGE_WARNING_INTERVAL = 60  # one page load during an outage can fail dozens of times
+_last_image_warning = -math.inf
+
+
+def _warn_image_failed(item_id: str, error: EmbyImageError) -> None:
+    global _last_image_warning
+    now = time.monotonic()
+    if now - _last_image_warning < IMAGE_WARNING_INTERVAL:
+        return
+    _last_image_warning = now
+    logger.warning(
+        "Emby image request failed for %s: %s (further failures are not logged for %ds)",
+        item_id, error, IMAGE_WARNING_INTERVAL,
+    )
+
+
+def _image_response(content: bytes, content_type: str, max_age: int = 86400) -> Response:
+    return Response(
+        content=content,
+        media_type=content_type,
+        headers={"Cache-Control": f"public, max-age={max_age}"},
+    )
+
+
+async def _cached_emby_image(request: Request, item_id: str, kind: str, width: int) -> Response:
+    """Serve an item image from Emby, falling back to a saved copy of any age."""
+    cache = request.app.state.media_cache
+    saved = await cache.get_image(kind, item_id, width)
+    if saved and saved.fresh:
+        return _image_response(saved.content, saved.content_type)
+
+    path = f"/Items/{item_id}/Images/{kind}"
+    unreachable = False
+    try:
+        # With a copy at hand, don't let a page full of posters wait for a dead server
+        image = await (_fetch_emby_image(path, width, retries=0, timeout=3) if saved
+                       else _fetch_emby_image(path, width))
+    except EmbyImageError as e:
+        _warn_image_failed(item_id, e)
+        image, unreachable = None, True
+
+    if image:
+        await cache.put_image(kind, item_id, width, *image)
+        return _image_response(*image)
+    if not unreachable:
+        logger.debug("Emby has no %s image for %s", kind, item_id)
+    if saved:
+        # Short browser caching, so the current image returns soon after Emby does
+        return _image_response(saved.content, saved.content_type, max_age=300)
+    return _placeholder_response("no-store" if unreachable else "public, max-age=300")
 
 
 @router.get("/img/{item_id}")
@@ -438,48 +512,17 @@ async def image_proxy(request: Request, item_id: str, w: int = 150):
         if poster_cache:
             cached = poster_cache.get_image(item_id)
             if cached:
-                content, content_type = cached
-                return Response(
-                    content=content,
-                    media_type=content_type,
-                    headers={"Cache-Control": "public, max-age=86400"},
-                )
+                return _image_response(*cached)
 
-    url = f"{settings.emby_url.rstrip('/')}/Items/{item_id}/Images/Primary"
-    result = await _fetch_emby_image(
-        url,
-        params={"maxWidth": str(max_width)},
-        headers={"X-Emby-Token": settings.emby_api_key},
-    )
-    if result:
-        content, content_type = result
-        return Response(
-            content=content,
-            media_type=content_type,
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
-    return _placeholder_response()
+    return await _cached_emby_image(request, item_id, "Primary", max_width)
 
 
 @router.get("/img/backdrop/{item_id}")
-async def backdrop_proxy(item_id: str):
+async def backdrop_proxy(request: Request, item_id: str):
     """Proxy Emby item backdrop images."""
     if not _validate_id(item_id):
         return Response(content=b"", status_code=400)
-    url = f"{settings.emby_url.rstrip('/')}/Items/{item_id}/Images/Backdrop"
-    result = await _fetch_emby_image(
-        url,
-        params={"maxWidth": "1280"},
-        headers={"X-Emby-Token": settings.emby_api_key},
-    )
-    if result:
-        content, content_type = result
-        return Response(
-            content=content,
-            media_type=content_type,
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
-    return _placeholder_response()
+    return await _cached_emby_image(request, item_id, "Backdrop", 1280)
 
 
 @router.get("/img/user/{user_id}")
@@ -487,19 +530,13 @@ async def user_image_proxy(user_id: str, name: str = Query("")):
     """Proxy Emby user images, with generated avatar fallback."""
     if not _validate_id(user_id):
         return Response(content=b"", status_code=400)
-    url = f"{settings.emby_url.rstrip('/')}/Users/{user_id}/Images/Primary"
-    result = await _fetch_emby_image(
-        url,
-        params={"maxWidth": "80"},
-        headers={"X-Emby-Token": settings.emby_api_key},
-    )
-    if result:
-        content, content_type = result
-        return Response(
-            content=content,
-            media_type=content_type,
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
+    try:
+        image = await _fetch_emby_image(f"/Users/{user_id}/Images/Primary", 80)
+    except EmbyImageError as e:
+        _warn_image_failed(user_id, e)
+        image = None
+    if image:
+        return _image_response(*image)
     initial = name[:1] if name else "?"
     return Response(
         content=_generate_user_avatar(user_id, initial),

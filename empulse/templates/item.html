@@ -2,6 +2,9 @@
 {% block title %}{{ item.get('Name', 'Item') }} — Empulse{% endblock %}
 
 {% block content %}
+{% if notice %}
+<div class="item-notice" role="status">{{ notice }}</div>
+{% endif %}
 <!-- Backdrop hero -->
 <div class="item-hero">
     {% if item.get('BackdropImageTags') or (is_series and backdrop_id != item_id) %}
