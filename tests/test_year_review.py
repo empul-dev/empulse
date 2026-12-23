@@ -38,10 +38,10 @@ def test_longest_streak():
 def test_daypart():
     evening = [0] * 24
     evening[20] = 100
-    assert _daypart(evening) == "dusk"
-    evening[23] = 50
-    assert _daypart(evening) == "night"
-    assert _daypart([0] * 24) in {"night", "dawn", "day", "dusk"}
+    assert _daypart(evening) == {"name": "dusk", "start": 17, "end": 23, "share": 100}
+    evening[23] = evening[2] = 25
+    assert _daypart(evening) == {"name": "night", "start": 23, "end": 5, "share": 33}
+    assert _daypart([0] * 24)["share"] == 0
 
 
 async def test_year_uses_display_timezone(db):

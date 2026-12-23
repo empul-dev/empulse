@@ -4,7 +4,7 @@
 (function () {
     "use strict";
 
-    var RATE = 48000, VOLUME = 0.5;
+    var RATE = 48000, VOLUME = 0.18;
     // Am, F, C, G: bass note and chord as MIDI numbers.
     var CHORDS = [[45, [57, 60, 64, 71]], [41, [57, 60, 65, 72]], [48, [55, 60, 64, 71]], [43, [55, 59, 62, 69]]];
 

@@ -16,6 +16,13 @@
         day: ["#02191f", "#0aa39a", "#ffc53a", "#eaffd9"],
         dusk: ["#1c060d", "#e02440", "#ff8a1c", "#ffd3de"]
     };
+    // Where the sun or moon stands above the hours of its daypart.
+    var SKIES = {
+        night: { daypart: 0, x: 850, y: 760 },
+        dawn: { daypart: 1, x: 260, y: 1090 },
+        day: { daypart: 2, x: 426, y: 760 },
+        dusk: { daypart: 3, x: 654, y: 960 }
+    };
     var INK = "#ffffff", SOFT = "rgba(255,255,255,0.72)";
 
     window.reviewHours = function (seconds) {
@@ -53,7 +60,7 @@
     // One user's film. data comes from loadReviewData, copy from review-copy.js.
     window.createReviewFilm = function (canvas, data, copy) {
         var ctx = canvas.getContext("2d", { alpha: false });
-        var C = PALETTES[data.daypart];
+        var part = data.daypart, C = PALETTES[part.name];
         var series = data.series;
         // Columns and rows of the wall of movies; with fewer than three there is no such scene.
         var grid = [[4, 3], [3, 3], [3, 2], [2, 2], [3, 1]].find(function (g) { return g[0] * g[1] <= data.movie_wall.length; });
@@ -62,7 +69,7 @@
         var fact = grid && data.movie_fact;
         var daysInYear = new Date(data.year, 1, 29).getMonth() === 1 ? 366 : 365;
         var gl = null;
-        try { gl = createReviewGL(W, H, C, data.daily, data.hourly, daysInYear); } catch (e) { console.warn("Year in review without WebGL:", e); }
+        try { gl = createReviewGL(W, H, C, data.daily, daysInYear, SKIES[part.name]); } catch (e) { console.warn("Year in review without WebGL:", e); }
         var seriesArt = [], movieArt = [];   // { image, texture } for each title
         var frame = 0;
 
@@ -342,20 +349,36 @@
             text(copy.facts[fact.kind](fact.value), W / 2, 1715, 50, { align: "center", body: true, rise: span(t, 2.4, 3) });
         }
 
+        // The day as a skyline: one tower per hour, from 5 in the morning to 5 at night.
         function daypart(t) {
-            field("ECLIPSE", t, 0, ease(t / 2.2));
-            // The disc is centred in the shader at 3 % below the middle.
-            var cx = W / 2, cy = H * 0.53, r = 250, label = copy.dayparts[data.daypart];
-            ctx.globalAlpha = gl ? span(t, 1, 1.6) : 0;
-            ["0", "6", "12", "18"].forEach(function (h, i) {
-                var a = i * Math.PI / 2;
-                text(h, cx + Math.sin(a) * r, cy - Math.cos(a) * r + 14, 42, { align: "center", body: true, color: SOFT });
+            field("SKY", t, 0, ease(t / 2.4));
+            var label = copy.dayparts[part.name], ground = 1500, step = (W - 2 * M) / 24;
+            var peak = Math.max.apply(null, data.hourly) || 1, length = (part.end - part.start + 24) % 24;
+            for (var i = 0; i < 24; i++) {
+                var hour = (i + 5) % 24, mine = (hour - part.start + 24) % 24 < length;
+                var tall = 26 + 520 * Math.pow(data.hourly[hour] / peak, 0.8), x = M + i * step;
+                tall *= ease((t - 0.3 - i * 0.03) / 1.1);
+                ctx.fillStyle = mine ? C[3] : C[0];
+                ctx.fillRect(x, ground - tall, step - 5, tall);
+                // Lights go on in the towers, always in the same windows.
+                ctx.fillStyle = mine ? C[0] : C[2];
+                for (var floor = 0; floor * 26 + 34 < tall; floor++) {
+                    for (var side = 0; side < 2; side++) {
+                        var chance = Math.sin(i * 91.7 + floor * 37.3 + side * 13.1) * 9301 % 1;
+                        if (Math.abs(chance) < 0.62 * span(t, 0.9, 2.6)) ctx.fillRect(x + 6 + side * 13, ground - tall + 14 + floor * 26, 8, 12);
+                    }
+                }
+            }
+            ctx.fillStyle = C[0];
+            ctx.fillRect(0, ground, W, H - ground);
+            [6, 12, 18, 0].forEach(function (h) {
+                text(String(h), M + ((h + 19) % 24 + 0.5) * step, ground + 52, 38, { align: "center", body: true, color: SOFT, rise: span(t, 0.6, 1.2) });
             });
-            ctx.globalAlpha = 1;
             text(copy.type, W / 2, 210, 56, { align: "center", body: true, rise: span(t, 0.2, 0.8) });
             text(label, W / 2, 440, fit(label, W - 2 * M, 250), { align: "center", color: C[3], rise: span(t, 0.5, 1.2) });
-            balanced(copy.lines[data.daypart], 820, 58).forEach(function (line, i) {
-                text(line, W / 2, 1640 + i * 76, 58, { align: "center", body: true, rise: span(t, 1.5 + i * 0.15, 2.1 + i * 0.15) });
+            text(copy.share(part), W / 2, 530, 48, { align: "center", body: true, rise: span(t, 1.1, 1.7) });
+            balanced(copy.lines[part.name], 820, 54).forEach(function (line, i) {
+                text(line, W / 2, 1680 + i * 72, 54, { align: "center", body: true, rise: span(t, 1.7 + i * 0.15, 2.3 + i * 0.15) });
             });
         }
 
@@ -408,7 +431,7 @@
                 ctx.fillStyle = s ? C[2] : "rgba(255,255,255,0.3)";
                 ctx.fillRect(M + i * step, 1710 - h, step - 5, h);
             });
-            text(copy.dayparts[data.daypart], M, 1790, 46, { body: true, rise: span(t, 1.2, 1.8), max: 420 });
+            text(copy.dayparts[part.name], M, 1790, 46, { body: true, rise: span(t, 1.2, 1.8), max: 420 });
             if (data.server_name) text(copy.at(data.server_name), W - M, 1790, 46, { align: "right", body: true, color: SOFT, rise: span(t, 1.2, 1.8), max: 470 });
         }
 

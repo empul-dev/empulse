@@ -10,6 +10,8 @@ from empulse.period import Period, _zone
 
 SERIES_SHOWN = 5
 WALL_SIZE = 12
+# First hour and the hour after the last one, in the display timezone.
+_DAYPARTS = {"night": (23, 5), "dawn": (5, 11), "day": (11, 17), "dusk": (17, 23)}
 MIN_BEST_RATING = 7.0  # below this, "your best rated movie" is no compliment
 
 # One episode, also when it was played twice or imported again under a new ID.
@@ -122,19 +124,16 @@ def _longest_streak(daily: list[int]) -> int:
     return best
 
 
-def _daypart(hourly: list[int]) -> str:
-    """The daypart of the user, see GLOSSARY.md (hours in the display timezone)."""
+def _daypart(hourly: list[int]) -> dict:
+    """The daypart of the user, see GLOSSARY.md, with its hours and its share of the play time in percent."""
     total = sum(hourly) or 1
-    parts = {
-        "night": sum(hourly[:5]) + hourly[23],
-        "dawn": sum(hourly[5:11]),
-        "day": sum(hourly[11:17]),
-        "dusk": sum(hourly[17:23]),
+    seconds = {
+        name: sum(hourly[(start + i) % 24] for i in range((end - start) % 24)) for name, (start, end) in _DAYPARTS.items()
     }
     # Nearly everyone peaks in the evening, so a third of the time at night wins.
-    if parts["night"] / total >= 1 / 3:
-        return "night"
-    return max(parts, key=lambda p: parts[p])
+    name = "night" if seconds["night"] / total >= 1 / 3 else max(seconds, key=lambda n: seconds[n])
+    start, end = _DAYPARTS[name]
+    return {"name": name, "start": start, "end": end, "share": round(100 * seconds[name] / total)}
 
 
 async def _series(db: aiosqlite.Connection, user_id: str, review_year: Period, hidden: Container) -> dict:

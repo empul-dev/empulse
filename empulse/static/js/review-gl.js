@@ -7,7 +7,7 @@
 
     var FIELD_FS = `#version 300 es
     precision highp float;
-    uniform vec2 R; uniform float T, B, P; uniform int M; uniform vec3 C[4]; uniform float H[24];
+    uniform vec2 R; uniform float T, B, P; uniform int M, D; uniform vec2 S; uniform vec3 C[4];
     out vec4 o;
     float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p){
@@ -15,7 +15,6 @@
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
     }
     float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.1; a *= .5; } return v; }
-    float hour(float a){ float x = fract(a) * 24.; int i = int(x); return mix(H[i % 24], H[(i + 1) % 24], smoothstep(0., 1., fract(x))); }
 
     // Three coloured projector beams from above, drifting through smoke.
     vec3 beams(vec2 p){
@@ -64,25 +63,38 @@
         return C[0] + mix(C[1], C[2], s * 2.2) * (s * 2.6 + .12) * (1.1 - r * .55) * (1. + .3 * B) + C[2] * exp(-r * 3.) * .55;
     }
 
-    // An eclipse whose corona reaches further at the hours with more play time. Midnight is on top.
-    vec3 eclipse(vec2 p){
-        p.y += .03;
-        float r = length(p), a = atan(p.x, p.y) / 6.28318, R0 = .165;
-        float h = hour(a) * P, d = r - R0;
-        float wisps = .55 + .75 * fbm(vec2(cos(a * 6.28318), sin(a * 6.28318)) * 5. + vec2(T * .15, -r * 5. + T * .5));
-        float glow = exp(-max(d, 0.) / (.012 + .2 * h * h * h * wisps));
-        vec3 c = mix(C[0], C[1], .12) * (1. - .5 * r);
+    // The sky above the skyline of hours. D is the daypart, S the place of its sun or moon.
+    vec3 sky(vec2 p){
+        float h = clamp((p.y + .28) / .7, 0., 1.);
+        vec2 d = p - S + vec2(0., .32 * (1. - P)); float r = length(d);
         vec2 g = p * 46.; float star = hash(floor(g));
-        c += step(.965, star) * smoothstep(.09, .02, length(fract(g) - .5)) * (.55 + .45 * sin(T * 3. + star * 900.)) * smoothstep(.2, .5, r);
-        c += mix(mix(C[1], C[2], smoothstep(.0, .6, glow)), mix(C[3], vec3(1.), .5), smoothstep(.55, 1., glow)) * glow * 1.7;
-        c = mix(C[0] * .35, c, smoothstep(-.003, .003, d));
-        c += vec3(1.) * exp(-abs(d) * 260.) * (.35 + h);
-        return c;
+        float stars = step(.95, star) * smoothstep(.1, .02, length(fract(g) - .5)) * (.55 + .45 * sin(T * 3. + star * 900.));
+        float bands = smoothstep(.45, .8, noise(vec2(p.x * 2.6 + T * .05, p.y * 17.)));
+        if (D == 0) {
+            float moon = smoothstep(.062, .059, r) * smoothstep(.052, .058, length(d - vec2(.026, .014)));
+            vec3 c = mix(C[1] * .75, C[0], smoothstep(0., .7, h)) + C[2] * .5 * exp(-h * 7.) + stars * h * 1.6;
+            return c + C[1] * exp(-r * 9.) * .9 + mix(C[3], vec3(1.), .75) * moon * 3.;
+        }
+        if (D == 1) {
+            vec3 c = mix(C[2] * 1.1, C[1] * .6, smoothstep(0., .4, h)); c = mix(c, C[0], smoothstep(.35, .85, h));
+            c += C[3] * bands * .35 * (1. - h);
+            return c + C[2] * exp(-r * 6.) * 1.1 + mix(C[3], vec3(1.), .4) * smoothstep(.105, .1, r) * 2.5;
+        }
+        if (D == 2) {
+            float ray = pow(.5 + .5 * sin(atan(d.y, d.x) * 14. + T * .5), 3.);
+            vec3 c = mix(C[1] * 1.1, C[0] * 1.6, smoothstep(0., .85, h));
+            c += vec3(1.) * smoothstep(.5, .85, fbm(vec2(p.x * 3. + T * .06, p.y * 7.))) * .3 * (1. - h);
+            return c + C[2] * (ray * exp(-r * 5.5) * .9 + exp(-r * 9.) * .8) + mix(C[2], vec3(1.), .35) * smoothstep(.072, .068, r) * 3.;
+        }
+        // A huge evening sun, cut into slats towards the horizon.
+        float slats = d.y > .02 ? 1. : smoothstep(-.06, .06, fract(d.y * 24. + T * .12) - (.02 - d.y) * 4.2);
+        vec3 c = mix(C[1] * .8, C[0], smoothstep(0., .75, h)) + stars * smoothstep(.55, .9, h) + C[1] * bands * .2 * (1. - h);
+        return mix(c + C[1] * exp(-r * 5.) * .8, mix(C[1] * 1.6, C[2] * 2.4, smoothstep(-.15, .12, d.y)), smoothstep(.152, .149, r) * slats);
     }
 
     void main(){
         vec2 p = (gl_FragCoord.xy - .5 * R) / R.y * 2. * .5;
-        vec3 c = M == 1 ? beams(p + vec2(0., .5)) : M == 2 ? tunnel(p) : M == 3 ? silk(p * 2.) : M == 4 ? rays(p) : M == 5 ? eclipse(p)
+        vec3 c = M == 1 ? beams(p + vec2(0., .5)) : M == 2 ? tunnel(p) : M == 3 ? silk(p * 2.) : M == 4 ? rays(p) : M == 5 ? sky(p)
             : C[0] + C[1] * .1 * exp(-dot(p, p) * 5.);
         c = 1. - exp(-c * 1.25);
         o = vec4(c + (hash(gl_FragCoord.xy + fract(T) * 91.) - .5) * .018, 1.);
@@ -152,8 +164,9 @@
         return new Float32Array(out);
     }
 
+    // sky: the daypart (0 night, 1 dawn, 2 day, 3 dusk) and where its sun or moon stands, in pixels.
     // Returns null when the browser has no WebGL 2; the caller then draws plain backgrounds.
-    window.createReviewGL = function (width, height, colors, daily, hourly, daysInYear) {
+    window.createReviewGL = function (width, height, colors, daily, daysInYear, sky) {
         var canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
@@ -181,8 +194,7 @@
         var field = program(FIELD_VS, FIELD_FS), day = program(DAY_VS, DAY_FS), card = program(CARD_VS, CARD_FS);
         var lens = perspective(0.87, width / height, 0.1, 60);
         var empty = gl.createVertexArray(), bars = gl.createVertexArray();
-        var maxHour = Math.max.apply(null, hourly) || 1, maxDay = Math.max.apply(null, daily) || 1;
-        var hours = new Float32Array(hourly.map(function (s) { return Math.sqrt(s / maxHour); }));
+        var maxDay = Math.max.apply(null, daily) || 1;
 
         gl.bindVertexArray(bars);
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -199,7 +211,7 @@
 
         return {
             canvas: canvas,
-            BEAMS: 1, TUNNEL: 2, SILK: 3, RAYS: 4, ECLIPSE: 5, GLOW: 0,
+            BEAMS: 1, TUNNEL: 2, SILK: 3, RAYS: 4, SKY: 5, GLOW: 0,
 
             field: function (mode, t, beat, progress) {
                 gl.viewport(0, 0, width, height);
@@ -211,7 +223,8 @@
                 gl.uniform1f(field.u("B"), beat);
                 gl.uniform1f(field.u("P"), progress);
                 gl.uniform1i(field.u("M"), mode);
-                gl.uniform1fv(field.u("H"), hours);
+                gl.uniform1i(field.u("D"), sky.daypart);
+                gl.uniform2f(field.u("S"), sky.x / height - width / height / 2, 0.5 - sky.y / height);
                 gl.drawArrays(gl.TRIANGLES, 0, 3);
                 gl.clear(gl.DEPTH_BUFFER_BIT);
             },

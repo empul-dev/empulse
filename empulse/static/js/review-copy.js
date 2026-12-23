@@ -7,6 +7,8 @@
 
     function num(n, digits) { return new Intl.NumberFormat(lang, { maximumFractionDigits: digits || 0 }).format(n); }
 
+    function clock(hour) { return (hour % 12 || 12) + (hour < 12 ? " am" : " pm"); }
+
     var COPY = {
         de: {
             your: "dein Jahr", at: function (s) { return "auf " + s; },
@@ -25,6 +27,7 @@
             },
             inHours: function (n, one) { return n + (one ? " Stunde" : " Stunden"); },
             type: "Dein Typ",
+            share: function (part) { return part.share + " % deiner Zeit zwischen " + part.start + " und " + part.end + " Uhr"; },
             dayparts: { night: "Nachteule", dawn: "Frühaufsteher", day: "Tagträumer", dusk: "Abendkino" },
             lines: {
                 night: "Wenn andere schlafen, startest du noch eine Folge.",
@@ -52,6 +55,7 @@
             },
             inHours: function (n, one) { return n + (one ? " hour" : " hours"); },
             type: "Your type",
+            share: function (part) { return part.share + "% of your time between " + clock(part.start) + " and " + clock(part.end); },
             dayparts: { night: "Night owl", dawn: "Early bird", day: "Daydreamer", dusk: "Prime-timer" },
             lines: {
                 night: "When others sleep, you start one more episode.",
