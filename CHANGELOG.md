@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.23
 
 - A movie now counts once in all statistics, even if it was played in several versions (such as 4K and 1080p) or was imported into Emby again under a new ID. Versions are matched by TMDB or IMDb ID. An ID that no longer exists in Emby, or now belongs to another movie, is matched by the provider ID it had before, or else only if exactly one movie has the same title and year.
 - Item pages show the plays of all versions of a movie, and links to a movie whose old ID no longer exists open the current one.
