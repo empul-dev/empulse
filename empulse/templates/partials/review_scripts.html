@@ -1,3 +1,3 @@
 {% for name in ["copy", "gl", "audio", "film", "video", "player", script] %}
-<script nonce="{{ csp_nonce }}" src="/static/js/review-{{ name }}.js?v={{ cache_v }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/review-' ~ name ~ '.js') }}"></script>
 {% endfor %}

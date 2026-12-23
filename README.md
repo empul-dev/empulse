@@ -218,6 +218,14 @@ and new values and can be undone. Before a repair, Empulse saves a verified
 `repair-*` backup beside the update backups. Only the latest one is kept; it is
 restored with the command below, keeping the installed Empulse version.
 
+### Deleted users
+
+Users marks everyone who no longer exists in Emby, and admins can delete their
+data there. This cannot be undone. Before, Empulse saves a verified `deletion-*`
+backup beside the update backups. Only the latest one is kept; it is restored with
+the command below, keeping the installed Empulse version. Restoring it also takes
+back everything recorded since. It and older backups still contain the deleted user.
+
 ### Restore from a downloaded backup
 
 Settings → Backup downloads a consistent copy of the database. Settings → Restore

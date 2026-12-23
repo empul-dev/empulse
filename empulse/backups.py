@@ -17,7 +17,7 @@ from typing import Any, Callable, Iterator, Literal
 
 logger = logging.getLogger("empulse.backups")
 
-BackupKind = Literal["update", "repair"]
+BackupKind = Literal["update", "repair", "deletion"]
 
 
 async def run_io(function: Callable[..., Any], *args: Any) -> Any:

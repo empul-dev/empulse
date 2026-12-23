@@ -1,0 +1,62 @@
+"""Delete everything Empulse holds about a user who no longer exists in Emby."""
+
+import logging
+import sqlite3
+from pathlib import Path
+
+import httpx
+
+from empulse.activity.session_state import SessionStateTracker
+from empulse.database import get_db
+from empulse.db import users as users_db
+from empulse.emby.client import EmbyClient
+from empulse.safe_write import ChangeError, SafeWriter
+
+logger = logging.getLogger("empulse.removed_users")
+
+
+class RemovedUsers(SafeWriter):
+    _backup_kind = "deletion"
+
+    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker, client: EmbyClient):
+        super().__init__(db_path, secret_key, sessions)
+        self._client = client
+
+    async def delete(self, user_id: str) -> None:
+        """Delete the user and all their plays, if Emby confirms right now that they are gone."""
+        async with self._exclusive():
+            await self._refresh_presence()
+            user = await users_db.get_user(get_db(), user_id)
+            _check_deletable(user, user_id, self._sessions.get_all_sessions())
+            plays = await self._write_with_backup(_delete, user_id)
+            logger.info("Deleted removed user %s with %s plays", user_id, plays)
+
+    async def _refresh_presence(self) -> None:
+        try:
+            emby_users = await self._client.get_users()
+        except (httpx.HTTPError, ValueError) as error:
+            logger.warning("Could not ask Emby for its users: %s", error)
+            emby_users = []
+        if not await users_db.mark_and_log_out_removed_users(get_db(), emby_users):
+            raise ChangeError("Emby could not be reached, so nothing was deleted.")
+
+
+def _check_deletable(user: dict | sqlite3.Row | None, user_id: str, sessions: list[dict]) -> None:
+    if user is None or user["presence"] != "removed":
+        raise ChangeError("This user still exists in Emby or cannot be checked. Nothing was deleted.")
+    if any(s.get("user_id") == user_id for s in sessions):
+        raise ChangeError("Still streaming. Try again later.")
+
+
+def _delete(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> int:
+    user = db.execute("SELECT presence FROM users WHERE emby_user_id = ?", [user_id]).fetchone()
+    _check_deletable(user, user_id, sessions)
+    db.execute(
+        "DELETE FROM play_time_changes WHERE history_id IN (SELECT id FROM history WHERE user_id = ?)",
+        [user_id],
+    )
+    db.execute("DELETE FROM play_time_repairs WHERE id NOT IN (SELECT repair_id FROM play_time_changes)")
+    db.execute("DELETE FROM review_hidden WHERE user_id = ?", [user_id])
+    db.execute("DELETE FROM login_sessions WHERE emby_user_id = ?", [user_id])
+    db.execute("DELETE FROM users WHERE emby_user_id = ?", [user_id])
+    return db.execute("DELETE FROM history WHERE user_id = ?", [user_id]).rowcount

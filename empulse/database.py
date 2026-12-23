@@ -15,9 +15,9 @@ _db: aiosqlite.Connection | None = None
 
 # Minimum watched seconds for a history row to count as a real "play". Trivial
 # rows (false starts, samples) stay in the history table but are excluded from
-# all stat/count queries via the counted_plays view. ponytail: 600s (10 min)
-# matches the user's "9-min sample isn't a play"; lower it if short-runtime
-# items (music videos, anime shorts) legitimately get dropped from counts.
+# all stat/count queries via the counted_plays and recorded_plays views.
+# ponytail: 600s (10 min) matches the user's "9-min sample isn't a play"; lower it if
+# short-runtime items (music videos, anime shorts) legitimately get dropped from counts.
 MIN_PLAY_SECONDS = 600
 
 # The history with every series under the name it has in Emby now. Columns are listed
@@ -44,6 +44,25 @@ FROM current_history h
 LEFT JOIN movie_identity m ON h.item_type = 'Movie' AND m.item_id = h.item_id
      AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)
 WHERE h.duration_seconds >= {MIN_PLAY_SECONDS}"""
+
+# Counted plays under the names they were played with. SQLite does not drop an unused LEFT
+# JOIN from an aggregate, so queries that need neither the current series_name nor
+# movie_key are several times faster with this view.
+_RECORDED_PLAYS = f"""recorded_plays AS
+SELECT * FROM history WHERE duration_seconds >= {MIN_PLAY_SECONDS}"""
+
+# They cover the statistics, which then never load the wide rows with their stream_info.
+_INDEXES = """
+CREATE INDEX IF NOT EXISTS idx_history_plays_by_time ON history(started_at, duration_seconds,
+    item_type, user_id, user_name, client, play_method, percent_complete, stopped_at,
+    series_name, series_id, item_id, item_name, year);
+CREATE INDEX IF NOT EXISTS idx_history_plays_by_user ON history(user_id, started_at,
+    duration_seconds, item_type, series_name, series_id, item_id, item_name, year);
+CREATE INDEX IF NOT EXISTS idx_history_plays_by_type ON history(item_type, started_at,
+    duration_seconds, user_id, user_name, series_name, series_id, item_id, item_name, year);
+CREATE INDEX IF NOT EXISTS idx_history_series_name ON history(series_name, started_at);
+CREATE INDEX IF NOT EXISTS idx_movie_identity_key ON movie_identity(movie_key);
+"""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -108,11 +127,7 @@ CREATE TABLE IF NOT EXISTS history (
     watched INTEGER DEFAULT 0
 );
 
-CREATE INDEX IF NOT EXISTS idx_history_user_id ON history(user_id);
 CREATE INDEX IF NOT EXISTS idx_history_item_id ON history(item_id);
-CREATE INDEX IF NOT EXISTS idx_history_started_at ON history(started_at);
-CREATE INDEX IF NOT EXISTS idx_history_item_type ON history(item_type);
-CREATE INDEX IF NOT EXISTS idx_history_user_started ON history(user_id, started_at);
 
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,6 +135,8 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT,
     is_admin INTEGER DEFAULT 0,
     enabled INTEGER DEFAULT 0,
+    presence TEXT NOT NULL DEFAULT 'present',
+    server_id TEXT,
     thumb_url TEXT,
     last_seen TEXT,
     total_plays INTEGER DEFAULT 0,
@@ -209,7 +226,7 @@ CREATE TABLE IF NOT EXISTS review_hidden (
     year INTEGER NOT NULL,
     PRIMARY KEY (user_id, item_type, item_id, title, year)
 );
-""" + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
+""" + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n" + f"CREATE VIEW IF NOT EXISTS {_RECORDED_PLAYS};\n" + _INDEXES
 
 
 async def close_db() -> None:
@@ -312,6 +329,12 @@ async def _migrate(db: aiosqlite.Connection):
         # Auto-enable existing admins
         await db.execute("UPDATE users SET enabled = 1 WHERE is_admin = 1")
         logger.info("Migration: added enabled column to users")
+    if "presence" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN presence TEXT NOT NULL DEFAULT 'present'")
+        logger.info("Migration: added presence column to users")
+    if "server_id" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN server_id TEXT")
+        logger.info("Migration: added server_id column to users")
 
     if "pause_events" not in cols:
         await db.execute(
@@ -345,12 +368,9 @@ async def _migrate(db: aiosqlite.Connection):
         "CREATE INDEX IF NOT EXISTS idx_login_sessions_token ON login_sessions(token_hash)"
     )
 
-    # D-4: composite index for per-user stats queries (the single-column indexes
-    # ship in SCHEMA; this one covers WHERE user_id = ? ORDER BY started_at).
-    await db.execute(
-        "CREATE INDEX IF NOT EXISTS idx_history_user_started "
-        "ON history(user_id, started_at)"
-    )
+    # Each of these is the beginning of one of the _INDEXES, which serve the same queries.
+    for name in ("user_id", "started_at", "item_type", "user_started"):
+        await db.execute(f"DROP INDEX IF EXISTS idx_history_{name}")
 
     # Ensure display_settings table exists (for pre-existing DBs)
     await db.execute("""
@@ -364,12 +384,14 @@ async def _migrate(db: aiosqlite.Connection):
     """)
 
     # Recreate the views (drop+create so tuning MIN_PLAY_SECONDS
-    # takes effect on restart). Stats/count queries read from this; the history
+    # takes effect on restart). Stats/count queries read counted_plays and recorded_plays; the history
     # table keeps every row so the history page still shows sub-threshold plays.
     await db.execute("DROP VIEW IF EXISTS counted_plays")
+    await db.execute("DROP VIEW IF EXISTS recorded_plays")
     await db.execute("DROP VIEW IF EXISTS current_history")
     await db.execute(f"CREATE VIEW {_CURRENT_HISTORY}")
     await db.execute(f"CREATE VIEW {_COUNTED_PLAYS}")
+    await db.execute(f"CREATE VIEW {_RECORDED_PLAYS}")
 
     # Null out implausible stored transcode framerates (Emby sometimes reports
     # absurd values like 5792 fps). New captures are clamped in the processor;

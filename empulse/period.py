@@ -105,6 +105,7 @@ def _local_month(ts, tz):
     return dt and dt.strftime("%Y-%m")
 
 
+@lru_cache(maxsize=4096)
 def ip_scope(ip: str | None) -> str:
     """'lan' for private/loopback/link-local addresses, 'remote' for any other, else 'unknown'.
 

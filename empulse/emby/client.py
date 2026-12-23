@@ -255,7 +255,8 @@ class EmbyClient:
             params["SearchTerm"] = search
         if parent_id:
             params["ParentId"] = parent_id
-        r = await self._client.get(f"{self.base_url}/Items", params=params)
+        # A page can hold 1000 items with their descriptions
+        r = await self._client.get(f"{self.base_url}/Items", params=params, timeout=60)
         r.raise_for_status()
         data = r.json()
         return {
@@ -281,7 +282,7 @@ class EmbyClient:
     async def authenticate_user(self, username: str, password: str) -> dict | None:
         """Authenticate a user against Emby via AuthenticateByName.
 
-        Returns {"user_id": ..., "username": ..., "is_admin": bool} on success,
+        Returns {"user_id": ..., "username": ..., "is_admin": bool, "server_id": ...} on success,
         None for bad credentials. Raises httpx exceptions on network/timeout errors.
         """
         auth_header = (
@@ -302,6 +303,7 @@ class EmbyClient:
             "user_id": user["Id"],
             "username": user["Name"],
             "is_admin": bool(user.get("Policy", {}).get("IsAdministrator", False)),
+            "server_id": user.get("ServerId") or data.get("ServerId"),
         }
 
     async def stop_session(self, session_id: str) -> bool:

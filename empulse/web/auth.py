@@ -7,7 +7,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
@@ -189,19 +188,27 @@ ADMIN_METHODS_ROUTES = [
 ]
 
 
-class AuthMiddleware(BaseHTTPMiddleware):
+class AuthMiddleware:
     """Multi-user auth middleware with Emby-based RBAC and CSRF origin checking."""
 
     EXCLUDED_PREFIXES = ("/login", "/logout", "/static", "/ws", "/api/random-posters", "/api/login-posters/")
 
     def __init__(self, app, secret: str = ""):
-        super().__init__(app)
+        self.app = app
         self.secret = secret
 
-    async def dispatch(self, request: Request, call_next) -> Response:
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        refusal = await self._check(Request(scope))
+        await (refusal or self.app)(scope, receive, send)
+
+    async def _check(self, request: Request) -> Response | None:
+        """The response that refuses the request, or None to let it through."""
         path = request.url.path
         if any(path.startswith(p) for p in self.EXCLUDED_PREFIXES):
-            return await call_next(request)
+            return None
 
         token = request.cookies.get(COOKIE_NAME)
         if not token:
@@ -249,7 +256,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             api_limiter.record(session_user.user_id)
 
         request.state.user = session_user
-        return await call_next(request)
+        return None
 
     def _redirect_login(self, request: Request) -> Response:
         if request.headers.get("hx-request"):

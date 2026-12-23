@@ -13,7 +13,8 @@ from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
 from empulse.backups import backup_root, validate_backup
 from empulse.emby.models import EmbySessionInfo
-from empulse.play_time_repair import PlayTimeRepair, RepairError
+from empulse.play_time_repair import PlayTimeRepair
+from empulse.safe_write import ChangeError
 from empulse.web.auth import COOKIE_NAME, create_session_token, hash_token
 from tests.test_web import client  # noqa: F401
 
@@ -188,8 +189,8 @@ class TestRepair:
         def full_disk(*args, **kwargs):
             raise OSError("No space left on device")
 
-        monkeypatch.setattr("empulse.play_time_repair.create_backup", full_disk)
-        with pytest.raises(RepairError):
+        monkeypatch.setattr("empulse.safe_write.create_backup", full_disk)
+        with pytest.raises(ChangeError):
             await repair.repair()
         assert await history(live) == before
         assert await repair.log() == []
@@ -203,7 +204,7 @@ class TestRepair:
             "BEGIN SELECT RAISE(ABORT, 'broken'); END")
         await live.commit()
         before = await history(live)
-        with pytest.raises(RepairError):
+        with pytest.raises(ChangeError):
             await repair.repair()
         assert await history(live) == before
         assert await repair.log() == []
@@ -279,9 +280,9 @@ class TestRepair:
         async with sessions.lock:
             first = asyncio.create_task(repair.repair())
             await asyncio.sleep(0.05)
-            with pytest.raises(RepairError):
+            with pytest.raises(ChangeError):
                 await repair.repair()
-            with pytest.raises(RepairError):
+            with pytest.raises(ChangeError):
                 await repair.undo(1)
         assert (await first).play_count == 1
 
@@ -429,7 +430,7 @@ class TestSettings:
         def full_disk(*args):
             raise OSError("/secret/path")
 
-        monkeypatch.setattr("empulse.play_time_repair.create_backup", full_disk)
+        monkeypatch.setattr("empulse.safe_write.create_backup", full_disk)
         response = await admin.post("/api/play-time/repairs")
         assert "nothing was changed" in response.text and "/secret/path" not in response.text
 

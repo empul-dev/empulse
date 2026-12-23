@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from enum import Enum
@@ -53,8 +54,12 @@ async def users_page(request: Request, sort_by: str = "plays", sort_order: str =
     db = get_db()
     all_users = await users_db.get_all_users(db, sort_by, sort_order)
     user_list = [UserInfo(**u) for u in all_users]
+    # After a return to the earlier server, users of the other one stay, but they came later.
+    first = {u["presence"]: u["id"] for u in sorted(all_users, key=lambda u: u["id"], reverse=True)}
     return templates.TemplateResponse(request, "users.html", {
+        "server_changed": "other_server" in first and first["other_server"] < first.get("present", math.inf),
         "active": "users", "users": user_list,
+        "names_in_emby": {(u.username or "").casefold() for u in user_list if u.presence == "present"},
         "sort_by": sort_by, "sort_order": sort_order,
     })
 
@@ -395,6 +400,7 @@ async def login_submit(
         return RedirectResponse("/login?error=invalid", status_code=302)
 
     user_id = None
+    server_id = None
     display_name = None
     role = None
 
@@ -406,6 +412,7 @@ async def login_submit(
             result = await emby_client.authenticate_user(username, password)
             if result:
                 user_id = result["user_id"]
+                server_id = result.get("server_id")
                 display_name = result["username"]
                 role = "admin" if result["is_admin"] else "viewer"
             else:
@@ -458,6 +465,7 @@ async def login_submit(
             "is_admin": 1 if role == "admin" else 0,
             "thumb_url": None,
             "last_seen": now.isoformat(),
+            "server_id": server_id,
         })
         # Emby admins are auto-enabled
         if role == "admin":

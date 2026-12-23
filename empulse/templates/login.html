@@ -2,14 +2,14 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="utf-8">
-    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="icon" type="image/svg+xml" href="{{ asset_url('favicon.svg') }}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <script nonce="{{ csp_nonce }}">(function(){var s=localStorage.getItem('empulse-theme'),t=s||(matchMedia('(prefers-color-scheme:light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t)})()</script>
     <title>Login — Empulse</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" crossorigin="anonymous">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="{{ asset_url('css/style.css') }}">
 </head>
 <body>
     <div class="login-page">

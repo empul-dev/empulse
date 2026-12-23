@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import functools
 import hashlib
 import io
 import json
@@ -7,17 +8,21 @@ import logging
 import math
 import re
 import time
+from collections.abc import Callable
 from urllib.parse import quote
 
 import httpx
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
 from empulse.db import history as history_db, stats as stats_db, users as users_db
+from empulse.db.cached import remember
+from empulse.emby import cache as emby_cache
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
+from empulse.safe_write import ChangeError
 from empulse.web.deps import (
     admin_only,
     get_period,
@@ -87,6 +92,19 @@ logger = logging.getLogger("empulse.api")
 router = APIRouter()
 
 VALID_ID = re.compile(r"^[a-zA-Z0-9_-]+$")
+
+
+def cached_response(handler: Callable) -> Callable:
+    """Remember the finished response of a chart. Not for handlers that check who is asking."""
+
+    @functools.wraps(handler)
+    async def wrapper(*args, **kwargs) -> Response:
+        key = (handler.__name__, args, tuple(sorted(kwargs.items())))
+        response = await remember(get_db(), key, lambda: handler(*args, **kwargs))
+        # A new one each time, since middleware changes the headers
+        return Response(response.body, media_type=response.media_type)
+
+    return wrapper
 
 
 def _validate_id(value: str) -> bool:
@@ -414,8 +432,18 @@ class EmbyImageError(Exception):
     """Emby could not be asked for an image, as opposed to not having one."""
 
 
+def _image_client(app: FastAPI) -> httpx.AsyncClient:
+    """One for all images: a new client loads every CA certificate and opens a connection."""
+    if not hasattr(app.state, "image_client"):
+        # Without a limit, or images would wait for the ones that a slow Emby does not answer
+        app.state.image_client = httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=20)
+        )
+    return app.state.image_client
+
+
 async def _fetch_emby_image(
-    path: str, width: int, retries: int = 1, timeout: float = 10
+    app: FastAPI, path: str, width: int, retries: int = 1, timeout: float = 10
 ) -> tuple[bytes, str] | None:
     """Fetch an image from Emby. Returns (content, content_type), or None if Emby has no such image.
 
@@ -425,12 +453,12 @@ async def _fetch_emby_image(
         if attempt:
             await asyncio.sleep(1)
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                r = await client.get(
-                    f"{settings.emby_url.rstrip('/')}{path}",
-                    params={"maxWidth": str(width)},
-                    headers={"X-Emby-Token": settings.emby_api_key},
-                )
+            r = await _image_client(app).get(
+                f"{settings.emby_url.rstrip('/')}{path}",
+                params={"maxWidth": str(width)},
+                headers={"X-Emby-Token": settings.emby_api_key},
+                timeout=timeout,
+            )
         except Exception as e:
             error = type(e).__name__
             continue
@@ -447,6 +475,8 @@ async def _fetch_emby_image(
     raise EmbyImageError(error)
 
 
+AVATAR_SECONDS = 3600
+MAX_AVATARS = 1000
 IMAGE_WARNING_INTERVAL = 60  # one page load during an outage can fail dozens of times
 _last_image_warning = -math.inf
 
@@ -482,8 +512,8 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
     unreachable = False
     try:
         # With a copy at hand, don't let a page full of posters wait for a dead server
-        image = await (_fetch_emby_image(path, width, retries=0, timeout=3) if saved
-                       else _fetch_emby_image(path, width))
+        image = await (_fetch_emby_image(request.app, path, width, retries=0, timeout=3) if saved
+                       else _fetch_emby_image(request.app, path, width))
     except EmbyImageError as e:
         _warn_image_failed(item_id, e)
         image, unreachable = None, True
@@ -526,12 +556,16 @@ async def backdrop_proxy(request: Request, item_id: str):
 
 
 @router.get("/img/user/{user_id}")
-async def user_image_proxy(user_id: str, name: str = Query("")):
+async def user_image_proxy(request: Request, user_id: str, name: str = Query("")):
     """Proxy Emby user images, with generated avatar fallback."""
     if not _validate_id(user_id):
         return Response(content=b"", status_code=400)
     try:
-        image = await _fetch_emby_image(f"/Users/{user_id}/Images/Primary", 80)
+        image = await emby_cache.remember_for(
+            request.app, ("avatar", user_id), AVATAR_SECONDS,
+            lambda: _fetch_emby_image(request.app, f"/Users/{user_id}/Images/Primary", 80),
+            limit=MAX_AVATARS,
+        )
     except EmbyImageError as e:
         _warn_image_failed(user_id, e)
         image = None
@@ -546,6 +580,7 @@ async def user_image_proxy(user_id: str, name: str = Query("")):
 
 
 @router.get("/charts/daily-plays")
+@cached_response
 async def chart_daily_plays(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_per_day(db, period=period)
@@ -553,6 +588,7 @@ async def chart_daily_plays(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-type")
+@cached_response
 async def chart_plays_by_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_type(db, period=period)
@@ -560,6 +596,7 @@ async def chart_plays_by_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-platform")
+@cached_response
 async def chart_plays_by_platform(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_most_active_platforms(db, limit=10, period=period)
@@ -587,6 +624,7 @@ async def chart_user_by_type(request: Request, user_id: str, period: Period = De
 
 
 @router.get("/charts/library/{item_type}/daily-plays")
+@cached_response
 async def chart_library_daily_plays(item_type: str, period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_library_plays_per_day(db, item_type, period=period)
@@ -606,7 +644,7 @@ async def recently_added(request: Request, limit: int = 10, item_type: str = "")
         )
     limit = max(1, min(limit, 20))
     try:
-        items = await emby_client.get_recently_added(limit=limit, item_type=item_type)
+        items = await emby_cache.get_recently_added(emby_client, limit=limit, item_type=item_type)
     except Exception as e:
         logger.error(f"Recently added fetch failed: {e}")
         items = []
@@ -689,6 +727,7 @@ async def unwatched_items_table(
 
 
 @router.get("/charts/plays-by-date-stacked")
+@cached_response
 async def chart_plays_by_date_stacked(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_date_stacked(db, period=period)
@@ -696,6 +735,7 @@ async def chart_plays_by_date_stacked(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-dow")
+@cached_response
 async def chart_plays_by_dow(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_day_of_week(db, period=period)
@@ -703,6 +743,7 @@ async def chart_plays_by_dow(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-hour")
+@cached_response
 async def chart_plays_by_hour(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_hour(db, period=period)
@@ -710,12 +751,14 @@ async def chart_plays_by_hour(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-per-month")
+@cached_response
 async def chart_plays_per_month(period: Period = Depends(get_period)):
     rows = await stats_db.get_plays_per_month(get_db(), period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-stream-type")
+@cached_response
 async def chart_plays_by_stream_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_stream_type(db, period=period)
@@ -723,6 +766,7 @@ async def chart_plays_by_stream_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/source-resolution")
+@cached_response
 async def chart_source_resolution(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_source_resolution_distribution(db, period=period)
@@ -730,6 +774,7 @@ async def chart_source_resolution(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/transcode-ratio")
+@cached_response
 async def chart_transcode_ratio(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_transcode_ratio(db, period=period)
@@ -737,6 +782,7 @@ async def chart_transcode_ratio(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/transcode-reasons")
+@cached_response
 async def chart_transcode_reasons(period: Period = Depends(get_period)):
     db = get_db()
     data = await stats_db.get_transcode_reasons_by_client(db, period=period)
@@ -744,6 +790,7 @@ async def chart_transcode_reasons(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/top-platforms-stream-type")
+@cached_response
 async def chart_top_platforms_stream_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_top_platforms_with_stream_type(db, period=period)
@@ -751,6 +798,7 @@ async def chart_top_platforms_stream_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/top-users-stream-type")
+@cached_response
 async def chart_top_users_stream_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_top_users_with_stream_type(db, period=period)
@@ -758,6 +806,7 @@ async def chart_top_users_stream_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/top-users")
+@cached_response
 async def chart_top_users(period: Period = Depends(get_period), metric: str = "plays"):
     metric = _validate_metric(metric)
     db = get_db()
@@ -779,6 +828,7 @@ async def update_check(request: Request):
 
 
 @router.get("/charts/completion-rate")
+@cached_response
 async def chart_completion_rate(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_completion_breakdown(db, period=period)
@@ -786,6 +836,7 @@ async def chart_completion_rate(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/period-comparison")
+@cached_response
 async def chart_period_comparison(period: Period = Depends(get_period)):
     db = get_db()
     result = await stats_db.get_period_comparison(db, period=period)
@@ -793,6 +844,7 @@ async def chart_period_comparison(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/bandwidth")
+@cached_response
 async def chart_bandwidth(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_bandwidth_stats(db, period=period)
@@ -800,6 +852,7 @@ async def chart_bandwidth(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-location")
+@cached_response
 async def chart_plays_by_location(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_location(db, period=period)
@@ -807,6 +860,7 @@ async def chart_plays_by_location(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/watch-heatmap")
+@cached_response
 async def chart_watch_heatmap(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_watch_heatmap(db, period=period)
@@ -814,6 +868,7 @@ async def chart_watch_heatmap(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/concurrent-streams")
+@cached_response
 async def chart_concurrent_streams(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_concurrent_streams(db, period=period)
@@ -1027,6 +1082,18 @@ async def test_connection(request: Request):
     except Exception as e:
         logger.error(f"Connection test failed: {e}")
         return '<p class="error">Connection failed. Check server logs for details.</p>'
+
+
+@router.delete("/users/{user_id}", dependencies=[Depends(admin_only)])
+async def delete_removed_user(request: Request, user_id: str):
+    removed_users = getattr(request.app.state, "removed_users", None)
+    if removed_users is None:  # in-memory database
+        return Response(status_code=503)
+    try:
+        await removed_users.delete(user_id)
+    except ChangeError as error:
+        return JSONResponse({"error": str(error)}, status_code=409)
+    return JSONResponse({"status": "deleted"})
 
 
 @router.put("/users/{user_id}/enabled", dependencies=[Depends(admin_only)])

@@ -1,5 +1,7 @@
 import aiosqlite
 
+from empulse.db.cached import cached
+
 
 HISTORY_COLUMNS = frozenset({
     "session_key", "user_id", "user_name", "client", "device_name",
@@ -101,7 +103,9 @@ async def get_history(
 
     col = SORTABLE_COLUMNS.get(sort_by, "started_at")
     direction = "ASC" if sort_order == "asc" else "DESC"
-    query += f" ORDER BY {col} {direction} LIMIT ? OFFSET ?"
+    # Without the ID, pages could repeat or skip plays that are equal in that column
+    tie = f"id {direction}" if col == "started_at" else "id"
+    query += f" ORDER BY {col} {direction}, {tie} LIMIT ? OFFSET ?"
     params.extend([limit, offset])
 
     cursor = await db.execute(query, params)
@@ -109,6 +113,7 @@ async def get_history(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_history_count(
     db: aiosqlite.Connection,
     user_id: str | None = None,
@@ -116,7 +121,8 @@ async def get_history_count(
     play_method: str | None = None,
     search: str | None = None,
 ) -> int:
-    query = "SELECT COUNT(*) FROM current_history WHERE 1=1"
+    # Only a search reads the current series name
+    query = f"SELECT COUNT(*) FROM {'current_history' if search else 'history'} WHERE 1=1"
     params: list = []
 
     if user_id:

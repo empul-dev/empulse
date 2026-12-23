@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import aiosqlite
 
+from empulse.db.cached import cached
 from empulse.period import Period, _local, _zone
 
 SERIES_SHOWN = 5
@@ -22,31 +23,37 @@ _EPISODE_KEY = """CASE WHEN season_number IS NOT NULL AND episode_number IS NOT 
 _TITLE_KEY = "CASE item_type WHEN 'Movie' THEN movie_key ELSE series_name END"
 # The review is about watching, so music and audiobooks stay out.
 _WATCHED = "COALESCE(item_type, '') NOT IN ('Audio', 'AudioBook')"
-_IN_YEAR = f"FROM counted_plays WHERE user_id = ? AND started_at >= ? AND started_at < ? AND {_WATCHED}"
+_OF_USER_IN_YEAR = f"WHERE user_id = ? AND started_at >= ? AND started_at < ? AND {_WATCHED}"
+_IN_YEAR = f"FROM counted_plays {_OF_USER_IN_YEAR}"
+# For what needs neither the current series_name nor movie_key.
+_RECORDED_IN_YEAR = f"FROM recorded_plays {_OF_USER_IN_YEAR}"
 
 
+@cached
 async def get_review_years(db: aiosqlite.Connection, user_id: str | None = None, tz: str = "UTC") -> list[int]:
     """Local calendar years with counted plays of the user, or of anyone, newest first."""
     cursor = await db.execute(
         f"""SELECT DISTINCT CAST(substr(local_date(started_at, ?), 1, 4) AS INTEGER)
-            FROM counted_plays WHERE (? IS NULL OR user_id = ?) AND {_WATCHED} ORDER BY 1 DESC""",
+            FROM recorded_plays WHERE (? IS NULL OR user_id = ?) AND {_WATCHED} ORDER BY 1 DESC""",
         [tz, user_id, user_id],
     )
     return [r[0] for r in await cursor.fetchall()]
 
 
+@cached
 async def has_review(
     db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
 ) -> bool:
     """Whether the user, or anyone, has something to review in that year."""
     cursor = await db.execute(
-        f"""SELECT 1 FROM counted_plays WHERE (? IS NULL OR user_id = ?)
+        f"""SELECT 1 FROM recorded_plays WHERE (? IS NULL OR user_id = ?)
             AND started_at >= ? AND started_at < ? AND {_WATCHED} LIMIT 1""",
         [user_id, user_id, *_review_year(year, tz, now).bounds],
     )
     return await cursor.fetchone() is not None
 
 
+@cached
 async def get_top_posters(
     db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
 ) -> list[str]:
@@ -67,13 +74,14 @@ async def get_top_posters(
     return [r["poster_id"] for r in rows[:BANNER_POSTERS]]
 
 
+@cached
 async def get_review_users(
     db: aiosqlite.Connection, year: int, tz: str = "UTC", now: datetime | None = None
 ) -> list[dict]:
     """Everyone with something to review in that year, by name."""
     cursor = await db.execute(
         f"""SELECT p.user_id, COALESCE(u.username, 'Unknown') as username, SUM(p.duration_seconds) as seconds
-            FROM counted_plays p LEFT JOIN users u ON u.emby_user_id = p.user_id
+            FROM recorded_plays p LEFT JOIN users u ON u.emby_user_id = p.user_id
             WHERE p.user_id IS NOT NULL AND p.started_at >= ? AND p.started_at < ? AND {_WATCHED}
             GROUP BY 1 ORDER BY username COLLATE NOCASE""",
         _review_year(year, tz, now).bounds,
@@ -274,6 +282,7 @@ def movie_highlights(movies: list[dict], ratings: dict[str, float]) -> dict:
     }
 
 
+@cached
 async def get_year_review(
     db: aiosqlite.Connection,
     user_id: str,
@@ -294,13 +303,13 @@ async def get_year_review(
     totals = dict(await cursor.fetchone())
 
     cursor = await db.execute(
-        f"SELECT local_date(started_at, ?) as date, SUM(duration_seconds) as seconds {_IN_YEAR} GROUP BY 1",
+        f"SELECT local_date(started_at, ?) as date, SUM(duration_seconds) as seconds {_RECORDED_IN_YEAR} GROUP BY 1",
         [tz, *bounds],
     )
     rows = [dict(r) for r in await cursor.fetchall()]
     daily = [d["seconds"] for d in review_year.fill_days(rows, seconds=0)]
 
-    cursor = await db.execute(f"SELECT started_at, duration_seconds {_IN_YEAR}", bounds)
+    cursor = await db.execute(f"SELECT started_at, duration_seconds {_RECORDED_IN_YEAR}", bounds)
     hourly = _hourly(await cursor.fetchall(), tz)
 
     hidden = await _hidden_titles(db, user_id)

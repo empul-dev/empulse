@@ -32,6 +32,16 @@ _Avoid_: viewer type (a viewer is a role)
 A series or movie that an admin keeps out of one user's year in review. It is not named or shown, but its plays still count in the totals. The dashboard banner of admins, which covers everyone's plays, leaves out what is hidden for any user.
 _Avoid_: excluded, deleted
 
+## Users
+
+**Removed user**:
+A user whose Emby ID no longer exists in Emby while Empulse still holds their data. A user who is disabled in Emby is not removed, someone created again under the same name is a new user, and a user of another server is not removed either.
+_Avoid_: deleted user (their data is still here), inactive user, orphan
+
+**User of another server**:
+A user who is gone from Emby together with everyone else known from the same server, because Empulse is now connected to a different one. Whether they were removed there is unknown.
+_Avoid_: removed user
+
 ## Movies
 
 **Version**:

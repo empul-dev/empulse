@@ -51,7 +51,7 @@ Tests use pytest-asyncio with `asyncio_mode = "auto"` — all async test functio
 3. `activity/session_state.py` — `SessionStateTracker` holds in-memory active session state with pause event tracking
 4. On stop → writes to `history` table with final stats
 
-**Emby integration:** `emby/client.py` (async httpx client), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls).
+**Emby integration:** `emby/client.py` (async httpx client), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items and avatars in memory for a short time).
 
 **Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, movies, stats).
 
@@ -66,7 +66,7 @@ No build step. Server-rendered HTML with lightweight client-side enhancements.
 - **Templates:** `templates/` — Jinja2 with `base.html` layout. `EmpulseTemplates` subclass auto-injects `current_user` and `csp_nonce`. `templates/partials/` for htmx-swappable fragments.
 - **CSS:** PicoCSS (CDN) + `static/css/style.css` for custom styles.
 - **JS:** `static/js/app.js` (~384 lines) — auto-reconnecting WebSocket, htmx event handlers, Chart.js rendering. No framework, no bundler.
-- **Static files** served at `/static` via Starlette `StaticFiles`. Cache-busting via `{{ cache_v }}` global (unix timestamp at startup).
+- **Static files** served at `/static` via Starlette `StaticFiles`. Always link them with `{{ asset_url('css/style.css') }}`: browsers keep them until the file changes.
 
 ### Frontend ↔ Backend Communication
 
@@ -89,6 +89,8 @@ Three patterns:
 | `empulse/web/websocket.py` | Browser WebSocket manager |
 | `empulse/activity/processor.py` | State transition detection |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
+| `empulse/removed_users.py` | Delete the data of users who no longer exist in Emby |
+| `empulse/safe_write.py` | Base for changes to recorded data: backup, own connection, no running plays |
 | `empulse/web/play_time.py` | Settings partials for the play time repair |
 | `empulse/web/review.py` | Year in review: pages, data, hidden titles, dashboard banner |
 | `empulse/db/review.py` | Year in review: queries |
@@ -184,6 +186,8 @@ NEVER run `git config user.name` or `git config user.email` to change these. If 
 
 - Async throughout — all DB ops, HTTP calls, and route handlers use `async`/`await`
 - Parameterized SQL queries only (no string interpolation)
+- Statistics that need neither the current `series_name` nor `movie_key` read the `recorded_plays` view, others `counted_plays`; `@cached` (`db/cached.py`) remembers their results until the database changes
+- Never read properties of the database connection (such as `db.total_changes`) in the event loop: it can deadlock with the Python SQL functions
 - Database migrations go in `_migrate()` in `database.py` using `ALTER TABLE` with try/except for idempotency
 - Pydantic models for all Emby API responses (`emby/models.py`) and settings (`config.py` using pydantic-settings)
 - Settings loaded from env vars / `.env` file via `empulse/config.py` `settings` singleton
