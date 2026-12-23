@@ -78,6 +78,11 @@ async def user_detail(request: Request, user_id: str):
     })
 
 
+# TMDB numbers movies and series separately, so the same ID is a different title in each.
+# Emby's own link is shown for every other type.
+_TMDB_PATHS = {"Movie": "movie", "Series": "tv"}
+
+
 class EmbyStatus(Enum):
     OK = "ok"
     MISSING = "missing"  # Emby answered, but does not have the item
@@ -241,6 +246,8 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
     provider_ids = item_data.get("ProviderIds", {})
     imdb_id = provider_ids.get("Imdb") or provider_ids.get("IMDB") or provider_ids.get("imdb", "")
     tmdb_id = provider_ids.get("Tmdb") or provider_ids.get("TMDB") or provider_ids.get("tmdb", "")
+    tmdb_path = _TMDB_PATHS.get(item_data.get("Type", ""))
+    tmdb_url = f"https://www.themoviedb.org/{tmdb_path}/{tmdb_id}" if tmdb_path and tmdb_id else ""
 
     return templates.TemplateResponse(request, "item.html", {
         "active": "",
@@ -268,7 +275,7 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
         "original_title": original_title,
         "external_urls": external_urls,
         "imdb_id": imdb_id,
-        "tmdb_id": tmdb_id,
+        "tmdb_url": tmdb_url,
         "global_stats": global_stats,
         "user_stats": user_stats,
     })

@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -353,3 +354,22 @@ async def test_unavailable_series_leaves_live_episode_without_notice(app_client,
     r = await app_client.get("/item/e1?type=series&name=Test%20Show")
     assert "Episode overview" in r.text
     assert "item-notice" not in r.text
+
+
+EMBY_TMDB_URL = "https://www.themoviedb.org/from-emby"
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("/item/42", "https://www.themoviedb.org/movie/95612"),
+    ("/item/s1?type=series&name=Test%20Show", "https://www.themoviedb.org/tv/95612"),
+    ("/item/e1?type=series&name=Test%20Show", "https://www.themoviedb.org/tv/95612"),
+    ("/item/e1", EMBY_TMDB_URL),  # an episode's ID leads to neither a movie nor a series
+])
+async def test_tmdb_link_matches_the_item_type(app_client, library, url, expected):
+    library.items = {
+        item_id: {**item, "ProviderIds": {"Tmdb": "95612"},
+                  "ExternalUrls": [{"Name": "TheMovieDb", "Url": EMBY_TMDB_URL}]}
+        for item_id, item in library.items.items()
+    }
+    r = await app_client.get(url)
+    assert re.findall(r'href="(https://www\.themoviedb\.org/[^"]*)"', r.text) == [expected]

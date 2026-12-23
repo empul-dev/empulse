@@ -112,7 +112,7 @@
             </div>
 
             {# External links #}
-            {% if imdb_id or tmdb_id or external_urls %}
+            {% if imdb_id or tmdb_url or external_urls %}
             <div class="item-external-links">
                 {% if imdb_id %}
                 <a href="https://www.imdb.com/title/{{ imdb_id }}" target="_blank" rel="noopener" class="external-link" title="IMDb">
@@ -120,13 +120,13 @@
                     IMDb
                 </a>
                 {% endif %}
-                {% if tmdb_id %}
-                <a href="https://www.themoviedb.org/movie/{{ tmdb_id }}" target="_blank" rel="noopener" class="external-link" title="TMDB">
+                {% if tmdb_url %}
+                <a href="{{ tmdb_url }}" target="_blank" rel="noopener" class="external-link" title="TMDB">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 2l5 5h-5V4zM6 20V4h5v7h7v9H6z"/></svg>
                     TMDB
                 </a>
                 {% endif %}
-                {% for link in external_urls if link.get('Name') not in ('IMDb', 'TheMovieDb') %}
+                {% for link in external_urls if link.get('Name') != 'IMDb' and not (tmdb_url and link.get('Name') == 'TheMovieDb') %}
                 <a href="{{ link.Url }}" target="_blank" rel="noopener" class="external-link" title="{{ link.Name }}">
                     {{ link.Name }}
                 </a>
