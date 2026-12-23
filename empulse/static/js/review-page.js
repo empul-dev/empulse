@@ -64,7 +64,7 @@
 
     function label() {
         el("heading").textContent = copy.heading;
-        el("hint").textContent = video && reviewFiles.problems(video, copy) || copy.hint;
+        el("hint").textContent = video ? [copy.ready, reviewFiles.problems(video, copy)].filter(Boolean).join(" ") : copy.hint;
         reviewFiles.browserHint(el("browser"), copy);
         el("image").textContent = reviewFiles.canShare(new File([""], "a.png", { type: "image/png" })) ? copy.share : copy.save;
         el("replay").textContent = copy.replay;

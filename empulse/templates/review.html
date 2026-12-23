@@ -10,10 +10,10 @@
         <p id="review-hint" aria-live="polite"></p>
         <p id="review-browser" class="review-browser" hidden></p>
         {% include "partials/review_menus.html" %}
-        <button id="review-video"></button>
-        <button id="review-save" class="secondary" hidden></button>
-        <button id="review-image" class="secondary"></button>
-        <button id="review-replay" class="outline"></button>
+        <button id="review-replay" class="settings-btn settings-btn-secondary"></button>
+        <button id="review-video" class="settings-btn settings-btn-primary"></button>
+        <button id="review-save" class="settings-btn settings-btn-secondary" hidden></button>
+        <button id="review-image" class="settings-btn settings-btn-secondary"></button>
         {% if current_user and current_user.role == 'admin' %}
         <details id="review-titles" class="review-titles" hidden>
             <summary id="review-titles-summary"></summary>

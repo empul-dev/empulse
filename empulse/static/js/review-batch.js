@@ -2,9 +2,11 @@
 (function () {
     "use strict";
 
-    var page = document.getElementById("reviews"), canvas = document.getElementById("review-canvas");
+    var page = document.getElementById("reviews"), canvas = document.createElement("canvas");   // drawn on, but not shown
     var everyone = document.getElementById("review-everyone"), start = document.getElementById("review-start");
     var copy = null, running = false;
+    canvas.width = 1080;
+    canvas.height = 1920;
     var rows = Array.from(page.querySelectorAll("tr[data-user]")).map(function (element) {
         var row = {
             element: element, user: element.dataset.user, box: element.querySelector("input"),
@@ -42,12 +44,10 @@
             var data = await loadReviewData(row.user, page.dataset.year, waiting);
             film = createReviewFilm(canvas, data, copy);
             await film.load(waiting);
-            canvas.hidden = false;
             row.video = await createReviewVideo(film, canvas, context, data, function (p) { note(function (c) { return c.recording(p); }); });
             row.note = row.video
                 ? function (c) { return [c.done, reviewFiles.problems(row.video, c)].filter(Boolean).join(". "); }
                 : function (c) { return c.noVideo; };
-            film.draw(film.still);
         } catch (e) {
             console.error("Year in review video:", e);
             row.note = function (c) { return c.failedShort; };

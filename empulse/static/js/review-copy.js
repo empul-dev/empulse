@@ -9,7 +9,8 @@
     var COPY = {
         de: {
             heading: "Jahresrückblick",
-            hint: "Erstelle das Video und verschicke es zum Beispiel per WhatsApp, Signal oder Telegram.",
+            hint: "So sieht das Video aus. Zum Verschicken erstellst du daraus eine Videodatei.",
+            ready: "Die Videodatei ist fertig. Empulse speichert sie nicht: Teile oder speichere sie, bevor du die Seite schließt.",
             your: "dein Jahr", at: function (s) { return "auf " + s; },
             watched: "So lange lief bei dir etwas:", hours: "Stunden", hour: "Stunde",
             days: function (d) { return "Das sind " + d + " Tage nonstop."; },
@@ -35,7 +36,7 @@
             },
             movies: ["Film", "Filme"], episodes: ["Folge", "Folgen"], inRow: ["Tag in Folge", "Tage in Folge"],
             months: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
-            save: "Bild speichern", share: "Bild teilen", make: "Video erstellen",
+            save: "Bild speichern", share: "Bild teilen", make: "Videodatei erstellen",
             recording: function (p) { return "Video wird erstellt … " + p + " %"; },
             shareVideo: "Video teilen", saveVideo: "Video speichern", replay: "Mit Ton abspielen",
             waiting: "Die Poster laden noch. Das kann bis zu einer Minute dauern.",
@@ -48,13 +49,15 @@
             titlesHint: "Titel ohne Haken werden im Video nicht genannt, der nächste rückt nach. Ihre Stunden zählen weiter mit.",
             notSaved: "Das konnte nicht gespeichert werden.", notLoaded: "Der Rückblick konnte nicht geladen werden.",
             batch: "Jahresrückblicke",
-            batchHint: "Wähle aus, für wen ein Video entstehen soll. Sie werden nacheinander erstellt, lass die Seite so lange offen. Ein Klick auf den Namen zeigt den Rückblick einzeln, dort kannst du auch Titel ausblenden.",
-            person: "Person", played: "Geschaut", state: "Video", everyone: "Alle auswählen", makeAll: "Videos erstellen",
+            batchHint: "Erstellt Videodateien für mehrere Personen nacheinander. Empulse speichert sie nicht: Teile oder speichere sie, bevor du die Seite schließt. Zum Ansehen oder Ausblenden von Titeln brauchst du keine Datei, dafür reicht „Ansehen“.",
+            review: "Rückblick", watch: "Ansehen",
+            person: "Person", played: "Geschaut", state: "Videodatei", everyone: "Alle auswählen", makeAll: "Videodateien erstellen",
             queued: "Wartet", done: "Fertig", failedShort: "Fehlgeschlagen", shareShort: "Teilen", saveShort: "Speichern"
         },
         en: {
             heading: "Year in review",
-            hint: "Create the video and send it with WhatsApp, Signal or Telegram, for example.",
+            hint: "This is how the video looks. To send it, turn it into a video file.",
+            ready: "The video file is ready. Empulse does not keep it: share or save it before you close the page.",
             your: "your year", at: function (s) { return "on " + s; },
             watched: "This is how long you watched:", hours: "hours", hour: "hour",
             days: function (d) { return "That is " + d + " days nonstop."; },
@@ -80,7 +83,7 @@
             },
             movies: ["movie", "movies"], episodes: ["episode", "episodes"], inRow: ["day in a row", "days in a row"],
             months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
-            save: "Save image", share: "Share image", make: "Create video",
+            save: "Save image", share: "Share image", make: "Create video file",
             recording: function (p) { return "Creating video … " + p + "%"; },
             shareVideo: "Share video", saveVideo: "Save video", replay: "Play with sound",
             waiting: "The posters are still loading. This can take up to a minute.",
@@ -93,8 +96,9 @@
             titlesHint: "Titles without a check mark are not named in the video and the next one moves up. Their hours still count.",
             notSaved: "This could not be saved.", notLoaded: "The review could not be loaded.",
             batch: "Years in review",
-            batchHint: "Choose who gets a video. They are created one after another, so keep this page open. Click a name to see one review, where you can also hide titles.",
-            person: "Person", played: "Watched", state: "Video", everyone: "Select all", makeAll: "Create videos",
+            batchHint: "Creates video files for several people one after another. Empulse does not keep them: share or save them before you close the page. To watch a review or hide titles you need no file, just click “Watch”.",
+            review: "Review", watch: "Watch",
+            person: "Person", played: "Watched", state: "Video file", everyone: "Select all", makeAll: "Create video files",
             queued: "Waiting", done: "Ready", failedShort: "Failed", shareShort: "Share", saveShort: "Save"
         }
     };

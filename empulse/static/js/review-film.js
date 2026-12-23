@@ -69,6 +69,8 @@
         }
         // Draws one line, shrunk and if need be shortened to opts.max. opts.rise slides it out of its baseline.
         function text(str, x, y, size, opts) {
+            // Safari caches a line first drawn fully transparent as empty and never shows it again.
+            if (!ctx.globalAlpha) return size;
             opts = opts || {};
             var max = opts.max || W - 2 * M;
             font(size, opts);

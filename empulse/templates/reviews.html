@@ -9,8 +9,7 @@
         <p data-copy="batchHint"></p>
         <p id="review-browser" class="review-browser" hidden></p>
         {% include "partials/review_menus.html" %}
-        <button id="review-start" data-copy="makeAll" disabled></button>
-        <canvas id="review-canvas" width="1080" height="1920" aria-hidden="true" hidden></canvas>
+        <button id="review-start" class="settings-btn settings-btn-primary" data-copy="makeAll" disabled></button>
     </div>
     <figure>
     <table>
@@ -19,6 +18,7 @@
                 <th><input type="checkbox" id="review-everyone"></th>
                 <th data-copy="person"></th>
                 <th data-copy="played"></th>
+                <th data-copy="review"></th>
                 <th data-copy="state"></th>
             </tr>
         </thead>
@@ -26,12 +26,13 @@
             {% for user in users %}
             <tr data-user="{{ user.user_id }}">
                 <td><input type="checkbox" aria-label="{{ user.username }}"></td>
-                <td><a href="/users/{{ user.user_id | urlencode }}/review?year={{ year }}" target="_blank">{{ user.username }}</a></td>
+                <td>{{ user.username }}</td>
                 <td data-seconds="{{ user.seconds }}"></td>
+                <td><a href="/users/{{ user.user_id | urlencode }}/review?year={{ year }}" target="_blank" data-copy="watch"></a></td>
                 <td>
                     <span class="review-state"></span>
-                    <button class="review-share" data-copy="shareShort" hidden></button>
-                    <button class="review-save secondary" data-copy="saveShort" hidden></button>
+                    <button class="review-share settings-btn settings-btn-primary" data-copy="shareShort" hidden></button>
+                    <button class="review-save settings-btn settings-btn-secondary" data-copy="saveShort" hidden></button>
                 </td>
             </tr>
             {% endfor %}
