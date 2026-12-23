@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.25
 
 - Users: added "Year in review", an animated video of about 45 seconds of a user's year with sound, made for phones (1080×1920). It shows the hours watched, every day of the year as a 3D ring, a countdown of the top five series to the number one, the movies and the time of day the user watches most. Series and movies are kept apart, because a movie rarely reaches the play time of a series. Scenes without enough plays are left out. Admins can create it for any user, viewers for themselves.
 - The video is rendered in the browser as an MP4 of about 14 MB and can be shared from there, for example with WhatsApp, Signal or Telegram, or saved. The final card is also available as an image. The video is in German or English. The review plays on its page too, with pause and sound.
