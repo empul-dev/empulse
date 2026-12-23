@@ -1,4 +1,4 @@
-/* Years in review: plays the review of any user in a dialog and creates the videos of the
+/* Year in review for several users: plays the review of any user in a dialog and creates the videos of the
    selected users one after another. */
 (function () {
     "use strict";
@@ -52,9 +52,7 @@
             film = createReviewFilm(canvas, data, copy);
             await film.load(waiting);
             row.video = await createReviewVideo(film, canvas, context, data, function (p) { note("Creating video, " + p + "%"); });
-            row.note = row.video
-                ? ["Ready.", reviewFiles.problems(row.video)].filter(Boolean).join(" ")
-                : "This browser cannot create a video.";
+            row.note = row.video ? reviewFiles.problems(row.video) : "This browser cannot create a video.";
         } catch (e) {
             console.error("Year in review video:", e);
             row.note = "Failed. Select this user to try again.";
