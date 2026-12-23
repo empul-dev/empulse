@@ -111,23 +111,11 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
 async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> dict:
     """Rebuild basic metadata from the latest matching play, or {} if there is none."""
     if as_series and name:
-        cursor = await db.execute(
-            "SELECT item_id, item_name, item_type, year, series_name, series_id, "
-            "season_number, episode_number, runtime_ticks, stream_info "
-            "FROM history WHERE series_name = ? ORDER BY started_at DESC LIMIT 1",
-            [name],
-        )
+        rec = await history_db.get_latest_play_of_series(db, name)
     else:
-        cursor = await db.execute(
-            "SELECT item_id, item_name, item_type, year, series_name, series_id, "
-            "season_number, episode_number, runtime_ticks, stream_info "
-            "FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1",
-            [item_id],
-        )
-    row = await cursor.fetchone()
-    if not row:
+        rec = await history_db.get_latest_play_of_item(db, item_id)
+    if not rec:
         return {}
-    rec = dict(row)
     item = {
         "Id": (rec.get("series_id") if as_series else None) or item_id,
         "Name": (name or rec.get("series_name") or rec.get("item_name") or "Unknown"),
@@ -191,7 +179,7 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
         notice += " Showing saved details."
 
     # For series/episodes, use series name for stats
-    is_series = type == "series" or item_data.get("Type") in ("Series", "Episode")
+    is_series = as_series or item_data.get("Type") in ("Series", "Episode")
     series_name = name or item_data.get("SeriesName") or item_data.get("Name", "")
     series_id = item_data.get("SeriesId", "")
     poster_id = series_id if is_series and series_id else item_id

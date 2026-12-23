@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import logging
@@ -6,10 +7,9 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-
-from empulse.backups import run_io
 
 logger = logging.getLogger("empulse.media_cache")
 
@@ -44,6 +44,9 @@ class MediaCache:
         self._total_bytes: int | None = None  # unknown until the first write scans the directory
         self._write_lock = threading.Lock()
         self._error_logged = False
+        # Not the default executor: DNS lookups run there too, and during an outage
+        # hanging ones would block the very reads that are meant to bridge it
+        self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="media-cache")
 
     @classmethod
     def beside_database(cls, db_path: str, emby_url: str) -> "MediaCache":
@@ -75,7 +78,7 @@ class MediaCache:
         if self._directory is None:
             return None
         try:
-            return await run_io(function, *args)
+            return await asyncio.get_running_loop().run_in_executor(self._executor, function, *args)
         except (OSError, ValueError) as e:
             if not self._error_logged:
                 self._error_logged = True
