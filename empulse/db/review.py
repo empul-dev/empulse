@@ -36,6 +36,18 @@ async def get_review_years(db: aiosqlite.Connection, user_id: str | None = None,
     return [r[0] for r in await cursor.fetchall()]
 
 
+async def has_review(
+    db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
+) -> bool:
+    """Whether the user, or anyone, has something to review in that year."""
+    cursor = await db.execute(
+        f"""SELECT 1 FROM counted_plays WHERE (? IS NULL OR user_id = ?)
+            AND started_at >= ? AND started_at < ? AND {_WATCHED} LIMIT 1""",
+        [user_id, user_id, *_review_year(year, tz, now).bounds],
+    )
+    return await cursor.fetchone() is not None
+
+
 async def get_review_users(
     db: aiosqlite.Connection, year: int, tz: str = "UTC", now: datetime | None = None
 ) -> list[dict]:

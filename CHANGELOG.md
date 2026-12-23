@@ -7,6 +7,7 @@
 - Over plain HTTP the video is recorded in real time instead, and sharing is replaced by a download. Chrome on a computer or on Android works best: other browsers get a hint, and the page says so if a finished video has no sound, is no MP4 or is too large for messengers.
 - Users: added "Years in review" for admins. It creates the videos of several selected users one after another and then offers each one to share or save. Every review can also be watched right there.
 - Admins can hide titles from a user's year in review. The next title moves up, the hours still count, and the title stays hidden if Emby gives it a new name under the same ID.
+- Dashboard: a banner leads to the year in review in December and January. It can be closed until the next December.
 - The fonts of the video are part of Empulse and are not loaded from Google.
 
 ## 0.2.24

@@ -361,6 +361,29 @@ class TestUserScopedHistoryAccess:
         assert (await client.get("/api/users/u1/review?year=2024")).json()["hidden"] == []
 
     @pytest.mark.asyncio
+    async def test_dashboard_banner_in_december_and_january(self, client):
+        db = client._test_db
+        await self._seed_reviews(db)
+        await db.execute("DELETE FROM history WHERE user_id = 'u2'")
+
+        async def link(now):
+            with patch("empulse.web.review.datetime") as clock:
+                clock.now.side_effect = lambda tz: datetime.fromisoformat(now).replace(tzinfo=tz)
+                page = (await client.get("/")).text
+            return page.partition('id="review-banner"')[2].partition('href="')[2].partition('"')[0]
+
+        assert await link("2024-11-30T23:59:00") == ""
+        assert await link("2024-12-01T00:00:00") == "/reviews?year=2024"
+        assert await link("2025-01-31T23:59:00") == "/reviews?year=2024"
+        assert await link("2025-02-01T00:00:00") == ""
+        assert await link("2025-12-01T00:00:00") == ""  # nobody watched anything that year
+
+        client.cookies.set(COOKIE_NAME, await _create_viewer_session(db, "u1", "Alice"))
+        assert await link("2024-12-24T12:00:00") == "/users/u1/review?year=2024"
+        client.cookies.set(COOKIE_NAME, await _create_viewer_session(db, "u2", "Bob"))
+        assert await link("2024-12-24T12:00:00") == ""
+
+    @pytest.mark.asyncio
     async def test_reviews_page_lists_users_of_the_year(self, client):
         assert "No plays yet" in (await client.get("/reviews")).text
         await self._seed_reviews(client._test_db)
