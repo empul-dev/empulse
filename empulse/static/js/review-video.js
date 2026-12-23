@@ -138,9 +138,18 @@
             setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
         },
         // Shares the file, or saves it where sharing does not work. Needs a click.
-        deliver: function (file) {
-            if (!reviewFiles.canShare(file)) { reviewFiles.save(file); return; }
-            navigator.share({ files: [file] }).catch(function (e) { if (e.name !== "AbortError") reviewFiles.save(file); });
+        // Resolves to false when the user cancels.
+        deliver: async function (file) {
+            if (reviewFiles.canShare(file)) {
+                try {
+                    await navigator.share({ files: [file] });
+                    return true;
+                } catch (e) {
+                    if (e.name === "AbortError") return false;
+                }
+            }
+            reviewFiles.save(file);
+            return true;
         },
         // What the user should know about a finished video before sending it.
         problems: function (video) {
@@ -151,9 +160,10 @@
                 video.file.size > MAX_SIZE && "At " + megabytes + " MB the video is too large for some messengers. Chrome makes it smaller."
             ].filter(Boolean).join(" ");
         },
-        // For every browser but Chrome, Edge and the like. On an iPhone every browser is Safari underneath.
-        showBrowserHint: function () {
-            document.querySelector(".review-browser").hidden = /Chrome\//.test(navigator.userAgent);
+        // Shows what applies to this browser. On an iPhone every browser is Safari underneath.
+        showBrowserHints: function () {
+            document.getElementById("review-chrome").hidden = /Chrome\//.test(navigator.userAgent);
+            document.getElementById("review-https").hidden = !!window.VideoEncoder;
         }
     };
 })();

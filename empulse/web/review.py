@@ -1,7 +1,8 @@
 """Year in review: the pages, their data and the titles an admin keeps out of it."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -24,8 +25,8 @@ def _default_review_year(years: list[int], now: datetime) -> int | None:
     return years[0] if years else None
 
 
-def _pick_year(years: list[int], wanted: int | None) -> int | None:
-    return wanted if wanted in years else _default_review_year(years, datetime.now(timezone.utc))
+def _pick_year(years: list[int], wanted: int | None, tz: str) -> int | None:
+    return wanted if wanted in years else _default_review_year(years, datetime.now(ZoneInfo(tz)))
 
 
 async def _movie_ratings(request: Request, movies: list[dict]) -> dict[str, float]:
@@ -46,7 +47,7 @@ async def reviews_page(request: Request, year: int | None = None):
     db = get_db()
     tz = display_tz(request)
     years = await review_db.get_review_years(db, tz=tz)
-    year = _pick_year(years, year)
+    year = _pick_year(years, year, tz)
     users = await review_db.get_review_users(db, year, tz) if year is not None else []
     return templates.TemplateResponse(request, "reviews.html", {
         "active": "users", "years": years, "year": year, "users": users,
@@ -57,9 +58,10 @@ async def reviews_page(request: Request, year: int | None = None):
 async def review_page(request: Request, user_id: str, year: int | None = None):
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
         return forbidden
-    years = await review_db.get_review_years(get_db(), user_id, display_tz(request))
+    tz = display_tz(request)
+    years = await review_db.get_review_years(get_db(), user_id, tz)
     return templates.TemplateResponse(request, "review.html", {
-        "active": "users", "user_id": user_id, "years": years, "year": _pick_year(years, year),
+        "active": "users", "user_id": user_id, "years": years, "year": _pick_year(years, year, tz),
     })
 
 
@@ -85,9 +87,14 @@ async def review_data(request: Request, user_id: str, year: int):
 
 
 @router.put("/api/users/{user_id}/review/hidden/{play_id}", dependencies=[Depends(admin_only)])
+async def hide_title(user_id: str, play_id: int):
+    if not await review_db.hide_title(get_db(), user_id, play_id):
+        raise HTTPException(status_code=404)
+    return Response(status_code=204)
+
+
 @router.delete("/api/users/{user_id}/review/hidden/{play_id}", dependencies=[Depends(admin_only)])
-async def set_title_hidden(request: Request, user_id: str, play_id: int):
-    """PUT hides the title of this play from the user's reviews, DELETE names it again."""
-    if not await review_db.set_title_hidden(get_db(), user_id, play_id, request.method == "PUT"):
+async def show_title(user_id: str, play_id: int):
+    if not await review_db.show_title(get_db(), user_id, play_id):
         raise HTTPException(status_code=404)
     return Response(status_code=204)

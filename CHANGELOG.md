@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- Users: added "Year in review", an animated video of about 43 seconds of a user's year with sound, made for phones (1080×1920). It shows the hours watched, every day of the year as a 3D ring, the top five series month by month, the number one, the movies and the time of day the user watches most. Series and movies are kept apart, because a movie can never reach the play time of a series. Scenes without enough plays are left out. Admins can create it for any user, viewers for themselves.
+- Users: added "Year in review", an animated video of about 43 seconds of a user's year with sound, made for phones (1080×1920). It shows the hours watched, every day of the year as a 3D ring, the top five series month by month, the number one, the movies and the time of day the user watches most. Series and movies are kept apart, because a movie rarely reaches the play time of a series. Scenes without enough plays are left out. Admins can create it for any user, viewers for themselves.
 - The video is rendered in the browser as an MP4 of about 14 MB and can be shared from there, for example with WhatsApp, Signal or Telegram, or saved. The final card is also available as an image. The video is in German or English. The review plays on its page too, with pause and sound.
 - Over plain HTTP the video is recorded in real time instead, and sharing is replaced by a download. Chrome on a computer or on Android works best: other browsers get a hint, and the page says so if a finished video has no sound, is no MP4 or is too large for messengers.
-- Users: added "Years in review" for admins. It creates the videos of several selected users one after another, also in a background tab, and then offers each one to share or save. Watching a review needs no file.
-- Admins can hide titles from a user's year in review. The next title moves up, the hours still count, and the title stays hidden if it gets a new name in Emby.
+- Users: added "Years in review" for admins. It creates the videos of several selected users one after another and then offers each one to share or save. Watching a review needs no file.
+- Admins can hide titles from a user's year in review. The next title moves up, the hours still count, and the title stays hidden if Emby gives it a new name under the same ID.
 - The fonts of the video are part of Empulse and are not loaded from Google.
 
 ## 0.2.24

@@ -14,7 +14,10 @@
             video: null, sent: false, note: ""
         };
         row.box.addEventListener("change", refresh);
-        row.share.addEventListener("click", function () { row.sent = true; reviewFiles.deliver(row.video.file); });
+        row.share.addEventListener("click", async function () {
+            var video = row.video, sent = await reviewFiles.deliver(video.file);
+            if (sent && row.video === video) row.sent = true;
+        });
         row.save.addEventListener("click", function () { row.sent = true; reviewFiles.save(row.video.file); });
         return row;
     });
@@ -25,7 +28,7 @@
         everyone.checked = chosen === rows.length;
         everyone.indeterminate = chosen > 0 && chosen < rows.length;
         rows.forEach(function (row) {
-            row.state.textContent = row.note || (running && row.box.checked ? "Waiting" : "");
+            row.state.textContent = running && row.box.checked && !row.box.disabled ? "Waiting" : row.note;
             row.share.hidden = !row.video || !reviewFiles.canShare(row.video.file);
             row.save.hidden = !row.video;
         });
@@ -50,7 +53,7 @@
                 : "This browser cannot create a video.";
         } catch (e) {
             console.error("Year in review video:", e);
-            row.note = "Failed. Select it to try again.";
+            row.note = "Failed. Select this user to try again.";
         }
         if (film) film.close();
         row.box.disabled = false;
@@ -63,7 +66,6 @@
         var context = new AudioContext(), row;
         running = true;
         setMenus(true);
-        rows.forEach(function (r) { if (r.box.checked) r.note = ""; });
         refresh();
         while ((row = rows.find(function (r) { return r.box.checked; }))) await make(row, context);
         context.close();
@@ -76,7 +78,7 @@
     }
 
     chooseReviewCopy(document.getElementById("review-lang"), function (next) { copy = next; });
-    reviewFiles.showBrowserHint();
+    reviewFiles.showBrowserHints();
     refresh();
     document.getElementById("review-year").addEventListener("change", function () { location.search = "?year=" + encodeURIComponent(this.value); });
     everyone.addEventListener("change", function () {

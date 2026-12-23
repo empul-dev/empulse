@@ -106,9 +106,9 @@
         el("save").hidden = !sharing;
     }
 
-    // Every title the video names or shows, then the hidden ones.
+    // Every title in the video, then the hidden ones.
     function listTitles() {
-        var shown = data.series.concat(data.record || [], data.movie_wall), seen = {}, list = el("titles-list");
+        var seen = {}, list = el("titles-list");
         list.textContent = "";
         function add(title, checked) {
             if (seen[title.play_id]) return;
@@ -120,7 +120,7 @@
             row.append(box, title.title);
             list.append(row);
         }
-        shown.forEach(function (title) { add(title, true); });
+        film.titles.forEach(function (title) { add(title, true); });
         data.hidden.forEach(function (title) { add(title, false); });
         titles.hidden = !list.children.length;
     }
@@ -173,7 +173,7 @@
     el("image").addEventListener("click", shareImage);
     el("video").addEventListener("click", makeVideo);
     el("save").addEventListener("click", function () { reviewFiles.save(video.file); });
-    reviewFiles.showBrowserHint();
+    reviewFiles.showBrowserHints();
     label();
 
     open().then(function (ready) {

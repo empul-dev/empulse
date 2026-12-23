@@ -19,12 +19,11 @@ _EPISODE_KEY = """CASE WHEN season_number IS NOT NULL AND episode_number IS NOT 
 # The review is about watching, so music and audiobooks stay out.
 _WATCHED = "COALESCE(item_type, '') NOT IN ('Audio', 'AudioBook')"
 _IN_YEAR = f"FROM counted_plays WHERE user_id = ? AND started_at >= ? AND started_at < ? AND {_WATCHED}"
-# All plays of the title that one given play of the user belongs to. Other types have no title to hide.
-_SAME_TITLE = """SELECT p.id FROM counted_plays p JOIN counted_plays one
-                 ON p.user_id = one.user_id AND p.item_type = one.item_type
-                 AND CASE one.item_type WHEN 'Movie' THEN p.movie_key = one.movie_key
-                                        WHEN 'Episode' THEN p.series_name = one.series_name END
-                 WHERE one.id = ? AND one.user_id = ?"""
+# What makes two plays the same title. Other item types have no title to hide.
+_TITLE_KEY = "CASE {0}.item_type WHEN 'Movie' THEN {0}.movie_key WHEN 'Episode' THEN {0}.series_name END"
+_HIDDEN_PLAYS = """review_hidden r JOIN counted_plays p ON p.user_id = r.user_id AND p.item_type = r.item_type
+    AND CASE r.item_type WHEN 'Movie' THEN p.movie_key = r.title_key OR p.item_id = r.emby_id
+                         ELSE p.series_name = r.title_key OR p.series_id = r.emby_id END"""
 
 
 async def get_review_years(db: aiosqlite.Connection, user_id: str | None = None, tz: str = "UTC") -> list[int]:
@@ -51,27 +50,47 @@ async def get_review_users(
     return [dict(r) for r in await cursor.fetchall()]
 
 
-async def set_title_hidden(db: aiosqlite.Connection, user_id: str, play_id: int, hidden: bool) -> bool:
-    """Keep the title of this play out of the user's reviews, or name it again. False if there is no such title."""
-    plays = await (await db.execute(_SAME_TITLE, [play_id, user_id])).fetchall()
-    await db.executemany(
-        "INSERT OR IGNORE INTO review_hidden (history_id) VALUES (?)" if hidden
-        else "DELETE FROM review_hidden WHERE history_id = ?",
-        [(r[0],) for r in plays],
+async def hide_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bool:
+    """Keep the title of this play out of the user's reviews. False if the user has no such play."""
+    cursor = await db.execute(
+        f"""SELECT p.item_type, {_TITLE_KEY.format("p")} as title_key,
+                   CASE p.item_type WHEN 'Movie' THEN p.item_id ELSE NULLIF(p.series_id, '') END as emby_id
+            FROM counted_plays p WHERE p.id = ? AND p.user_id = ?""",
+        [play_id, user_id],
+    )
+    title = await cursor.fetchone()
+    if not title or title["title_key"] is None:
+        return False
+    await db.execute("INSERT OR IGNORE INTO review_hidden VALUES (?, ?, ?, ?)", [user_id, *title])
+    await db.commit()
+    return True
+
+
+async def show_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bool:
+    """Undo hide_title with any play of the title. False if the title was not hidden."""
+    cursor = await db.execute(
+        f"""DELETE FROM review_hidden WHERE rowid IN (
+                SELECT r.rowid FROM {_HIDDEN_PLAYS}
+                JOIN counted_plays one ON one.id = ? AND one.user_id = ? AND one.item_type = p.item_type
+                     AND {_TITLE_KEY.format("one")} = {_TITLE_KEY.format("p")})""",
+        [play_id, user_id],
     )
     await db.commit()
-    return bool(plays)
+    return cursor.rowcount > 0
 
 
 async def _hidden_titles(db: aiosqlite.Connection, user_id: str) -> dict[tuple[str, str], dict]:
-    """Hidden titles by item type and series name or movie key."""
+    """Hidden titles by item type and the series name or movie key they have now."""
     cursor = await db.execute(
-        """SELECT item_type, CASE item_type WHEN 'Movie' THEN movie_key ELSE series_name END as key,
-                  CASE item_type WHEN 'Movie' THEN COALESCE(item_name, 'Unknown') ELSE series_name END as title, id
-           FROM counted_plays JOIN review_hidden ON history_id = id WHERE user_id = ? ORDER BY id""",
+        f"""SELECT p.item_type, {_TITLE_KEY.format("p")} as title_key, MAX(p.id) as play_id,
+                   CASE p.item_type WHEN 'Movie' THEN COALESCE(p.item_name, 'Unknown') ELSE p.series_name END as title
+            FROM {_HIDDEN_PLAYS} WHERE r.user_id = ? GROUP BY 1, 2""",
         [user_id],
     )
-    return {(r["item_type"], r["key"]): {"title": r["title"], "play_id": r["id"]} for r in await cursor.fetchall()}
+    return {
+        (r["item_type"], r["title_key"]): {"title": r["title"], "play_id": r["play_id"]}
+        for r in await cursor.fetchall()
+    }
 
 
 def _review_year(year: int, tz: str, now: datetime | None) -> Period:

@@ -145,7 +145,7 @@ async def test_hidden_titles_are_not_named_but_still_count(db):
     await _play(db, "2025-01-04T20:00:00+00:00", 6000, item="m2", name="Dune")
 
     for item in ("a1", "m1"):
-        assert await review_db.set_title_hidden(db, "u1", await _play_id(db, item), True)
+        assert await review_db.hide_title(db, "u1", await _play_id(db, item))
     series, movies, review = await _names(db)
     assert (series, movies) == (["Dark"], ["Dune"])
     assert _record(review) == {"episodes": 1, "title": "Dark"}
@@ -153,19 +153,44 @@ async def test_hidden_titles_are_not_named_but_still_count(db):
     assert sorted(t["title"] for t in review["hidden"]) == ["Guilty Pleasure", "Heat"]
 
     # Any play of the title brings it back, not only the one it was hidden with.
-    assert await review_db.set_title_hidden(db, "u1", await _play_id(db, "a2"), False)
+    assert await review_db.show_title(db, "u1", await _play_id(db, "a2"))
     assert (await _names(db))[0] == ["Guilty Pleasure", "Dark"]
-    assert not await review_db.set_title_hidden(db, "u2", await _play_id(db, "b1"), True)
+    assert not await review_db.hide_title(db, "u2", await _play_id(db, "b1"))
 
 
-async def test_title_stays_hidden_after_new_plays_and_a_new_name(db):
-    await _play(db, "2025-01-01T20:00:00+00:00", 9000, "Episode", item="a1", series="Old Name", episode=1)
-    await db.execute("UPDATE history SET series_id = 's1'")
-    assert await review_db.set_title_hidden(db, "u1", await _play_id(db, "a1"), True)
+async def _series_play(db, year, item, series, series_id):
+    await _play(db, f"{year}-01-01T20:00:00+00:00", 9000, "Episode", item=item, series=series, episode=1)
+    await db.execute("UPDATE history SET series_id = ? WHERE item_id = ?", [series_id, item])
 
-    await db.execute("INSERT INTO series_identity VALUES ('s1', 'Old Name', 'New Name')")
-    await _play(db, "2026-01-01T20:00:00+00:00", 9000, "Episode", item="a2", series="New Name", episode=2)
+
+async def test_title_stays_hidden_without_the_play_it_was_hidden_with(db):
+    await _series_play(db, 2025, "a1", "Old Name", "s1")
+    assert await review_db.hide_title(db, "u1", await _play_id(db, "a1"))
+    await _series_play(db, 2026, "a2", "Old Name", "s2")
+    await db.execute("DELETE FROM history WHERE item_id = 'a1'")
+    series, _, review = await _names(db, 2026)
+    assert (series, review["record"]) == ([], None)
+
+
+async def test_title_stays_hidden_under_a_new_name(db):
+    await _series_play(db, 2025, "a1", "Old Name", "s1")
+    assert await review_db.hide_title(db, "u1", await _play_id(db, "a1"))
+    # Known by its ID even before the hourly sync links both names, and then by the new name.
+    await _series_play(db, 2026, "a2", "New Name", "s1")
     assert (await _names(db))[0] == (await _names(db, 2026))[0] == []
+    await db.execute("INSERT INTO series_identity VALUES ('s1', 'Old Name', 'New Name')")
+    assert (await _names(db))[0] == (await _names(db, 2026))[0] == []
+
+    assert await review_db.show_title(db, "u1", await _play_id(db, "a2"))
+    assert (await _names(db))[0] == ["New Name"]
+
+
+async def test_movie_stays_hidden_once_it_is_identified(db):
+    await _play(db, "2025-01-01T20:00:00+00:00", item="m1", name="Heat")
+    assert await review_db.hide_title(db, "u1", await _play_id(db, "m1"))
+    await db.execute("INSERT INTO movie_identity VALUES ('m1', 'Heat', 0, 'tmdb:949', 'm1', 'emby', '', 1)")
+    _, movies, review = await _names(db)
+    assert (movies, [t["title"] for t in review["hidden"]]) == ([], ["Heat"])
 
 
 async def test_review_users_of_a_year(db):

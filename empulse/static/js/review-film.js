@@ -43,8 +43,12 @@
     window.createReviewFilm = function (canvas, data, copy) {
         var ctx = canvas.getContext("2d", { alpha: false });
         var C = PALETTES[data.daypart];
-        var series = data.series, movies = data.movie_wall;
-        var hasCinema = movies.length >= 3, fact = hasCinema && data.movie_fact;
+        var series = data.series;
+        // Columns and rows of the wall of movies; with fewer than three there is no such scene.
+        var grid = [[4, 3], [3, 3], [3, 2], [2, 2], [3, 1]].find(function (g) { return g[0] * g[1] <= data.movie_wall.length; });
+        // Without that scene and without series, one movie is still the cover of the last card.
+        var movies = data.movie_wall.slice(0, grid ? grid[0] * grid[1] : series.length ? 0 : 1);
+        var fact = grid && data.movie_fact;
         var daysInYear = new Date(data.year, 1, 29).getMonth() === 1 ? 366 : 365;
         var gl = null;
         try { gl = createReviewGL(W, H, C, data.daily, data.hourly, daysInYear); } catch (e) { console.warn("Year in review without WebGL:", e); }
@@ -272,6 +276,7 @@
             ctx.globalAlpha = 1;
         }
 
+        function namesRecord() { return series.length > 0 && data.record.episodes > 2; }
         function winner(t, beat) {
             var top = series[0], land = ease(t / 1.5);
             var drawn = field("RAYS", t, beat, 1, function () {
@@ -292,12 +297,11 @@
             var h = reviewHours(top.seconds);
             text(copy.watchedEpisodes(top.episodes, copy.inHours(copy.num(h, 1), h === 1)), W / 2, 1685, 50, { align: "center", body: true, rise: span(t, 1.4, 2) });
             var record = data.record;
-            if (record.episodes > 2) text(copy.record(record.episodes, record.title === top.title ? "" : record.title), W / 2, 1765, 50, { align: "center", body: true, color: C[3], rise: span(t, 2, 2.6) });
+            if (namesRecord()) text(copy.record(record.episodes, record.title === top.title ? "" : record.title), W / 2, 1765, 50, { align: "center", body: true, color: C[3], rise: span(t, 2, 2.6) });
         }
 
         // The movies fly up into a wall like in a foyer, then the one with a story steps forward.
         function cinema(t, beat) {
-            var grid = [[4, 3], [3, 3], [3, 2], [2, 2], [3, 1]].find(function (g) { return g[0] * g[1] <= movies.length; });
             var cols = grid[0], rows = grid[1], far = rows === 3 ? 19 : cols === 3 ? 14.5 : 11;
             var home = Math.floor((rows - 1) / 2) * cols + Math.floor((cols - 1) / 2);
             var lift = fact ? smooth(span(t, 1.9, 2.7)) : 0;
@@ -437,7 +441,7 @@
         scene(2, ring, W / 2, H * 0.6);
         if (series.length > 1) scene(2, race, 0, H);
         if (series.length) plan.hits.push(scene(2, winner, W / 2, H * 0.45));
-        if (hasCinema) plan.hits.push(scene(2, cinema, W / 2, H * 0.45));
+        if (grid) plan.hits.push(scene(2, cinema, W / 2, H * 0.45));
         plan.calm = scene(2, daypart, W / 2, H * 0.53);
         plan.finale = scene(3, summary, W / 2, H * 0.4);
         plan.bars = bars;
@@ -471,6 +475,7 @@
 
         return {
             length: LENGTH,
+            titles: series.concat(namesRecord() ? data.record : [], movies),   // everything it names or shows
             still: STILL,   // the moment that shows the whole card
             draw: draw,
             translate: function (next) { copy = next; },
