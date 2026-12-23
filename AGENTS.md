@@ -88,6 +88,8 @@ Three patterns:
 | `empulse/web/auth.py` | Auth middleware, tokens, CSRF |
 | `empulse/web/websocket.py` | Browser WebSocket manager |
 | `empulse/activity/processor.py` | State transition detection |
+| `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
+| `empulse/web/play_time.py` | Settings partials for the play time repair |
 | `empulse/static/js/app.js` | All client-side JS |
 | `empulse/templates/base.html` | Base layout template |
 | `pyproject.toml` | Dependencies, pytest config |

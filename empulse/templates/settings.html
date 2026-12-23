@@ -189,6 +189,25 @@
                 <div id="restore-result"></div>
             </div>
         </div>
+
+        <div class="chart-card" style="grid-column: 1 / -1;">
+            <div class="chart-header">
+                <span class="chart-title">Database Check</span>
+                <span class="chart-desc">Finds plays whose counted play time is longer than the time from start to stop without pauses. Up to version 0.2.22, skipping ahead could be counted as play time. The check changes nothing.</span>
+            </div>
+            <div class="settings-card-body">
+                <div class="settings-actions">
+                    <button type="button" class="settings-btn settings-btn-secondary"
+                            hx-get="/api/play-time/check" hx-target="#play-time-result" hx-disabled-elt="this">
+                        Check Play Time
+                    </button>
+                </div>
+                <div id="play-time-result" aria-live="polite"></div>
+                <div class="settings-label">Repairs</div>
+                <div id="play-time-repairs" hx-get="/api/play-time/repairs"
+                     hx-trigger="load, play-time-changed from:body"></div>
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}

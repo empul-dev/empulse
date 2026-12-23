@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime, timezone
 
@@ -11,6 +12,8 @@ class SessionStateTracker:
 
     def __init__(self):
         self._sessions: dict[str, dict] = {}
+        # Held while sessions are matched with history rows and written to them
+        self.lock = asyncio.Lock()
 
     @staticmethod
     def _gap_limit() -> float:

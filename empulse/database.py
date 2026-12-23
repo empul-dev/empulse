@@ -158,6 +158,20 @@ CREATE TABLE IF NOT EXISTS login_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_login_sessions_token ON login_sessions(token_hash);
 
+CREATE TABLE IF NOT EXISTS play_time_repairs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS play_time_changes (
+    repair_id INTEGER NOT NULL,
+    history_id INTEGER NOT NULL,
+    old_seconds INTEGER NOT NULL,
+    new_seconds INTEGER NOT NULL,
+    undone_at TEXT,
+    PRIMARY KEY (repair_id, history_id)
+);
+
 CREATE TABLE IF NOT EXISTS display_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     date_format TEXT DEFAULT 'YYYY-MM-DD',

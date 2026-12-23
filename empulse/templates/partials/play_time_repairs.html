@@ -1,0 +1,20 @@
+{% from "partials/play_time_macros.html" import duration, play_count_label %}
+{% for r in repairs %}
+<div class="play-time-repair">
+    <details>
+        <summary hx-get="/api/play-time/repairs/{{ r.id }}" hx-trigger="click once" hx-target="next .play-time-changes">
+            {{ r.created_at | fmt_datetime(display) }}: {{ play_count_label(r.play_count) }}, {{ duration(r.removed_seconds) }} removed{% if r.undone %}, {{ r.undone }} undone{% endif %}
+        </summary>
+        <div class="play-time-changes"></div>
+    </details>
+    {% if r.restorable %}
+    <button type="button" class="settings-btn settings-btn-secondary"
+            hx-post="/api/play-time/repairs/{{ r.id }}/undo" hx-target="#play-time-result" hx-disabled-elt="this"
+            hx-confirm="Put back the old play time of {{ play_count_label(r.restorable) }}?">
+        Undo
+    </button>
+    {% endif %}
+</div>
+{% else %}
+<p>No repairs yet.</p>
+{% endfor %}

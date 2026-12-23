@@ -208,6 +208,16 @@ an older release changed the data in the meantime. Allow room for the retained
 backups, one temporary database copy, and SQLite's own working files. Invalid
 backups are left for manual inspection rather than counted as usable copies.
 
+### Repair of old play times
+
+Up to 0.2.22 skipping ahead could be counted as play time. Settings → Database
+Check lists plays counted more than a minute longer than the time from start to
+stop without pauses. Nothing changes until an admin starts the repair, which only
+lowers the counted play time of these plays. Every repair is listed with its old
+and new values and can be undone. Before a repair, Empulse saves a verified
+`repair-*` backup beside the update backups. Only the latest one is kept; it is
+restored with the command below, keeping the installed Empulse version.
+
 ### Restore from a downloaded backup
 
 Settings → Backup downloads a consistent copy of the database. Settings → Restore

@@ -111,6 +111,16 @@ async def _lifespan(app: FastAPI):
     auth_emby_client = EmbyClient()
     app.state.emby_client = auth_emby_client
 
+    from empulse.activity.session_state import SessionStateTracker
+
+    state_tracker = SessionStateTracker()
+    if settings.db_path != ":memory:":
+        from empulse.play_time_repair import PlayTimeRepair
+
+        app.state.play_time_repair = PlayTimeRepair(
+            Path(settings.db_path), settings.secret_key, state_tracker
+        )
+
     if not settings.auth_password and not settings.emby_api_key:
         logger.warning(
             "No AUTH_PASSWORD or EMBY_API_KEY set — the application is accessible without authentication! "
@@ -136,11 +146,9 @@ async def _lifespan(app: FastAPI):
         if settings.emby_api_key:
             from empulse.activity.poller import SessionPoller
             from empulse.activity.processor import ActivityProcessor
-            from empulse.activity.session_state import SessionStateTracker
             from empulse.web.websocket import manager as ws_manager
 
             emby_client = auth_emby_client  # Reuse the already-created client
-            state_tracker = SessionStateTracker()
             processor = ActivityProcessor(state_tracker, get_db)
             poller = SessionPoller(emby_client, processor, ws_manager)
 
@@ -205,10 +213,12 @@ def create_app() -> FastAPI:
 
     from empulse.web.router import router as web_router
     from empulse.web.api import router as api_router
+    from empulse.web.play_time import router as play_time_router
     from empulse.web.websocket import router as ws_router
 
     app.include_router(web_router)
     app.include_router(api_router, prefix="/api")
+    app.include_router(play_time_router, prefix="/api")
     app.include_router(ws_router)
 
     @app.exception_handler(404)

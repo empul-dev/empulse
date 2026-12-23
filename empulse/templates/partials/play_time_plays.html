@@ -1,0 +1,23 @@
+{% from "partials/play_time_macros.html" import duration %}
+<div class="history-table-wrap play-time-list">
+<table class="history-tbl">
+    <thead>
+        <tr><th>Date</th><th>User</th><th>Title</th><th>Counted</th><th>Repaired</th></tr>
+    </thead>
+    <tbody>
+        {% for p in plays %}
+        <tr>
+            {% if p.title is none %}
+            <td colspan="3">Deleted play</td>
+            {% else %}
+            <td class="col-date">{{ p.started_at | fmt_datetime(display) }}</td>
+            <td>{{ p.user_name or "Unknown" }}</td>
+            <td>{{ p.title }}</td>
+            {% endif %}
+            <td>{{ duration(p.old_seconds) }}</td>
+            <td>{{ duration(p.new_seconds) }}{% if p.undone_at %} (undone){% endif %}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>

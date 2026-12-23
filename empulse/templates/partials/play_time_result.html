@@ -1,0 +1,12 @@
+{% from "partials/play_time_macros.html" import duration, play_count_label %}
+{% if error %}
+<p class="error">{{ error }}</p>
+{% elif not done %}
+<p class="success">Nothing was repaired. Run the check again for details.</p>
+{% elif action == "repair" %}
+<p class="success">{{ play_count_label(done.play_count) }} repaired, {{ duration(done.removed_seconds) }} removed.</p>
+{% else %}
+<p class="success">{{ play_count_label(done.restored) }} restored.
+    {% if done.skipped %}{{ play_count_label(done.skipped) }} left as is: running, deleted or changed since the repair.{% endif %}
+</p>
+{% endif %}
