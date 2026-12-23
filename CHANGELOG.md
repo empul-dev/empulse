@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Play time now only counts time that playback was observed. Seeking, or a player that reports position 0 before jumping to the resume point, no longer adds the skipped part. Skipping to the end still marks an item as watched.
+- If Emby is unreachable while something is playing and the session is gone afterwards, the play now ends when it was last seen instead of when Emby came back. If playback continued, the gap counts only as far as the position moved.
+- The play time changes apply to new plays. Existing history is not corrected.
+- Item pages, posters and backdrops now keep working while Emby is unreachable and after an item was deleted from it. Empulse saves them in a `cache/` directory beside the database when they are viewed (at most 200 MB).
+- Item pages now say whether Emby is unreachable or the item is no longer in Emby.
+- Failed image requests to Emby are now logged, and posters return as soon as Emby does instead of up to five minutes later.
+
 ## 0.2.22
 
 - Graphs: added "Local vs Remote", showing daily plays from the local network vs. outside it and the average bitrate of remote plays. Client IPs are classified on the server and never sent to the browser.

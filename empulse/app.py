@@ -189,6 +189,10 @@ def create_app() -> FastAPI:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     app = FastAPI(title="Empulse", lifespan=lifespan)
+
+    from empulse.web.media_cache import MediaCache
+
+    app.state.media_cache = MediaCache.beside_database(settings.db_path, settings.emby_url)
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
     from empulse.web.router import router as web_router

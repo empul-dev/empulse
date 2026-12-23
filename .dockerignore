@@ -14,6 +14,7 @@ __pycache__/
 .emtulli_secret
 share/
 **/backups/
+cache/
 **/*.before-restore-*/
 **/.*.restore-*
 **/.*.lock

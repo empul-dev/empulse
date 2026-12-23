@@ -198,6 +198,22 @@ async def delete_history(db: aiosqlite.Connection, history_id: int) -> bool:
     return cursor.rowcount > 0
 
 
+async def get_latest_play_of_item(db: aiosqlite.Connection, item_id: str) -> dict | None:
+    cursor = await db.execute(
+        "SELECT * FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1", [item_id]
+    )
+    row = await cursor.fetchone()
+    return dict(row) if row else None
+
+
+async def get_latest_play_of_series(db: aiosqlite.Connection, series_name: str) -> dict | None:
+    cursor = await db.execute(
+        "SELECT * FROM history WHERE series_name = ? ORDER BY started_at DESC LIMIT 1", [series_name]
+    )
+    row = await cursor.fetchone()
+    return dict(row) if row else None
+
+
 async def get_history_for_user(db: aiosqlite.Connection, user_id: str, limit: int = 50) -> list[dict]:
     cursor = await db.execute(
         "SELECT * FROM history WHERE user_id = ? ORDER BY started_at DESC LIMIT ?",
