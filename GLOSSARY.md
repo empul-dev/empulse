@@ -29,7 +29,7 @@ The part of the day that describes a user's habit: night, dawn, day or dusk. It 
 _Avoid_: viewer type (a viewer is a role)
 
 **Hidden title**:
-A series or movie that an admin keeps out of one user's year in review. It is not named or shown, but its plays still count in the totals.
+A series or movie that an admin keeps out of one user's year in review. It is not named or shown, but its plays still count in the totals. The dashboard banner of admins, which covers everyone's plays, leaves out what is hidden for any user.
 _Avoid_: excluded, deleted
 
 ## Movies

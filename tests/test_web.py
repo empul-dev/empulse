@@ -366,10 +366,13 @@ class TestUserScopedHistoryAccess:
         await self._seed_reviews(db)
         await db.execute("DELETE FROM history WHERE user_id = 'u2'")
 
-        async def link(now):
+        async def get(path, now):
             with patch("empulse.web.review.datetime") as clock:
                 clock.now.side_effect = lambda tz: datetime.fromisoformat(now).replace(tzinfo=tz)
-                page = (await client.get("/")).text
+                return await client.get(path)
+
+        async def link(now):
+            page = (await get("/", now)).text
             return page.partition('id="review-banner"')[2].partition('href="')[2].partition('"')[0]
 
         assert await link("2024-11-30T23:59:00") == ""
@@ -380,8 +383,12 @@ class TestUserScopedHistoryAccess:
 
         client.cookies.set(COOKIE_NAME, await _create_viewer_session(db, "u1", "Alice"))
         assert await link("2024-12-24T12:00:00") == "/users/u1/review?year=2024"
+        posters = "/api/review-banner/posters"
+        assert len((await get(posters, "2024-12-24T12:00:00")).json()) == 1
+        assert (await get(posters, "2024-11-24T12:00:00")).json() == []
         client.cookies.set(COOKIE_NAME, await _create_viewer_session(db, "u2", "Bob"))
         assert await link("2024-12-24T12:00:00") == ""
+        assert (await get(posters, "2024-12-24T12:00:00")).json() == []
 
     @pytest.mark.asyncio
     async def test_reviews_page_lists_users_of_the_year(self, client):

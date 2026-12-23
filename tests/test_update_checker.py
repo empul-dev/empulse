@@ -56,6 +56,15 @@ class TestIsNewer:
     def test_invalid_current(self):
         assert _is_newer("0.2.0", "dev") is False
 
+    def test_test_version_sees_its_release_and_later_ones(self):
+        for current in ("0.2.25rc3", "v0.2.25-rc.3"):
+            assert _is_newer("v0.2.25", current) is True
+            assert _is_newer("v0.2.26", current) is True
+            assert _is_newer("v0.2.24", current) is False
+
+    def test_test_version_is_never_offered(self):
+        assert _is_newer("v0.2.25-rc.3", "0.2.24") is False
+
     def test_both_invalid(self):
         assert _is_newer("bad", "dev") is False
 

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import httpx
 
 from empulse.db import review as review_db
-from empulse.db.review import _daypart, _longest_streak, movie_highlights
+from empulse.db.review import _daypart, _hourly, _longest_streak, movie_highlights
 from empulse.emby.client import EmbyClient
 from empulse.web.review import _default_review_year, _movie_ratings
 
@@ -42,6 +42,14 @@ def test_daypart():
     evening[23] = evening[2] = 25
     assert _daypart(evening) == {"name": "night", "start": 23, "end": 5, "share": 33}
     assert _daypart([0] * 24)["share"] == 0
+
+
+def test_play_time_is_spread_over_the_hours_it_covers():
+    hourly = _hourly([("2025-07-01T20:30:00+00:00", 3 * 3600), ("2025-07-02T20:30:00", 600)], "Europe/Berlin")
+    assert {h: s for h, s in enumerate(hourly) if s} == {22: 2400, 23: 3600, 0: 3600, 1: 1800}
+    # The clocks go back at 3:00, so the hour from 2 to 3 comes twice.
+    autumn = _hourly([("2025-10-26T00:00:00+00:00", 3 * 3600)], "Europe/Berlin")
+    assert {h: s for h, s in enumerate(autumn) if s} == {2: 7200, 3: 3600}
 
 
 async def test_year_uses_display_timezone(db):
@@ -215,6 +223,13 @@ async def test_banner_posters_are_the_most_played_titles_that_are_not_hidden(db)
 
     assert await review_db.get_top_posters(db, 2025, None, "UTC", NOW) == ["s1", "m1", "m2"]
     assert await review_db.get_top_posters(db, 2025, "u2", "UTC", NOW) == ["m2"]
+
+
+async def test_banner_and_video_show_the_same_poster(db):
+    await _series_play(db, 2025, "a1", "Top", "s1")
+    await _play(db, "2025-01-02T20:00:00+00:00", item_type="Episode", item="a2", series="Top", episode=2)  # no series ID
+    assert await review_db.get_top_posters(db, 2025, None, "UTC", NOW) == ["s1"]
+    assert (await review_db.get_year_review(db, "u1", 2025, "UTC", NOW))["series"][0]["poster_id"] == "s1"
 
 
 async def test_review_users_of_a_year(db):

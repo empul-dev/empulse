@@ -1,8 +1,6 @@
 <section id="review-banner" class="review-banner" aria-label="Year in review {{ review_banner.year }}" hidden>
     <div class="review-beams" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="review-fan" aria-hidden="true">
-        {% for id in review_banner.posters %}<img data-src="/api/img/{{ id | urlencode }}?w=300" alt="">{% endfor %}
-    </div>
+    <div class="review-fan" aria-hidden="true"></div>
     <strong>{{ review_banner.year }}</strong>
     <div>
         <p>{{ "The year in review is here" if current_user.role == "admin" else "Your year in review is here" }}</p>
@@ -16,14 +14,31 @@
     var KEY = "empulse-review-banner", banner = document.getElementById("review-banner"), year = "{{ review_banner.year }}", closed = null;
     try { closed = localStorage.getItem(KEY); } catch (e) { /* shown every time */ }
     banner.hidden = closed === year;
-    if (!banner.hidden) banner.querySelectorAll("img").forEach(function (img) {
-        // A missing poster comes as an SVG placeholder, which would spoil the fan.
-        fetch(img.dataset.src).then(function (r) {
-            if (!r.ok || /svg/.test(r.headers.get("Content-Type"))) return;
-            img.onload = function () { img.className = "in"; };
-            img.src = img.dataset.src;
-        }).catch(function () { /* fewer cards */ });
-    });
+
+    // Resolves to null for a missing poster, which comes as an SVG placeholder.
+    async function card(id) {
+        try {
+            var src = "/api/img/" + encodeURIComponent(id) + "?w=300", r = await fetch(src);
+            if (!r.ok || /svg/.test(r.headers.get("Content-Type"))) return null;
+            var img = new Image();
+            img.alt = "";
+            img.src = src;
+            await img.decode();
+            return img;
+        } catch (e) { return null; }
+    }
+    async function fan() {
+        var r = await fetch("/api/review-banner/posters"), ids = r.ok ? await r.json() : [], cards = [];
+        // The next titles stand in for those without a poster.
+        while (cards.length < 5 && ids.length) {
+            cards = cards.concat((await Promise.all(ids.splice(0, 5 - cards.length).map(card))).filter(Boolean));
+        }
+        var place = banner.querySelector(".review-fan");
+        place.append.apply(place, cards);
+        place.getBoundingClientRect(); // the cards start below the banner and then move up
+        cards.forEach(function (img) { img.className = "in"; });
+    }
+    if (!banner.hidden) fan().catch(function () { /* a banner without cards */ });
     banner.querySelector("button").addEventListener("click", function () {
         banner.hidden = true;
         try { localStorage.setItem(KEY, year); } catch (e) { /* hidden on this page only */ }

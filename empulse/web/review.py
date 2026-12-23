@@ -31,23 +31,34 @@ def _pick_year(years: list[int], wanted: int | None, tz: str) -> int | None:
     return wanted if wanted in years else _default_review_year(years, datetime.now(ZoneInfo(tz)))
 
 
-async def review_banner(request: Request, db: aiosqlite.Connection) -> dict | None:
-    """Year, link and posters for the dashboard, in December and January only."""
-    tz = display_tz(request)
+def _banner_year(tz: str) -> int | None:
+    """The year the dashboard points to, in December and January only."""
     now = datetime.now(ZoneInfo(tz))
-    if now.month not in (12, 1):
-        return None
-    year = now.year if now.month == 12 else now.year - 1
+    return {12: now.year, 1: now.year - 1}.get(now.month)
+
+
+def _banner_user(request: Request) -> str | None:
+    """Admins see everyone's year on the dashboard, viewers their own."""
     user = request.state.user
-    is_admin = user.role == "admin"
-    whose = None if is_admin else user.user_id
-    if not await review_db.has_review(db, year, whose, tz, now):
+    return None if user.role == "admin" else user.user_id
+
+
+async def review_banner(request: Request, db: aiosqlite.Connection) -> dict | None:
+    """Year and link for the dashboard, if there is something to review."""
+    tz = display_tz(request)
+    year, user_id = _banner_year(tz), _banner_user(request)
+    if year is None or not await review_db.has_review(db, year, user_id, tz):
         return None
-    path = "/reviews" if is_admin else f"/users/{quote(user.user_id, safe='')}/review"
-    return {
-        "year": year, "url": f"{path}?year={year}",
-        "posters": await review_db.get_top_posters(db, year, whose, tz, now),
-    }
+    path = "/reviews" if user_id is None else f"/users/{quote(user_id, safe='')}/review"
+    return {"year": year, "url": f"{path}?year={year}"}
+
+
+@router.get("/api/review-banner/posters")
+async def banner_posters(request: Request) -> list[str]:
+    """Loaded by the banner itself, so a closed one costs nothing."""
+    tz = display_tz(request)
+    year = _banner_year(tz)
+    return await review_db.get_top_posters(get_db(), year, _banner_user(request), tz) if year is not None else []
 
 
 async def _movie_ratings(request: Request, movies: list[dict]) -> dict[str, float]:

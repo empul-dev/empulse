@@ -1,15 +1,15 @@
 """Year in review: one user's calendar year. See GLOSSARY.md for review year and daypart."""
 
-from collections.abc import Container
-from datetime import date, datetime, timezone
+from collections.abc import Container, Iterable
+from datetime import date, datetime, timedelta, timezone
 
 import aiosqlite
 
-from empulse.period import Period, _zone
+from empulse.period import Period, _local, _zone
 
 SERIES_SHOWN = 5
 WALL_SIZE = 12
-BANNER_POSTERS = 5
+BANNER_POSTERS = 10  # the banner shows five; the others stand in for missing posters
 # First hour and the hour after the last one, in the display timezone.
 _DAYPARTS = {"night": (23, 5), "dawn": (5, 11), "day": (11, 17), "dusk": (17, 23)}
 MIN_BEST_RATING = 7.0  # below this, "your best rated movie" is no compliment
@@ -18,6 +18,8 @@ MIN_BEST_RATING = 7.0  # below this, "your best rated movie" is no compliment
 _EPISODE_KEY = """CASE WHEN season_number IS NOT NULL AND episode_number IS NOT NULL
                        THEN COALESCE(series_name, '') || '|' || season_number || '|' || episode_number
                        ELSE 'item:' || item_id END"""
+# What identifies a title: a movie by its key, an episode by its series.
+_TITLE_KEY = "CASE item_type WHEN 'Movie' THEN movie_key ELSE series_name END"
 # The review is about watching, so music and audiobooks stay out.
 _WATCHED = "COALESCE(item_type, '') NOT IN ('Audio', 'AudioBook')"
 _IN_YEAR = f"FROM counted_plays WHERE user_id = ? AND started_at >= ? AND started_at < ? AND {_WATCHED}"
@@ -50,9 +52,11 @@ async def get_top_posters(
 ) -> list[str]:
     """Item IDs of the titles the user, or everyone, played longest in that year. Hidden titles stay out."""
     cursor = await db.execute(
-        """SELECT item_type, CASE item_type WHEN 'Movie' THEN movie_key ELSE series_name END as title_key,
+        f"""SELECT item_type, {_TITLE_KEY} as title_key,
                    CASE item_type WHEN 'Movie' THEN link_id ELSE COALESCE(NULLIF(series_id, ''), item_id) END as poster_id,
-                   SUM(duration_seconds) as seconds, MAX(id)  -- the poster is that of the latest play
+                   SUM(duration_seconds) as seconds,
+                   -- The poster is that of the latest play, for a series the latest one with a series ID.
+                   MAX(CASE WHEN item_type = 'Movie' OR series_id <> '' THEN started_at END)
             FROM counted_plays WHERE (? IS NULL OR user_id = ?) AND started_at >= ? AND started_at < ?
                  AND item_type IN ('Movie', 'Episode')
             GROUP BY 1, 2 HAVING title_key IS NOT NULL ORDER BY seconds DESC""",
@@ -95,7 +99,7 @@ async def hide_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bo
 async def show_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bool:
     """Undo hide_title with any play of the title. False if the title was not hidden."""
     cursor = await db.execute(
-        """SELECT item_type, CASE item_type WHEN 'Movie' THEN movie_key ELSE series_name END
+        f"""SELECT item_type, {_TITLE_KEY}
            FROM counted_plays WHERE id = ? AND user_id = ?""",
         [play_id, user_id],
     )
@@ -140,6 +144,20 @@ def _longest_streak(daily: list[int]) -> int:
         run = run + 1 if seconds else 0
         best = max(best, run)
     return best
+
+
+def _hourly(plays: Iterable[tuple[str, int]], tz: str) -> list[int]:
+    """Play time by local hour. A play runs on from its start; pauses within it are not known here."""
+    hourly = [0] * 24
+    for started_at, seconds in plays:
+        at = _local(started_at, tz)
+        while seconds > 0:
+            step = min(seconds, 3600 - at.minute * 60 - at.second)
+            hourly[at.hour] += step
+            seconds -= step
+            # Through UTC, so that an hour lasts an hour when the clocks change.
+            at = (at.astimezone(timezone.utc) + timedelta(seconds=step)).astimezone(at.tzinfo)
+    return hourly
 
 
 def _daypart(hourly: list[int]) -> dict:
@@ -282,12 +300,8 @@ async def get_year_review(
     rows = [dict(r) for r in await cursor.fetchall()]
     daily = [d["seconds"] for d in review_year.fill_days(rows, seconds=0)]
 
-    cursor = await db.execute(
-        f"SELECT local_hour(started_at, ?) as hour, SUM(duration_seconds) as seconds {_IN_YEAR} GROUP BY 1",
-        [tz, *bounds],
-    )
-    by_hour = {r["hour"]: r["seconds"] for r in await cursor.fetchall()}
-    hourly = [by_hour.get(h, 0) for h in range(24)]
+    cursor = await db.execute(f"SELECT started_at, duration_seconds {_IN_YEAR}", bounds)
+    hourly = _hourly(await cursor.fetchall(), tz)
 
     hidden = await _hidden_titles(db, user_id)
     movies = await _movies(db, user_id, review_year)

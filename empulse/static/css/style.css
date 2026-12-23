@@ -3465,10 +3465,10 @@ img[loading="lazy"] {
 .review-beams i:nth-child(2) { --turn: 0deg; background: conic-gradient(from 168deg at 50% 0, transparent, #ff3f86 12deg, transparent 24deg); animation-duration: 19s; }
 .review-beams i:nth-child(3) { --turn: -38deg; background: conic-gradient(from 168deg at 50% 0, transparent, #a9cf3f 12deg, transparent 24deg); animation-duration: 23s; }
 /* The most watched titles as a fan of cards in the light; the first one stands in the middle. */
-.review-fan { position: absolute !important; left: 77%; top: 26px; animation: review-float 7s ease-in-out infinite alternate; }
+.review-fan { position: absolute !important; left: 78%; top: 26px; animation: review-float 7s ease-in-out infinite alternate; }
 .review-fan img { --x: 0; --tilt: calc(var(--x) * 8deg); position: absolute; width: 124px; max-width: none; height: 186px; margin-left: -62px; object-fit: cover; border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); opacity: 0; transform: translateY(160px); transition: transform 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15), opacity 0.4s; }
 .review-fan img.in { opacity: 1; transform: translate(calc(var(--x) * 64px), calc(var(--x) * var(--x) * 9px)) rotate(var(--tilt)); }
-.review-banner:hover .review-fan img.in { transform: translate(calc(var(--x) * 74px), calc(var(--x) * var(--x) * 7px - 6px)) rotate(var(--tilt)); }
+.review-banner:hover .review-fan img.in { transform: translate(calc(var(--x) * 64px), calc(var(--x) * var(--x) * 9px - 8px)) rotate(var(--tilt)); }
 .review-fan img:nth-child(1) { z-index: 3; }
 .review-fan img:nth-child(2) { --x: -1; z-index: 2; transition-delay: 0.08s; }
 .review-fan img:nth-child(3) { --x: 1; z-index: 2; transition-delay: 0.16s; }
@@ -3480,7 +3480,7 @@ img[loading="lazy"] {
     .review-banner { flex-direction: column; align-items: flex-start; justify-content: center; gap: 18px; }
     .review-fan { top: 48px; }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1023px) {
     .review-fan img:nth-child(n + 4) { display: none; }
 }
 @keyframes review-beam { from { transform: rotate(calc(var(--turn) - 7deg)); } to { transform: rotate(calc(var(--turn) + 7deg)); } }

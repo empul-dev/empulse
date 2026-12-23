@@ -122,15 +122,20 @@
             font(100, {});
             return Math.min(limit, 100 * width / ctx.measureText(str).width);
         }
+        // The two lines that make a title narrowest, or null for a single word.
+        function halves(str) {
+            var cuts = [];
+            str.replace(/ /g, function (_, at) { cuts.push(at); });
+            font(100, {});
+            function width(p) { return Math.max(ctx.measureText(p[0]).width, ctx.measureText(p[1]).width); }
+            return cuts.map(function (at) { return [str.slice(0, at), str.slice(at + 1)]; }).reduce(function (best, pair) {
+                return best && width(best) <= width(pair) ? best : pair;
+            }, null);
+        }
         // A centred title; a long one takes two lines instead of becoming tiny. y is the last baseline.
         function title(str, y, size, rise) {
-            var max = W - 2 * M, cuts = [], one = fit(str, max, size);
-            str.replace(/ /g, function (_, at) { cuts.push(at); });
-            if (one >= size * 0.5 || !cuts.length) { text(str, W / 2, y, size, { align: "center", rise: rise }); return; }
-            var lines = cuts.map(function (at) { return [str.slice(0, at), str.slice(at + 1)]; }).reduce(function (best, pair) {
-                function width(p) { return Math.max(ctx.measureText(p[0]).width, ctx.measureText(p[1]).width); }
-                return width(pair) < width(best) ? pair : best;
-            });
+            var max = W - 2 * M, lines = fit(str, max, size) < size * 0.5 && halves(str);
+            if (!lines) { text(str, W / 2, y, size, { align: "center", rise: rise }); return; }
             var both = Math.min(fit(lines[0], max, size * 0.65), fit(lines[1], max, size * 0.65));
             lines.forEach(function (line, i) { text(line, W / 2, y - (1 - i) * both * 1.02, both, { align: "center", rise: rise, min: 0.5 }); });
         }
@@ -258,7 +263,7 @@
             if (data.longest_streak > 1) text(copy.streak(copy.num(data.longest_streak)), M, 1690, 58, { body: true, color: C[3], rise: span(t, 2.2, 2.8) });
         }
 
-        // Counts down to the second place, one series per beat; the next scene tells the first.
+        // Counts down to the second place, one series every second beat; the next scene tells the first.
         function countdown(t) {
             ctx.fillStyle = C[3];
             ctx.fillRect(0, 0, W, H);
@@ -267,7 +272,7 @@
             var tall = PLACE.height(series.length), high = tall - 26, wide = high * 2 / 3, left = M + 150;
             series.forEach(function (item, i) {
                 var y = PLACE.top + i * tall, open = i > 0, size = Math.min(96, tall * 0.36);
-                // Last place first, then every second beat the next one; the question mark comes at the end.
+                // Last place first, the question mark at the end.
                 var show = span(t, (series.length - 1 - i) + 0.5, (series.length - 1 - i) + 1);
                 ctx.globalAlpha = 0.13 * span(t, 0.1, 0.5);
                 text(String(i + 1), M, y + high / 2 + 62, 180, { color: C[0] });
@@ -287,8 +292,12 @@
                     text("?", left + wide / 2, y + high / 2 + 62, 180, { align: "center", color: C[3] });
                 }
                 var h = reviewHours(item.seconds), x = left + wide + 36;
-                text(open ? item.title : copy.first, x, y + high / 2 + (open ? 2 : size * 0.36), size, { color: open ? C[0] : INK, max: W - M - x, min: 0.6 });
-                if (open) text(copy.inHours(copy.num(h, 1), h === 1), x, y + high / 2 + 62, 46, { body: true, color: C[0] });
+                var mid = y + high / 2, max = W - M - x, lines = open && fit(item.title, max, size) < size * 0.7 && halves(item.title);
+                if (lines) {
+                    var small = Math.min(fit(lines[0], max, size * 0.7), fit(lines[1], max, size * 0.7));
+                    lines.forEach(function (line, n) { text(line, x, mid + 14 - (1 - n) * small, small, { color: C[0], max: max }); });
+                } else text(open ? item.title : copy.first, x, mid + (open ? 2 : size * 0.36), size, { color: open ? C[0] : INK, max: max });
+                if (open) text(copy.inHours(copy.num(h, 1), h === 1), x, mid + (lines ? 72 : 62), 46, { body: true, color: C[0] });
                 ctx.restore();
             });
         }
@@ -473,7 +482,7 @@
         var plan = { hits: [scene(2, hours, W / 2, H / 2)] };
         scene(2, ring, W / 2, H * 0.6);
         if (series.length > 1) {
-            scene(3, countdown, 0, H);
+            scene(series.length > 3 ? 3 : 2, countdown, 0, H);
             // The number one opens out of its question mark.
             plan.hits.push(scene(2, winner, M + 240, PLACE.top + PLACE.height(series.length) / 2));
         } else if (series.length) plan.hits.push(scene(2, winner, W / 2, H * 0.45));
