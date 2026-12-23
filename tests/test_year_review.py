@@ -79,7 +79,6 @@ async def test_series_rank_by_play_time_without_movies(db):
     assert [(t["title"], t["episodes"], t["seconds"]) for t in review["series"]] == [
         ("Severance", 3, 16000), ("Dark", 1, 9000)
     ]
-    assert review["series"][0]["months"] == [4000, 4000] + [16000] * 10
     assert review["episodes"] == 4
     assert _record(review) == {"episodes": 2, "title": "Severance"}
 
@@ -205,6 +204,17 @@ async def test_movie_stays_hidden_once_it_is_identified(db):
     await db.execute("INSERT INTO movie_identity VALUES ('m1', 'Heat', 0, 'tmdb:949', 'm1', 'emby', '', 1)")
     _, movies, review = await _names(db)
     assert (movies, [t["title"] for t in review["hidden"]]) == ([], ["Heat"])
+
+
+async def test_banner_posters_are_the_most_played_titles_that_are_not_hidden(db):
+    await _series_play(db, 2025, "a1", "Top", "s1")
+    await _series_play(db, 2025, "a2", "Hidden", "s2")
+    await _play(db, "2025-03-01T20:00:00+00:00", 8000, item="m1", name="Heat")
+    await _play(db, "2025-03-02T20:00:00+00:00", 3000, item="m2", name="Dune", user="u2")
+    assert await review_db.hide_title(db, "u1", await _play_id(db, "a2"))
+
+    assert await review_db.get_top_posters(db, 2025, None, "UTC", NOW) == ["s1", "m1", "m2"]
+    assert await review_db.get_top_posters(db, 2025, "u2", "UTC", NOW) == ["m2"]
 
 
 async def test_review_users_of_a_year(db):

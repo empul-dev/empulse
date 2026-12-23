@@ -2,7 +2,6 @@
 
 from collections.abc import Container
 from datetime import date, datetime, timezone
-from itertools import accumulate
 
 import aiosqlite
 
@@ -10,6 +9,7 @@ from empulse.period import Period, _zone
 
 SERIES_SHOWN = 5
 WALL_SIZE = 12
+BANNER_POSTERS = 5
 # First hour and the hour after the last one, in the display timezone.
 _DAYPARTS = {"night": (23, 5), "dawn": (5, 11), "day": (11, 17), "dusk": (17, 23)}
 MIN_BEST_RATING = 7.0  # below this, "your best rated movie" is no compliment
@@ -43,6 +43,24 @@ async def has_review(
         [user_id, user_id, *_review_year(year, tz, now).bounds],
     )
     return await cursor.fetchone() is not None
+
+
+async def get_top_posters(
+    db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
+) -> list[str]:
+    """Item IDs of the titles the user, or everyone, played longest in that year. Hidden titles stay out."""
+    cursor = await db.execute(
+        """SELECT item_type, CASE item_type WHEN 'Movie' THEN movie_key ELSE series_name END as title_key,
+                   CASE item_type WHEN 'Movie' THEN link_id ELSE COALESCE(NULLIF(series_id, ''), item_id) END as poster_id,
+                   SUM(duration_seconds) as seconds, MAX(id)  -- the poster is that of the latest play
+            FROM counted_plays WHERE (? IS NULL OR user_id = ?) AND started_at >= ? AND started_at < ?
+                 AND item_type IN ('Movie', 'Episode')
+            GROUP BY 1, 2 HAVING title_key IS NOT NULL ORDER BY seconds DESC""",
+        [user_id, user_id, *_review_year(year, tz, now).bounds],
+    )
+    hidden = await _hidden_titles(db, user_id)
+    rows = [r for r in await cursor.fetchall() if (r["item_type"], r["title_key"]) not in hidden]
+    return [r["poster_id"] for r in rows[:BANNER_POSTERS]]
 
 
 async def get_review_users(
@@ -88,8 +106,8 @@ async def show_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bo
     return bool(rows)
 
 
-async def _hidden_titles(db: aiosqlite.Connection, user_id: str) -> dict[tuple[str, str], list[int]]:
-    """Rows of review_hidden by item type and the series name or movie key the title has now."""
+async def _hidden_titles(db: aiosqlite.Connection, user_id: str | None) -> dict[tuple[str, str], list[int]]:
+    """Rows of review_hidden of the user, or of anyone, by item type and the series name or movie key the title has now."""
     cursor = await db.execute(
         """SELECT r.rowid, r.item_type,
                   CASE r.item_type WHEN 'Movie' THEN COALESCE(m.movie_key, 'item:' || r.item_id)
@@ -99,8 +117,8 @@ async def _hidden_titles(db: aiosqlite.Connection, user_id: str) -> dict[tuple[s
                 AND m.title = r.title AND m.year = r.year
            LEFT JOIN series_identity s ON r.item_type = 'Episode' AND s.series_id = r.item_id
                 AND s.series_name = r.title
-           WHERE r.user_id = ?""",
-        [user_id],
+           WHERE ? IS NULL OR r.user_id = ?""",
+        [user_id, user_id],
     )
     hidden: dict[tuple[str, str], list[int]] = {}
     for rowid, item_type, key in await cursor.fetchall():
@@ -137,7 +155,7 @@ def _daypart(hourly: list[int]) -> dict:
 
 
 async def _series(db: aiosqlite.Connection, user_id: str, review_year: Period, hidden: Container) -> dict:
-    """The series with the most play time, with running totals per month, and the binge record."""
+    """The series with the most play time, and the binge record."""
     cursor = await db.execute(
         f"""SELECT series_name, local_date(started_at, ?) as day, {_EPISODE_KEY} as episode,
                    NULLIF(series_id, '') as series_id, item_id, SUM(duration_seconds) as seconds,
@@ -154,14 +172,14 @@ async def _series(db: aiosqlite.Connection, user_id: str, review_year: Period, h
             continue
         entry = found.setdefault(
             row["series_name"],
-            {"months": [0] * review_year.last_day.month, "episodes": set(), "days": {}, "poster_id": None},
+            {"seconds": 0, "episodes": set(), "days": {}, "poster_id": None},
         )
-        entry["months"][int(row["day"][5:7]) - 1] += row["seconds"]
+        entry["seconds"] += row["seconds"]
         entry["episodes"].add(row["episode"])
         entry["days"].setdefault(row["day"], set()).add(row["episode"])
         entry["poster_id"] = row["series_id"] or entry["poster_id"] or row["item_id"]
         entry["play_id"] = row["play_id"]
-    ranked = sorted(found.items(), key=lambda kv: sum(kv[1]["months"]), reverse=True)
+    ranked = sorted(found.items(), key=lambda kv: kv[1]["seconds"], reverse=True)
     # max() keeps the first of equals, so a tie goes to the series with more play time.
     record = max(
         (
@@ -177,9 +195,8 @@ async def _series(db: aiosqlite.Connection, user_id: str, review_year: Period, h
             "title": title,
             "poster_id": entry["poster_id"],
             "play_id": entry["play_id"],
-            "seconds": sum(entry["months"]),
+            "seconds": entry["seconds"],
             "episodes": len(entry["episodes"]),
-            "months": list(accumulate(entry["months"])),
         }
         for title, entry in ranked[:SERIES_SHOWN]
     ]

@@ -32,7 +32,7 @@ def _pick_year(years: list[int], wanted: int | None, tz: str) -> int | None:
 
 
 async def review_banner(request: Request, db: aiosqlite.Connection) -> dict | None:
-    """The year and link for the dashboard, in December and January only."""
+    """Year, link and posters for the dashboard, in December and January only."""
     tz = display_tz(request)
     now = datetime.now(ZoneInfo(tz))
     if now.month not in (12, 1):
@@ -40,10 +40,14 @@ async def review_banner(request: Request, db: aiosqlite.Connection) -> dict | No
     year = now.year if now.month == 12 else now.year - 1
     user = request.state.user
     is_admin = user.role == "admin"
-    if not await review_db.has_review(db, year, None if is_admin else user.user_id, tz, now):
+    whose = None if is_admin else user.user_id
+    if not await review_db.has_review(db, year, whose, tz, now):
         return None
     path = "/reviews" if is_admin else f"/users/{quote(user.user_id, safe='')}/review"
-    return {"year": year, "url": f"{path}?year={year}"}
+    return {
+        "year": year, "url": f"{path}?year={year}",
+        "posters": await review_db.get_top_posters(db, year, whose, tz, now),
+    }
 
 
 async def _movie_ratings(request: Request, movies: list[dict]) -> dict[str, float]:

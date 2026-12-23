@@ -1,5 +1,8 @@
 <section id="review-banner" class="review-banner" aria-label="Year in review {{ review_banner.year }}" hidden>
     <div class="review-beams" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="review-fan" aria-hidden="true">
+        {% for id in review_banner.posters %}<img data-src="/api/img/{{ id | urlencode }}?w=300" alt="">{% endfor %}
+    </div>
     <strong>{{ review_banner.year }}</strong>
     <div>
         <p>{{ "The year in review is here" if current_user.role == "admin" else "Your year in review is here" }}</p>
@@ -13,6 +16,14 @@
     var KEY = "empulse-review-banner", banner = document.getElementById("review-banner"), year = "{{ review_banner.year }}", closed = null;
     try { closed = localStorage.getItem(KEY); } catch (e) { /* shown every time */ }
     banner.hidden = closed === year;
+    if (!banner.hidden) banner.querySelectorAll("img").forEach(function (img) {
+        // A missing poster comes as an SVG placeholder, which would spoil the fan.
+        fetch(img.dataset.src).then(function (r) {
+            if (!r.ok || /svg/.test(r.headers.get("Content-Type"))) return;
+            img.onload = function () { img.className = "in"; };
+            img.src = img.dataset.src;
+        }).catch(function () { /* fewer cards */ });
+    });
     banner.querySelector("button").addEventListener("click", function () {
         banner.hidden = true;
         try { localStorage.setItem(KEY, year); } catch (e) { /* hidden on this page only */ }

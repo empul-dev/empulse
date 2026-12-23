@@ -23,6 +23,8 @@
         day: { daypart: 2, x: 426, y: 760 },
         dusk: { daypart: 3, x: 654, y: 960 }
     };
+    // The rows of the countdown.
+    var PLACE = { top: 540, height: function (rows) { return Math.min(330, 1300 / rows); } };
     var INK = "#ffffff", SOFT = "rgba(255,255,255,0.72)";
 
     window.reviewHours = function (seconds) {
@@ -256,42 +258,39 @@
             if (data.longest_streak > 1) text(copy.streak(copy.num(data.longest_streak)), M, 1690, 58, { body: true, color: C[3], rise: span(t, 2.2, 2.8) });
         }
 
-        // Running totals month by month; rows glide from one month's rank to the next.
-        function race(t) {
+        // Counts down to the second place, one series per beat; the next scene tells the first.
+        function countdown(t) {
             ctx.fillStyle = C[3];
             ctx.fillRect(0, 0, W, H);
-            var months = series[0].months.length, at = smooth(span(t, 0.4, 3.2)) * months;
-            var month = Math.min(months - 1, Math.floor(at));
-            var values = series.map(function (item) {
-                var before = month ? item.months[month - 1] : 0;
-                return mix(before, item.months[month], at - month);
+            text(copy.series, M, 230, 56, { body: true, color: C[0], rise: span(t, 0, 0.5) });
+            text("Top " + series.length, M, 440, 240, { color: C[0], rise: span(t, 0.1, 0.6) });
+            var tall = PLACE.height(series.length), high = tall - 26, wide = high * 2 / 3, left = M + 150;
+            series.forEach(function (item, i) {
+                var y = PLACE.top + i * tall, open = i > 0, size = Math.min(96, tall * 0.36);
+                // Last place first, then every second beat the next one; the question mark comes at the end.
+                var show = span(t, (series.length - 1 - i) + 0.5, (series.length - 1 - i) + 1);
+                ctx.globalAlpha = 0.13 * span(t, 0.1, 0.5);
+                text(String(i + 1), M, y + high / 2 + 62, 180, { color: C[0] });
+                ctx.globalAlpha = 1;
+                if (!show) return;
+                ctx.save();
+                ctx.translate((1 - ease(show)) * W, 0);
+                if (!open) {
+                    ctx.fillStyle = C[0];
+                    ctx.fillRect(0, y - 13, W, tall);
+                }
+                text(String(i + 1), M, y + high / 2 + 62, 180, { color: open ? C[0] : C[3] });
+                if (open) image(seriesArt[i].image, left, y, wide, high);
+                else {
+                    ctx.fillStyle = C[1];
+                    ctx.fillRect(left, y, wide, high);
+                    text("?", left + wide / 2, y + high / 2 + 62, 180, { align: "center", color: C[3] });
+                }
+                var h = reviewHours(item.seconds), x = left + wide + 36;
+                text(open ? item.title : copy.first, x, y + high / 2 + (open ? 2 : size * 0.36), size, { color: open ? C[0] : INK, max: W - M - x, min: 0.6 });
+                if (open) text(copy.inHours(copy.num(h, 1), h === 1), x, y + high / 2 + 62, 46, { body: true, color: C[0] });
+                ctx.restore();
             });
-            var lead = Math.max.apply(null, values) || 1;
-            text(copy.race, M, 250, 56, { body: true, color: C[0], rise: span(t, 0, 0.5) });
-            text(copy.months[month], M, 440, 220, { color: C[0], rise: span(t, 0.1, 0.6) });
-            function rank(i, m) {
-                return series.filter(function (other, j) {
-                    var mine = m < 0 ? 0 : series[i].months[m], theirs = m < 0 ? 0 : other.months[m];
-                    return theirs > mine || (theirs === mine && j < i);
-                }).length;
-            }
-            values.map(function (value, i) {
-                return { i: i, value: value, rank: mix(rank(i, month - 1), rank(i, month), smooth(at - month)) };
-            }).sort(function (a, b) { return b.rank - a.rank; }).forEach(function (row) {
-                var show = ease(span(t, 0.1 + row.i * 0.08, 0.7 + row.i * 0.08)), y = 560 + row.rank * 238 + (1 - show) * 300;
-                var length = Math.max(12, row.value / lead * 600), first = clamp(1 - row.rank);
-                ctx.globalAlpha = show;
-                image(seriesArt[row.i].image, M, y, 136, 204);
-                text(series[row.i].title, M + 168, y + 66, 62, { color: C[0], max: W - 2 * M - 168, min: 0.7 });
-                ctx.fillStyle = C[0];
-                ctx.fillRect(M + 168, y + 98, length, 84);
-                ctx.globalAlpha = show * first;
-                ctx.fillStyle = C[1];
-                ctx.fillRect(M + 168, y + 98, length, 84);
-                ctx.globalAlpha = show;
-                text(copy.num(reviewHours(row.value)) + " h", M + 168 + length + 20, y + 160, 54, { body: true, color: C[0] });
-            });
-            ctx.globalAlpha = 1;
         }
 
         function namesRecord() { return series.length > 0 && data.record.episodes > 2; }
@@ -473,8 +472,11 @@
         scene(2, opening, W / 2, 0);
         var plan = { hits: [scene(2, hours, W / 2, H / 2)] };
         scene(2, ring, W / 2, H * 0.6);
-        if (series.length > 1) scene(2, race, 0, H);
-        if (series.length) plan.hits.push(scene(2, winner, W / 2, H * 0.45));
+        if (series.length > 1) {
+            scene(3, countdown, 0, H);
+            // The number one opens out of its question mark.
+            plan.hits.push(scene(2, winner, M + 240, PLACE.top + PLACE.height(series.length) / 2));
+        } else if (series.length) plan.hits.push(scene(2, winner, W / 2, H * 0.45));
         if (grid) plan.hits.push(scene(2, cinema, W / 2, H * 0.45));
         plan.calm = scene(2, daypart, W / 2, H * 0.53);
         plan.finale = scene(3, summary, W / 2, H * 0.4);
