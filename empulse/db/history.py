@@ -1,5 +1,7 @@
 import aiosqlite
 
+from empulse.db.cached import cached
+
 
 HISTORY_COLUMNS = frozenset({
     "session_key", "user_id", "user_name", "client", "device_name",
@@ -110,6 +112,7 @@ async def get_history(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_history_count(
     db: aiosqlite.Connection,
     user_id: str | None = None,

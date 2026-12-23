@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import aiosqlite
 
+from empulse.db.cached import cached
 from empulse.period import Period, _local, _zone
 
 SERIES_SHOWN = 5
@@ -27,6 +28,7 @@ _IN_YEAR = f"FROM counted_plays WHERE user_id = ? AND started_at >= ? AND starte
 _RECORDED_IN_YEAR = _IN_YEAR.replace("counted_plays", "recorded_plays")
 
 
+@cached
 async def get_review_years(db: aiosqlite.Connection, user_id: str | None = None, tz: str = "UTC") -> list[int]:
     """Local calendar years with counted plays of the user, or of anyone, newest first."""
     cursor = await db.execute(
@@ -37,6 +39,7 @@ async def get_review_years(db: aiosqlite.Connection, user_id: str | None = None,
     return [r[0] for r in await cursor.fetchall()]
 
 
+@cached
 async def has_review(
     db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
 ) -> bool:
@@ -49,6 +52,7 @@ async def has_review(
     return await cursor.fetchone() is not None
 
 
+@cached
 async def get_top_posters(
     db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
 ) -> list[str]:
@@ -69,6 +73,7 @@ async def get_top_posters(
     return [r["poster_id"] for r in rows[:BANNER_POSTERS]]
 
 
+@cached
 async def get_review_users(
     db: aiosqlite.Connection, year: int, tz: str = "UTC", now: datetime | None = None
 ) -> list[dict]:
@@ -276,6 +281,7 @@ def movie_highlights(movies: list[dict], ratings: dict[str, float]) -> dict:
     }
 
 
+@cached
 async def get_year_review(
     db: aiosqlite.Connection,
     user_id: str,

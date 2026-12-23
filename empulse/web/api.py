@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import functools
 import hashlib
 import io
 import json
@@ -7,6 +8,7 @@ import logging
 import math
 import re
 import time
+from collections.abc import Callable
 from urllib.parse import quote
 
 import httpx
@@ -16,6 +18,7 @@ from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
 from empulse.db import history as history_db, stats as stats_db, users as users_db
+from empulse.db.cached import remember
 from empulse.emby import cache as emby_cache
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
@@ -88,6 +91,19 @@ logger = logging.getLogger("empulse.api")
 router = APIRouter()
 
 VALID_ID = re.compile(r"^[a-zA-Z0-9_-]+$")
+
+
+def cached_response(handler: Callable) -> Callable:
+    """Remember the finished response of a chart. Not for handlers that check who is asking."""
+
+    @functools.wraps(handler)
+    async def wrapper(*args, **kwargs) -> Response:
+        key = (handler.__name__, args, tuple(sorted(kwargs.items())))
+        response = await remember(get_db(), key, lambda: handler(*args, **kwargs))
+        # A new one each time, since middleware changes the headers
+        return Response(response.body, media_type=response.media_type)
+
+    return wrapper
 
 
 def _validate_id(value: str) -> bool:
@@ -560,6 +576,7 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
 
 
 @router.get("/charts/daily-plays")
+@cached_response
 async def chart_daily_plays(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_per_day(db, period=period)
@@ -567,6 +584,7 @@ async def chart_daily_plays(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-type")
+@cached_response
 async def chart_plays_by_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_type(db, period=period)
@@ -574,6 +592,7 @@ async def chart_plays_by_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-platform")
+@cached_response
 async def chart_plays_by_platform(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_most_active_platforms(db, limit=10, period=period)
@@ -601,6 +620,7 @@ async def chart_user_by_type(request: Request, user_id: str, period: Period = De
 
 
 @router.get("/charts/library/{item_type}/daily-plays")
+@cached_response
 async def chart_library_daily_plays(item_type: str, period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_library_plays_per_day(db, item_type, period=period)
@@ -703,6 +723,7 @@ async def unwatched_items_table(
 
 
 @router.get("/charts/plays-by-date-stacked")
+@cached_response
 async def chart_plays_by_date_stacked(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_date_stacked(db, period=period)
@@ -710,6 +731,7 @@ async def chart_plays_by_date_stacked(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-dow")
+@cached_response
 async def chart_plays_by_dow(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_day_of_week(db, period=period)
@@ -717,6 +739,7 @@ async def chart_plays_by_dow(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-hour")
+@cached_response
 async def chart_plays_by_hour(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_hour(db, period=period)
@@ -724,12 +747,14 @@ async def chart_plays_by_hour(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-per-month")
+@cached_response
 async def chart_plays_per_month(period: Period = Depends(get_period)):
     rows = await stats_db.get_plays_per_month(get_db(), period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-stream-type")
+@cached_response
 async def chart_plays_by_stream_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_stream_type(db, period=period)
@@ -737,6 +762,7 @@ async def chart_plays_by_stream_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/source-resolution")
+@cached_response
 async def chart_source_resolution(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_source_resolution_distribution(db, period=period)
@@ -744,6 +770,7 @@ async def chart_source_resolution(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/transcode-ratio")
+@cached_response
 async def chart_transcode_ratio(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_transcode_ratio(db, period=period)
@@ -751,6 +778,7 @@ async def chart_transcode_ratio(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/transcode-reasons")
+@cached_response
 async def chart_transcode_reasons(period: Period = Depends(get_period)):
     db = get_db()
     data = await stats_db.get_transcode_reasons_by_client(db, period=period)
@@ -758,6 +786,7 @@ async def chart_transcode_reasons(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/top-platforms-stream-type")
+@cached_response
 async def chart_top_platforms_stream_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_top_platforms_with_stream_type(db, period=period)
@@ -765,6 +794,7 @@ async def chart_top_platforms_stream_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/top-users-stream-type")
+@cached_response
 async def chart_top_users_stream_type(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_top_users_with_stream_type(db, period=period)
@@ -772,6 +802,7 @@ async def chart_top_users_stream_type(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/top-users")
+@cached_response
 async def chart_top_users(period: Period = Depends(get_period), metric: str = "plays"):
     metric = _validate_metric(metric)
     db = get_db()
@@ -793,6 +824,7 @@ async def update_check(request: Request):
 
 
 @router.get("/charts/completion-rate")
+@cached_response
 async def chart_completion_rate(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_completion_breakdown(db, period=period)
@@ -800,6 +832,7 @@ async def chart_completion_rate(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/period-comparison")
+@cached_response
 async def chart_period_comparison(period: Period = Depends(get_period)):
     db = get_db()
     result = await stats_db.get_period_comparison(db, period=period)
@@ -807,6 +840,7 @@ async def chart_period_comparison(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/bandwidth")
+@cached_response
 async def chart_bandwidth(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_bandwidth_stats(db, period=period)
@@ -814,6 +848,7 @@ async def chart_bandwidth(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/plays-by-location")
+@cached_response
 async def chart_plays_by_location(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_plays_by_location(db, period=period)
@@ -821,6 +856,7 @@ async def chart_plays_by_location(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/watch-heatmap")
+@cached_response
 async def chart_watch_heatmap(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_watch_heatmap(db, period=period)
@@ -828,6 +864,7 @@ async def chart_watch_heatmap(period: Period = Depends(get_period)):
 
 
 @router.get("/charts/concurrent-streams")
+@cached_response
 async def chart_concurrent_streams(period: Period = Depends(get_period)):
     db = get_db()
     rows = await stats_db.get_concurrent_streams(db, period=period)

@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 import aiosqlite
 
+from empulse.db.cached import cached
 from empulse.db.movies import find_movie
 from empulse.formatting import format_transcode_reason
 from empulse.period import Period, _local, _zone
@@ -75,6 +76,7 @@ async def get_total_duration(db: aiosqlite.Connection) -> int:
     return row[0]
 
 
+@cached
 async def get_top_users(
     db: aiosqlite.Connection, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
@@ -96,6 +98,7 @@ async def get_top_users(
 # the single MAX(), so a movie is shown as it was last played.
 
 
+@cached
 async def get_most_watched_movies(
     db: aiosqlite.Connection, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
@@ -115,6 +118,7 @@ async def get_most_watched_movies(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_most_popular_movies(
     db: aiosqlite.Connection, period: Period, limit: int = 5
 ) -> list[dict]:
@@ -151,6 +155,7 @@ async def _with_series_posters(db: aiosqlite.Connection, rows, name: str) -> lis
     return result
 
 
+@cached
 async def get_most_watched_shows(
     db: aiosqlite.Connection, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
@@ -171,6 +176,7 @@ async def get_most_watched_shows(
     return await _with_series_posters(db, rows, "series_name")
 
 
+@cached
 async def get_most_popular_shows(
     db: aiosqlite.Connection, period: Period, limit: int = 5
 ) -> list[dict]:
@@ -189,6 +195,7 @@ async def get_most_popular_shows(
     return await _with_series_posters(db, rows, "series_name")
 
 
+@cached
 async def get_recently_watched(db: aiosqlite.Connection, limit: int = 5) -> list[dict]:
     cursor = await db.execute(
         """SELECT link_id as item_id, item_name, series_name, series_id, season_number, episode_number,
@@ -201,6 +208,7 @@ async def get_recently_watched(db: aiosqlite.Connection, limit: int = 5) -> list
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_watched_series_keys(db: aiosqlite.Connection) -> dict[str, set[str]]:
     """Return known watched series identifiers from local playback history."""
     cursor = await db.execute(
@@ -217,6 +225,7 @@ async def get_watched_series_keys(db: aiosqlite.Connection) -> dict[str, set[str
     return {"series_ids": series_ids, "series_names": series_names}
 
 
+@cached
 async def get_watched_item_keys(
     db: aiosqlite.Connection, item_type: str
 ) -> dict[str, set[str]]:
@@ -239,6 +248,7 @@ async def get_watched_item_keys(
     return {"series_ids": item_ids, "series_names": item_names}
 
 
+@cached
 async def get_most_active_platforms(
     db: aiosqlite.Connection, period: Period, limit: int = 5
 ) -> list[dict]:
@@ -255,6 +265,7 @@ async def get_most_active_platforms(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_most_active_libraries(
     db: aiosqlite.Connection, period: Period, limit: int = 5
 ) -> list[dict]:
@@ -298,6 +309,7 @@ async def get_plays_by_type(db: aiosqlite.Connection, period: Period) -> list[di
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_user_stats(db: aiosqlite.Connection, user_id: str) -> dict:
     cursor = await db.execute(
         """SELECT COUNT(*) as total_plays,
@@ -368,6 +380,7 @@ async def get_series_user_stats(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_user_plays_per_day(
     db: aiosqlite.Connection, user_id: str, period: Period
 ) -> list[dict]:
@@ -384,6 +397,7 @@ async def get_user_plays_per_day(
     return period.fill_days([dict(r) for r in rows], plays=0, total_duration=0)
 
 
+@cached
 async def get_user_plays_by_type(
     db: aiosqlite.Connection, user_id: str, period: Period
 ) -> list[dict]:
@@ -398,6 +412,7 @@ async def get_user_plays_by_type(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_user_most_watched(
     db: aiosqlite.Connection, user_id: str, period: Period, limit: int = 10
 ) -> list[dict]:
@@ -426,6 +441,7 @@ async def get_user_most_watched(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_library_stats(
     db: aiosqlite.Connection, item_type: str, tz: str = "UTC"
 ) -> dict:
@@ -441,6 +457,7 @@ async def get_library_stats(
     )
 
 
+@cached
 async def get_library_top_items(
     db: aiosqlite.Connection, item_type: str, period: Period, limit: int = 10
 ) -> list[dict]:
@@ -475,6 +492,7 @@ async def get_library_top_items(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_library_top_users(
     db: aiosqlite.Connection, item_type: str, period: Period, limit: int = 10
 ) -> list[dict]:

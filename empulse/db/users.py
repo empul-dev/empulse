@@ -1,5 +1,7 @@
 import aiosqlite
 
+from empulse.db.cached import cached
+
 
 async def upsert_user(db: aiosqlite.Connection, data: dict):
     await db.execute(
@@ -68,6 +70,7 @@ USER_SORT_COLUMNS = {
 }
 
 
+@cached
 async def get_all_users(
     db: aiosqlite.Connection, sort_by: str = "plays", sort_order: str = "desc"
 ) -> list[dict]:
@@ -80,6 +83,7 @@ async def get_all_users(
     return [dict(r) for r in rows]
 
 
+@cached
 async def get_user(db: aiosqlite.Connection, emby_user_id: str) -> dict | None:
     cursor = await db.execute(
         _USER_SELECT.replace("GROUP BY user_id", "WHERE user_id = ? GROUP BY user_id")
