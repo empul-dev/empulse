@@ -82,7 +82,7 @@ async def get_history(
     sort_by: str = "date",
     sort_order: str = "desc",
 ) -> list[dict]:
-    query = "SELECT * FROM history WHERE 1=1"
+    query = "SELECT * FROM current_history WHERE 1=1"
     params: list = []
 
     if user_id:
@@ -116,7 +116,7 @@ async def get_history_count(
     play_method: str | None = None,
     search: str | None = None,
 ) -> int:
-    query = "SELECT COUNT(*) FROM history WHERE 1=1"
+    query = "SELECT COUNT(*) FROM current_history WHERE 1=1"
     params: list = []
 
     if user_id:
@@ -186,7 +186,7 @@ async def merge_history(db: aiosqlite.Connection, history_id: int, data: dict):
 
 
 async def get_history_by_id(db: aiosqlite.Connection, history_id: int) -> dict | None:
-    cursor = await db.execute("SELECT * FROM history WHERE id = ?", [history_id])
+    cursor = await db.execute("SELECT * FROM current_history WHERE id = ?", [history_id])
     row = await cursor.fetchone()
     return dict(row) if row else None
 
@@ -200,7 +200,7 @@ async def delete_history(db: aiosqlite.Connection, history_id: int) -> bool:
 
 async def get_latest_play_of_item(db: aiosqlite.Connection, item_id: str) -> dict | None:
     cursor = await db.execute(
-        "SELECT * FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1", [item_id]
+        "SELECT * FROM current_history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1", [item_id]
     )
     row = await cursor.fetchone()
     return dict(row) if row else None
@@ -208,7 +208,7 @@ async def get_latest_play_of_item(db: aiosqlite.Connection, item_id: str) -> dic
 
 async def get_latest_play_of_series(db: aiosqlite.Connection, series_name: str) -> dict | None:
     cursor = await db.execute(
-        "SELECT * FROM history WHERE series_name = ? ORDER BY started_at DESC LIMIT 1", [series_name]
+        "SELECT * FROM current_history WHERE series_name = ? ORDER BY started_at DESC LIMIT 1", [series_name]
     )
     row = await cursor.fetchone()
     return dict(row) if row else None
@@ -216,7 +216,7 @@ async def get_latest_play_of_series(db: aiosqlite.Connection, series_name: str) 
 
 async def get_history_for_user(db: aiosqlite.Connection, user_id: str, limit: int = 50) -> list[dict]:
     cursor = await db.execute(
-        "SELECT * FROM history WHERE user_id = ? ORDER BY started_at DESC LIMIT ?",
+        "SELECT * FROM current_history WHERE user_id = ? ORDER BY started_at DESC LIMIT ?",
         [user_id, limit],
     )
     rows = await cursor.fetchall()

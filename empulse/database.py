@@ -20,13 +20,27 @@ _db: aiosqlite.Connection | None = None
 # items (music videos, anime shorts) legitimately get dropped from counts.
 MIN_PLAY_SECONDS = 600
 
+# The history with every series under the name it has in Emby now. Columns are listed
+# because h.* would keep the old series_name and add the new one as a second column.
+_CURRENT_HISTORY = """current_history AS
+SELECT h.id, h.session_key, h.user_id, h.user_name, h.client, h.device_name, h.ip_address,
+       h.item_id, h.item_name, h.item_type,
+       COALESCE(s.current_name, h.series_name) AS series_name,
+       h.series_id, h.season_number, h.episode_number, h.year, h.runtime_ticks, h.progress_ticks,
+       h.play_method, h.transcode_video_codec, h.transcode_audio_codec, h.video_decision,
+       h.audio_decision, h.stream_info, h.started_at, h.stopped_at, h.duration_seconds,
+       h.paused_seconds, h.pause_events, h.percent_complete, h.watched
+FROM history h
+LEFT JOIN series_identity s ON h.item_type = 'Episode' AND s.series_id = h.series_id
+     AND s.series_name = h.series_name"""
+
 # movie_key is equal for all versions of one movie; link_id is the ID Emby has it
 # under now. Everything else, and movies not identified yet, stands for itself.
 _COUNTED_PLAYS = f"""counted_plays AS
 SELECT h.*,
        COALESCE(m.movie_key, 'item:' || h.item_id) AS movie_key,
        COALESCE(m.link_id, h.item_id) AS link_id
-FROM history h
+FROM current_history h
 LEFT JOIN movie_identity m ON h.item_type = 'Movie' AND m.item_id = h.item_id
      AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)
 WHERE h.duration_seconds >= {MIN_PLAY_SECONDS}"""
@@ -163,7 +177,14 @@ CREATE TABLE IF NOT EXISTS movie_identity (
     current INTEGER NOT NULL,
     PRIMARY KEY (item_id, title, year)
 );
-""" + f"CREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
+
+CREATE TABLE IF NOT EXISTS series_identity (
+    series_id TEXT NOT NULL,
+    series_name TEXT NOT NULL,
+    current_name TEXT NOT NULL,
+    PRIMARY KEY (series_id, series_name)
+);
+""" + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
 
 
 async def close_db() -> None:
@@ -317,10 +338,12 @@ async def _migrate(db: aiosqlite.Connection):
         )
     """)
 
-    # Recreate the counted_plays view (drop+create so tuning MIN_PLAY_SECONDS
+    # Recreate the views (drop+create so tuning MIN_PLAY_SECONDS
     # takes effect on restart). Stats/count queries read from this; the history
     # table keeps every row so the history page still shows sub-threshold plays.
     await db.execute("DROP VIEW IF EXISTS counted_plays")
+    await db.execute("DROP VIEW IF EXISTS current_history")
+    await db.execute(f"CREATE VIEW {_CURRENT_HISTORY}")
     await db.execute(f"CREATE VIEW {_COUNTED_PLAYS}")
 
     # Null out implausible stored transcode framerates (Emby sometimes reports

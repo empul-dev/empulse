@@ -166,7 +166,7 @@ class EmbyClient:
         r.raise_for_status()
         return r.json().get("Items", [])
 
-    _MOVIE_FIELDS = "ProviderIds,ProductionYear,RunTimeTicks"
+    _IDENTITY_FIELDS = "ProviderIds,ProductionYear,RunTimeTicks,SeriesId"
 
     async def get_all_movies(self, page_size: int = 1000) -> list[dict]:
         """Every movie in every library, with provider IDs."""
@@ -180,7 +180,7 @@ class EmbyClient:
                     "SortBy": "SortName",
                     "StartIndex": str(len(movies)),
                     "Limit": str(page_size),
-                    "Fields": self._MOVIE_FIELDS,
+                    "Fields": self._IDENTITY_FIELDS,
                 },
             )
             r.raise_for_status()
@@ -189,18 +189,22 @@ class EmbyClient:
             if len(page) < page_size:
                 return movies
 
-    async def get_movies_by_id(self, item_ids: list[str], page_size: int = 100) -> list[dict]:
+    async def get_movies_by_id(self, item_ids: list[str]) -> list[dict]:
         """Those of the given movies that still exist."""
+        return await self.get_items_by_id(item_ids, "Movie")
+
+    async def get_items_by_id(self, item_ids: list[str], item_type: str, page_size: int = 100) -> list[dict]:
+        """Those of the given items that still exist and are of this type."""
         ids = [i for i in item_ids if i.isdigit()]  # anything else is not an Emby ID
-        movies: list[dict] = []
+        items: list[dict] = []
         for start in range(0, len(ids), page_size):
             r = await self._client.get(
                 f"{self.base_url}/Items",
-                params={"Ids": ",".join(ids[start:start + page_size]), "Fields": self._MOVIE_FIELDS},
+                params={"Ids": ",".join(ids[start:start + page_size]), "Fields": self._IDENTITY_FIELDS},
             )
             r.raise_for_status()
-            movies += [i for i in r.json().get("Items", []) if i.get("Type") == "Movie"]
-        return movies
+            items += [i for i in r.json().get("Items", []) if i.get("Type") == item_type]
+        return items
 
     async def get_random_poster_ids(self, limit: int) -> list[str]:
         """Random Movie/Series IDs that have a primary image (login poster wall)."""
