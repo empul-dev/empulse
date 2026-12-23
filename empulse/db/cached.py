@@ -17,6 +17,7 @@ _results: WeakKeyDictionary[aiosqlite.Connection, OrderedDict[tuple, tuple]] = W
 async def _version(db: aiosqlite.Connection) -> tuple:
     """Changes with every write, and every quarter of an hour, since that is when a local day can begin."""
     # total_changes() counts the writes of this connection, data_version those of all others.
+    # A rollback does not lower the count, so writes must not be rolled back on this connection.
     # Do not use db.total_changes instead: it waits for the connection in the event loop, while
     # the connection may be waiting for the event loop to run local_date. That is a deadlock.
     cursor = await db.execute("SELECT total_changes(), data_version FROM pragma_data_version")

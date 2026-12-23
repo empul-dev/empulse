@@ -255,7 +255,8 @@ class EmbyClient:
             params["SearchTerm"] = search
         if parent_id:
             params["ParentId"] = parent_id
-        r = await self._client.get(f"{self.base_url}/Items", params=params)
+        # A page can hold 1000 items with their descriptions
+        r = await self._client.get(f"{self.base_url}/Items", params=params, timeout=60)
         r.raise_for_status()
         data = r.json()
         return {

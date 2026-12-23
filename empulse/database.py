@@ -15,7 +15,8 @@ _db: aiosqlite.Connection | None = None
 
 # Minimum watched seconds for a history row to count as a real "play". Trivial
 # rows (false starts, samples) stay in the history table but are excluded from
-# all stat/count queries via the counted_plays view. ponytail: 600s (10 min)
+# all stat/count queries via the counted_plays and
+# recorded_plays views. ponytail: 600s (10 min)
 # matches the user's "9-min sample isn't a play"; lower it if short-runtime
 # items (music videos, anime shorts) legitimately get dropped from counts.
 MIN_PLAY_SECONDS = 600

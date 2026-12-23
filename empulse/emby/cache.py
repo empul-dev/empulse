@@ -14,7 +14,7 @@ MAX_ANSWERS = 16  # a catalog can take several MB
 _answers: WeakKeyDictionary[Any, OrderedDict[tuple, asyncio.Future]] = WeakKeyDictionary()
 
 
-async def remember(
+async def remember_for(
     owner: Any, key: tuple, seconds: float, load: Callable[[], Awaitable[Any]], limit: int = MAX_ANSWERS
 ) -> Any:
     """The answer of *load*, for *seconds* after it arrived. It is shared: do not change it.
@@ -66,11 +66,11 @@ async def get_catalog(client: Any, search: str, parent_id: str, include_item_typ
             if complete or not found:
                 return items
 
-    return await remember(client, ("catalog", search, parent_id, include_item_types), CATALOG_SECONDS, load)
+    return await remember_for(client, ("catalog", search, parent_id, include_item_types), CATALOG_SECONDS, load)
 
 
 async def get_recently_added(client: Any, limit: int, item_type: str) -> list[dict]:
-    return await remember(
+    return await remember_for(
         client, ("recent", limit, item_type), RECENT_SECONDS,
         lambda: client.get_recently_added(limit=limit, item_type=item_type),
     )

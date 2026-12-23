@@ -71,3 +71,17 @@ async def test_pages_of_a_sorted_history_show_every_play_once(db):
     ]
     ids = [row["id"] for page in pages for row in page]
     assert ids == [*range(1, 31, 2), *range(2, 31, 2)]
+
+
+async def test_plays_that_started_together_are_listed_newest_first(db):
+    for seconds in (5000, 3000, 4000):
+        await play(db, 1, duration_seconds=seconds)
+    assert [r["id"] for r in await history_db.get_history(db)] == [3, 2, 1]
+    assert [r["id"] for r in await history_db.get_history(db, sort_order="asc")] == [1, 2, 3]
+
+
+async def test_users_with_equal_plays_keep_a_fixed_order(db):
+    for user in ("u3", "u1", "u2"):
+        await play(db, 1, user_id=user)
+    assert [u["user_id"] for u in await stats_db.get_series_user_stats(db, "Andor")] == ["u1", "u2", "u3"]
+    assert [u["user_id"] for u in await stats_db.get_item_user_stats(db, "e1")] == ["u1", "u2", "u3"]

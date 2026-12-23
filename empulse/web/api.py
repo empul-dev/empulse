@@ -434,7 +434,10 @@ class EmbyImageError(Exception):
 def _image_client(app: FastAPI) -> httpx.AsyncClient:
     """One for all images: a new client loads every CA certificate and opens a connection."""
     if not hasattr(app.state, "image_client"):
-        app.state.image_client = httpx.AsyncClient()
+        # Without a limit, or images would wait for the ones that a slow Emby does not answer
+        app.state.image_client = httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=20)
+        )
     return app.state.image_client
 
 
@@ -557,7 +560,7 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
     if not _validate_id(user_id):
         return Response(content=b"", status_code=400)
     try:
-        image = await emby_cache.remember(
+        image = await emby_cache.remember_for(
             request.app, ("avatar", user_id), AVATAR_SECONDS,
             lambda: _fetch_emby_image(request.app, f"/Users/{user_id}/Images/Primary", 80),
             limit=MAX_AVATARS,

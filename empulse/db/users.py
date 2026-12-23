@@ -45,18 +45,19 @@ async def update_user_stats(db: aiosqlite.Connection, user_id: str, duration: in
     await db.commit()
 
 
-# Derive total_plays/total_duration from counted_plays (the single source of
+# Derive total_plays/total_duration from the counted plays (the single source of
 # truth) rather than the stored counter columns, which drift and can accumulate
 # absurd values (e.g. pre-cap zombie sessions). ponytail: counter columns left
 # in place but no longer read.
-_USER_SELECT = """
+def _user_select(only: str = "") -> str:
+    return f"""
     SELECT u.id, u.emby_user_id, u.username, u.is_admin, u.enabled,
            u.thumb_url, u.last_seen,
            COALESCE(cp.plays, 0) AS total_plays,
            COALESCE(cp.duration, 0) AS total_duration
     FROM users u
     LEFT JOIN (SELECT user_id, COUNT(*) AS plays, SUM(duration_seconds) AS duration
-               FROM recorded_plays GROUP BY user_id) cp
+               FROM recorded_plays {only} GROUP BY user_id) cp
       ON cp.user_id = u.emby_user_id
 """
 
@@ -77,7 +78,7 @@ async def get_all_users(
     col = USER_SORT_COLUMNS.get(sort_by, USER_SORT_COLUMNS["plays"])
     direction = "ASC" if sort_order == "asc" else "DESC"
     cursor = await db.execute(
-        _USER_SELECT + f" ORDER BY {col} {direction}, u.username COLLATE NOCASE"
+        _user_select() + f" ORDER BY {col} {direction}, u.username COLLATE NOCASE"
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -86,7 +87,7 @@ async def get_all_users(
 @cached
 async def get_user(db: aiosqlite.Connection, emby_user_id: str) -> dict | None:
     cursor = await db.execute(
-        _USER_SELECT.replace("GROUP BY user_id", "WHERE user_id = ? GROUP BY user_id")
+        _user_select("WHERE user_id = ?")
         + " WHERE u.emby_user_id = ?", [emby_user_id, emby_user_id]
     )
     row = await cursor.fetchone()

@@ -14,15 +14,24 @@ def _safe_order(metric: str) -> str:
 
 
 # The views compute these names, which no index can serve. The IN lists are the plays that can
-# match at all; the comparison after them decides. Each takes its value three times.
-_IN_SERIES = """id IN (SELECT id FROM history WHERE series_name = ?
+# match at all; the comparison after them decides.
+
+
+def _in_series(name: str) -> tuple[str, list[str]]:
+    """Condition on counted_plays, with its parameters, for the plays of a series by current name."""
+    return """id IN (SELECT id FROM history WHERE series_name = ?
                   UNION SELECT id FROM history WHERE series_name IN
                       (SELECT series_name FROM series_identity WHERE current_name = ?))
-           AND series_name = ?"""
-_IN_MOVIE = """id IN (SELECT id FROM history WHERE item_id = substr(?, 6)
+           AND series_name = ?""", [name] * 3
+
+
+def _in_movie(movie_key: str) -> tuple[str, list[str]]:
+    """The same for a movie in all its versions."""
+    return """id IN (SELECT id FROM history WHERE item_id = substr(?, 6)
                  UNION SELECT id FROM history WHERE item_id IN
                      (SELECT item_id FROM movie_identity WHERE movie_key = ?))
-          AND movie_key = ?"""
+          AND movie_key = ?""", [movie_key] * 3
+
 
 # A started_at upper bound later than any stored timestamp.
 _OPEN_END = "9999"
@@ -143,12 +152,13 @@ async def _with_series_posters(db: aiosqlite.Connection, rows, name: str) -> lis
     """
     result = [dict(r) for r in rows]
     for row in result:
+        where, params = _in_series(row[name])
         # The + keeps SQLite from walking every episode through the item_type index
         cursor = await db.execute(
             f"""SELECT series_id FROM counted_plays
-                WHERE {_IN_SERIES} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL
+                WHERE {where} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL
                 ORDER BY started_at DESC LIMIT 1""",
-            [row[name]] * 3,
+            params,
         )
         if found := await cursor.fetchone():
             row["poster_id"] = found[0]
@@ -329,22 +339,23 @@ async def get_item_stats(
     return await _totals_by_window(
         db,
         "counted_plays",
-        _IN_MOVIE,
-        [(await find_movie(db, item_id))[0]] * 3,
+        *_in_movie((await find_movie(db, item_id))[0]),
         tz,
         ("last_24h", "last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration",
     )
 
 
+@cached
 async def get_item_user_stats(db: aiosqlite.Connection, item_id: str) -> list[dict]:
     """Get per-user play stats for an item, in all versions of a movie."""
+    where, params = _in_movie((await find_movie(db, item_id))[0])
     cursor = await db.execute(
         f"""SELECT user_id, user_name, COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration
-           FROM counted_plays WHERE {_IN_MOVIE}
-           GROUP BY user_id ORDER BY plays DESC""",
-        [(await find_movie(db, item_id))[0]] * 3,
+           FROM counted_plays WHERE {where}
+           GROUP BY user_id ORDER BY plays DESC, user_id""",
+        params,
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -357,24 +368,25 @@ async def get_series_stats(
     return await _totals_by_window(
         db,
         "counted_plays",
-        _IN_SERIES,
-        [series_name] * 3,
+        *_in_series(series_name),
         tz,
         ("last_24h", "last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration",
     )
 
 
+@cached
 async def get_series_user_stats(
     db: aiosqlite.Connection, series_name: str
 ) -> list[dict]:
     """Get per-user play stats for a series."""
+    where, params = _in_series(series_name)
     cursor = await db.execute(
         f"""SELECT user_id, user_name, COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration
-           FROM counted_plays WHERE {_IN_SERIES}
-           GROUP BY user_id ORDER BY plays DESC""",
-        [series_name] * 3,
+           FROM counted_plays WHERE {where}
+           GROUP BY user_id ORDER BY plays DESC, user_id""",
+        params,
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]

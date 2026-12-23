@@ -104,7 +104,8 @@ async def get_history(
     col = SORTABLE_COLUMNS.get(sort_by, "started_at")
     direction = "ASC" if sort_order == "asc" else "DESC"
     # Without the ID, pages could repeat or skip plays that are equal in that column
-    query += f" ORDER BY {col} {direction}{'' if col == 'started_at' else ', id'} LIMIT ? OFFSET ?"
+    tie = f"id {direction}" if col == "started_at" else "id"
+    query += f" ORDER BY {col} {direction}, {tie} LIMIT ? OFFSET ?"
     params.extend([limit, offset])
 
     cursor = await db.execute(query, params)
