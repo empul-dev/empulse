@@ -175,7 +175,7 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
 
     elif status is EmbyStatus.MISSING:
         # The movie may still be there under another ID
-        link_id = await movies_db.get_link_id(db, item_id)
+        _, link_id = await movies_db.find_movie(db, item_id)
         if link_id != item_id:
             current, link_status = await _load_item(request, link_id)
             if link_status is EmbyStatus.OK:

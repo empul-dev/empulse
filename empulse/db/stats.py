@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 import aiosqlite
 
-from empulse.db.movies import get_movie_key
+from empulse.db.movies import find_movie
 from empulse.formatting import format_transcode_reason
 from empulse.period import Period, _local, _zone
 
@@ -309,7 +309,7 @@ async def get_item_stats(
     return await _totals_by_window(
         db,
         "movie_key",
-        await get_movie_key(db, item_id),
+        (await find_movie(db, item_id))[0],
         tz,
         ("last_24h", "last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration",
@@ -323,7 +323,7 @@ async def get_item_user_stats(db: aiosqlite.Connection, item_id: str) -> list[di
                   COALESCE(SUM(duration_seconds), 0) as total_duration
            FROM counted_plays WHERE movie_key = ?
            GROUP BY user_id ORDER BY plays DESC""",
-        [await get_movie_key(db, item_id)],
+        [(await find_movie(db, item_id))[0]],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]

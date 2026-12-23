@@ -41,7 +41,7 @@ Tests use pytest-asyncio with `asyncio_mode = "auto"` — all async test functio
 
 ### Backend (Python / FastAPI)
 
-**Entry point:** `empulse/app.py` — `create_app()` factory. Lifespan initializes DB, clears sessions, launches background tasks (poller, Emby WebSocket, poster cache, update checker), registers routers, applies auth + security header middleware.
+**Entry point:** `empulse/app.py` — `create_app()` factory. Lifespan initializes DB, clears sessions, launches background tasks (poller, Emby WebSocket, poster cache, movie identity sync, update checker), registers routers, applies auth + security header middleware.
 
 **Routers:** `/` → `web/router.py` (HTML pages), `/api` → `web/api.py` (REST + htmx partials), `/ws` → `web/websocket.py` (browser push).
 
@@ -53,7 +53,7 @@ Tests use pytest-asyncio with `asyncio_mode = "auto"` — all async test functio
 
 **Emby integration:** `emby/client.py` (async httpx client), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls).
 
-**Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, stats).
+**Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, movies, stats).
 
 **Auth:** `web/auth.py` — `AuthMiddleware` with HMAC-signed session tokens, rate limiting (5/5min per IP), CSRF origin checks, role-based access (admin/viewer).
 

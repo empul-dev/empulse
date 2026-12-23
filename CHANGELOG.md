@@ -4,7 +4,7 @@
 
 - A movie now counts once in all statistics, even if it was played in several versions (such as 4K and 1080p) or was imported into Emby again under a new ID. Versions are matched by TMDB or IMDb ID. An ID that no longer exists in Emby is matched only if exactly one movie has the same title and year.
 - Item pages show the plays of all versions of a movie, and links to a movie that was imported again open the current one.
-- Matching runs in the background at startup and every hour. It is stored separately: playback history is not changed, and earlier plays are grouped too.
+- Matching runs in the background at startup and every hour. It is stored separately: playback history is not changed, and earlier plays are grouped too. A title match ends by itself when a second movie fits.
 - Play time now only counts time that playback was observed. Seeking, or a player that reports position 0 before jumping to the resume point, no longer adds the skipped part. Skipping to the end still marks an item as watched.
 - If Emby is unreachable while something is playing and the session is gone afterwards, the play now ends when it was last seen instead of when Emby came back. If playback continued, the gap counts only as far as the position moved.
 - The play time changes apply to new plays. Existing history is not corrected.

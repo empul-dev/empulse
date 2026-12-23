@@ -20,14 +20,16 @@ _db: aiosqlite.Connection | None = None
 # items (music videos, anime shorts) legitimately get dropped from counts.
 MIN_PLAY_SECONDS = 600
 
-# movie_key is equal for all IDs of one movie; link_id is the ID Emby has it under
+# movie_key is equal for all versions of one movie; link_id is the ID Emby has it under
 # now. Everything else, and movies not identified yet, stands for itself.
+MOVIE_IDENTITY_JOIN = """
+LEFT JOIN movie_identity m ON h.item_type = 'Movie' AND m.item_id = h.item_id
+     AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)"""
 _COUNTED_PLAYS = f"""counted_plays AS
 SELECT h.*,
        COALESCE(m.movie_key, 'item:' || h.item_id) AS movie_key,
        COALESCE(m.link_id, h.item_id) AS link_id
-FROM history h
-LEFT JOIN movie_identity m ON m.item_id = h.item_id AND h.item_type = 'Movie'
+FROM history h {MOVIE_IDENTITY_JOIN}
 WHERE h.duration_seconds >= {MIN_PLAY_SECONDS}"""
 
 SCHEMA = """
@@ -152,10 +154,15 @@ CREATE TABLE IF NOT EXISTS display_settings (
 );
 
 CREATE TABLE IF NOT EXISTS movie_identity (
-    item_id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    year INTEGER NOT NULL,
     movie_key TEXT NOT NULL,
     link_id TEXT NOT NULL,
-    source TEXT NOT NULL
+    source TEXT NOT NULL,
+    imdb_key TEXT NOT NULL,
+    current INTEGER NOT NULL,
+    PRIMARY KEY (item_id, title, year)
 );
 """ + f"CREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n"
 

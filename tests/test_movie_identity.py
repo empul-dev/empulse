@@ -20,45 +20,84 @@ def played(item_id, name="Film", year=2020, runtime=100):
     return {"item_id": item_id, "item_name": name, "year": year, "runtime_ticks": runtime * MIN}
 
 
-def known(item_id, key, link_id=None, source="emby"):
-    return {item_id: {"item_id": item_id, "movie_key": key, "link_id": link_id or item_id, "source": source}}
+class Syncs:
+    """Runs syncs one after another, each starting from what the last one stored."""
+
+    def __init__(self):
+        self.table = {}
+
+    def run(self, plays, library):
+        self.table = {row.pk: row for row in resolve_identities(plays, library, self.table)}
+        return self
+
+    def key(self, item_id, name="Film", year=2020):
+        row = self.table.get((item_id, name or "", year or 0))
+        return row and row.movie_key
+
+    def link(self, item_id, name="Film", year=2020):
+        return self.table[(item_id, name, year)].link_id
 
 
-def resolve(plays, library, stored=None):
-    return {i["item_id"]: (i["movie_key"], i["link_id"]) for i in resolve_identities(plays, library, stored or {})}
+@pytest.fixture
+def syncs():
+    return Syncs()
 
 
-# --- Matching ---
+# --- Matching by provider ID ---
 
 
-def test_versions_share_the_tmdb_id():
-    assert resolve([], [movie("1", Tmdb="5"), movie("2", name="Film 4K", TMDB="5")]) == {
-        "1": ("tmdb:5", "1"), "2": ("tmdb:5", "2")}
+def test_versions_share_the_tmdb_id(syncs):
+    syncs.run([], [movie("1", Tmdb="5"), movie("2", name="Film 4K", TMDB="5"), movie("3", Tmdb="6")])
+    assert syncs.key("1") == syncs.key("2", "Film 4K") == "tmdb:5"
+    assert syncs.key("3") == "tmdb:6"
 
 
-def test_same_title_with_other_tmdb_id_stays_apart():
-    found = resolve([], [movie("1", Tmdb="5"), movie("2", Tmdb="6")])
-    assert found["1"][0] != found["2"][0]
+def test_imdb_id_joins_the_version_that_has_both(syncs):
+    syncs.run([], [movie("1", Imdb="tt1"), movie("2", Imdb="tt1", Tmdb="5"), movie("3", Imdb="tt9")])
+    assert (syncs.key("1"), syncs.key("2"), syncs.key("3")) == ("tmdb:5", "tmdb:5", "imdb:tt9")
 
 
-def test_imdb_id_joins_the_version_that_has_both():
-    found = resolve([], [movie("1", Imdb="tt1"), movie("2", Imdb="tt1", Tmdb="5"), movie("3", Imdb="tt9")])
-    assert found == {"1": ("tmdb:5", "1"), "2": ("tmdb:5", "2"), "3": ("imdb:tt9", "3")}
+def test_imdb_connection_outlives_the_version_that_had_both(syncs):
+    syncs.run([], [movie("1", Imdb="tt1"), movie("2", Imdb="tt1", Tmdb="5")])
+    syncs.run([played("2")], [movie("1", Imdb="tt1")])
+    assert syncs.key("1") == syncs.key("2") == "tmdb:5"
+    assert syncs.link("2") == "1"
+
+
+def test_contradicting_imdb_connection_is_not_used(syncs):
+    syncs.run([], [movie("1", Imdb="tt1"), movie("2", Imdb="tt1", Tmdb="5"), movie("3", Imdb="tt1", Tmdb="6")])
+    assert syncs.key("1") == "imdb:tt1"
 
 
 @pytest.mark.parametrize("providers", [{}, {"Tmdb": ""}, {"Tmdb": "0"}, {"Tmdb": None}])
-def test_movies_without_provider_id_stay_apart(providers):
-    found = resolve([], [movie("1", **providers), movie("2", **providers)])
-    assert found == {"1": ("item:1", "1"), "2": ("item:2", "2")}
+def test_movies_without_provider_id_stay_apart(syncs, providers):
+    syncs.run([], [movie("1", **providers), movie("2", **providers)])
+    assert (syncs.key("1"), syncs.key("2")) == ("item:1", "item:2")
 
 
-def test_gone_id_matches_title_and_year():
-    found = resolve([played("9", name="film ")], [movie("1", Tmdb="5"), movie("2", Tmdb="5")])
-    assert found["9"] == ("tmdb:5", "2")
+def test_provider_ids_missing_for_a_while_change_nothing(syncs):
+    syncs.run([], [movie("1", Tmdb="5")]).run([], [movie("1")])
+    assert syncs.key("1") == "tmdb:5"
 
 
-def test_gone_id_can_match_a_movie_without_provider_id():
-    assert resolve([played("9")], [movie("1")])["9"] == ("item:1", "1")
+def test_corrected_metadata_replaces_the_match(syncs):
+    syncs.run([played("1"), played("9")], [movie("1", Tmdb="5")])
+    assert syncs.key("9") == "tmdb:5"
+    syncs.run([played("1")], [movie("1", Tmdb="6")])
+    assert syncs.key("1") == "tmdb:6"
+
+
+# --- IDs that are gone from Emby ---
+
+
+def test_gone_id_matches_title_and_year(syncs):
+    syncs.run([played("9", name="film ")], [movie("1", Tmdb="5"), movie("2", Tmdb="5")])
+    assert syncs.key("9", "film ") == "tmdb:5"
+    assert syncs.link("9", "film ") in ("1", "2")
+
+
+def test_gone_id_can_match_a_movie_without_provider_id(syncs):
+    assert syncs.run([played("9")], [movie("1")]).key("9") == "item:1"
 
 
 @pytest.mark.parametrize("play, library", [
@@ -69,37 +108,72 @@ def test_gone_id_can_match_a_movie_without_provider_id():
     (played("9", name="Other"), [movie("1", Tmdb="5")]),
     (played("9", name=None), [movie("1", Tmdb="5")]),
 ])
-def test_gone_id_without_clear_match_is_left_alone(play, library):
-    assert "9" not in resolve([play], library)
+def test_gone_id_without_clear_match_is_left_alone(syncs, play, library):
+    assert syncs.run([play], library).key("9", play["item_name"], play["year"]) is None
 
 
-def test_gone_id_keeps_its_known_movie_over_the_title():
-    library = [movie("1", Tmdb="6"), movie("2", name="Renamed", Tmdb="5")]
-    assert resolve([played("9")], library, known("9", "tmdb:5"))["9"] == ("tmdb:5", "2")
+def test_title_match_ends_when_it_becomes_ambiguous(syncs):
+    syncs.run([played("9")], [movie("1", Tmdb="5")])
+    syncs.run([played("9")], [movie("1", Tmdb="5"), movie("2", Tmdb="6")])
+    assert syncs.key("9") is None
 
 
-def test_movie_gone_completely_keeps_what_was_known():
-    assert "9" not in resolve([played("9")], [movie("1", name="Other", Tmdb="6")], known("9", "tmdb:5"))
+def test_title_match_does_not_move_to_a_second_movie(syncs):
+    syncs.run([played("9")], [movie("1", Tmdb="5"), movie("2", Tmdb="6")])
+    syncs.run([played("9")], [movie("2", Tmdb="6")])
+    assert syncs.key("9") is None
 
 
-def test_corrected_metadata_replaces_the_match():
-    stored = known("1", "tmdb:5") | known("9", "tmdb:5", "1", "title")
-    assert resolve([played("9")], [movie("1", Tmdb="6")], stored) == {
-        "1": ("tmdb:6", "1"), "9": ("tmdb:6", "1")}
+def test_title_match_ends_when_the_title_no_longer_fits(syncs):
+    syncs.run([played("9")], [movie("1")])
+    syncs.run([played("9")], [movie("1", name="Corrected", Tmdb="6")])
+    assert syncs.key("9") is None
 
 
-def test_unchanged_identities_are_not_returned():
-    stored = known("1", "tmdb:5") | known("2", "tmdb:5") | known("9", "tmdb:5", "1", "title")
-    assert resolve([played("9")], [movie("1", Tmdb="5"), movie("2", Tmdb="5")], stored) == {}
+def test_gone_id_keeps_its_known_movie_over_the_title(syncs):
+    syncs.run([], [movie("9", Tmdb="5")])
+    syncs.run([played("9")], [movie("1", Tmdb="6"), movie("2", name="Renamed", Tmdb="5")])
+    assert (syncs.key("9"), syncs.link("9")) == ("tmdb:5", "2")
 
 
-def test_id_reused_by_another_server_is_not_trusted():
-    library = [movie("1", name="Something else", year=1999, runtime=80, Tmdb="7")]
-    assert resolve([played("1")], library) == {}
+def test_movie_gone_completely_keeps_what_was_known(syncs):
+    syncs.run([], [movie("9", Tmdb="5")]).run([played("9")], [movie("1", name="Other", Tmdb="6")])
+    assert (syncs.key("9"), syncs.link("9")) == ("tmdb:5", "9")
 
 
-def test_renamed_movie_is_still_the_same():
-    assert resolve([played("1", name="Der Film")], [movie("1", Tmdb="5")])["1"] == ("tmdb:5", "1")
+# --- IDs that now mean something else ---
+
+
+@pytest.mark.parametrize("now", [
+    movie("1", name="Something else", year=1999, runtime=80, Tmdb="7"),
+    movie("1", year=1982, runtime=80, Tmdb="7"),  # same title, other year
+    movie("1", name="Something else", runtime=100.5, Tmdb="7"),  # same year, similar length
+])
+def test_id_reused_for_another_movie_is_not_trusted(syncs, now):
+    syncs.run([played("1")], [now])
+    assert syncs.key("1") not in ("tmdb:7", "item:1", None)
+
+
+def test_reused_id_still_finds_the_played_movie_by_title(syncs):
+    syncs.run([played("1")], [movie("1", name="Something else", year=1999, Tmdb="7"), movie("2", Tmdb="5")])
+    assert (syncs.key("1"), syncs.link("1")) == ("tmdb:5", "2")
+
+
+def test_two_movies_played_under_one_id_stay_apart(syncs):
+    syncs.run([played("1", name="Old", year=1990, runtime=90), played("1")], [movie("1", Tmdb="5")])
+    assert syncs.key("1") == "tmdb:5"
+    assert syncs.key("1", "Old", 1990) not in ("tmdb:5", None)
+
+
+@pytest.mark.parametrize("play", [
+    played("1", name="Der Film"),  # renamed, same file
+    played("1", year=2019),  # year corrected, same file
+    played("1", runtime=130),  # file replaced
+    played("1", year=None, runtime=130),
+])
+def test_changed_details_are_still_the_same_movie(syncs, play):
+    syncs.run([play], [movie("1", Tmdb="5")])
+    assert syncs.key("1", play["item_name"], play["year"]) == "tmdb:5"
 
 
 # --- Sync ---
@@ -139,7 +213,7 @@ async def test_sync_groups_old_plays_without_touching_history(db):
     before = await history_rows(db)
     sync = MovieIdentitySync(FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5")]), lambda: db)
     assert await sync.sync() == 3
-    assert await sync.sync() == 0
+    assert await sync.sync() == 0  # nothing left to write
     assert await history_rows(db) == before
     assert (await stats_db.get_item_stats(db, "1"))["all_time"] == {"plays": 3, "duration": 10800}
 
@@ -149,7 +223,7 @@ async def test_alternate_version_missing_from_the_listing_is_looked_up(db):
     emby = FakeEmby([movie("1", Tmdb="5")], unlisted=[movie("2", Tmdb="5")])
     await MovieIdentitySync(emby, lambda: db).sync()
     assert emby.asked == ["2"]
-    assert (await movies_db.get_identities(db))["2"]["link_id"] == "2"
+    assert await movies_db.find_movie(db, "2") == ("tmdb:5", "2")
 
 
 @pytest.mark.parametrize("library", [None, []])
@@ -252,6 +326,28 @@ async def test_series_and_music_are_not_affected(db, period):
     mine = await stats_db.get_user_most_watched(db, "u1", period)
     assert {(m["title"], m["plays"]) for m in mine} == {("Show", 2), ("Song", 2)}
     assert next(m for m in mine if m["title"] == "Show")["poster_id"] == "s1"
+
+
+async def test_plays_of_two_movies_under_one_id_are_counted_apart(db, period):
+    await add_play(db, "1", item_name="Old", year=1990, runtime_ticks=90 * MIN)
+    await add_play(db, "1", day=2)
+    await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5")]), lambda: db).sync()
+    watched = await stats_db.get_most_watched_movies(db, period)
+    assert {(m["item_name"], m["plays"]) for m in watched} == {("Film", 1), ("Old", 1)}
+    assert (await stats_db.get_item_stats(db, "1"))["all_time"]["plays"] == 1
+
+
+async def test_id_that_is_no_longer_a_movie_shows_its_own_plays(db):
+    await MovieIdentitySync(FakeEmby([movie("5", Tmdb="5")]), lambda: db).sync()
+    await MovieIdentitySync(FakeEmby([movie("1", name="Other", Tmdb="6")]), lambda: db).sync()
+    await add_play(db, "5", item_type="Video", item_name="Clip")
+    assert (await stats_db.get_item_stats(db, "5"))["all_time"]["plays"] == 1
+
+
+async def test_movie_never_played_shows_plays_of_its_other_version(db):
+    await add_play(db, "1")
+    await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5")]), lambda: db).sync()
+    assert (await stats_db.get_item_stats(db, "2"))["all_time"]["plays"] == 1
 
 
 # --- Item page ---
