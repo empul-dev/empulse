@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.26
 
 - Pages and graphs load faster, above all with a long history. Statistics are remembered until the next play is recorded, changed or deleted, so they are never out of date.
 - Unwatched: the catalog is loaded from Emby once and kept for five minutes, so paging, sorting and filtering respond at once. New titles can appear there up to five minutes late, and under "Recently Added" up to one minute.
