@@ -2,8 +2,8 @@
     <select id="review-year" aria-label="Year">
         {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}
     </select>
-    <select id="review-lang" aria-label="Language">
-        <option value="de">Deutsch</option>
-        <option value="en">English</option>
+    <select id="review-lang" aria-label="Video language">
+        <option value="de">Video in German</option>
+        <option value="en">Video in English</option>
     </select>
 </div>

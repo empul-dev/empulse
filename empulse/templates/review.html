@@ -6,18 +6,21 @@
 <div class="review-page" id="review" data-user="{{ user_id }}" data-year="{{ year }}">
     <canvas id="review-canvas" width="1080" height="1920" role="img"></canvas>
     <div class="review-actions">
-        <h1 id="review-heading"></h1>
+        <h1>Year in review</h1>
         <p id="review-hint" aria-live="polite"></p>
-        <p id="review-browser" class="review-browser" hidden></p>
+        <p class="review-browser" hidden>Chrome on a computer or on Android is the most reliable browser for creating videos. This one may take longer or leave out the sound.</p>
         {% include "partials/review_menus.html" %}
-        <button id="review-replay" class="settings-btn settings-btn-secondary"></button>
+        <div class="review-row">
+            <button id="review-play" class="settings-btn settings-btn-secondary">Play</button>
+            <button id="review-sound" class="settings-btn settings-btn-secondary">Turn sound on</button>
+        </div>
         <button id="review-video" class="settings-btn settings-btn-primary"></button>
-        <button id="review-save" class="settings-btn settings-btn-secondary" hidden></button>
+        <button id="review-save" class="settings-btn settings-btn-secondary" hidden>Save video</button>
         <button id="review-image" class="settings-btn settings-btn-secondary"></button>
         {% if current_user and current_user.role == 'admin' %}
         <details id="review-titles" class="review-titles" hidden>
-            <summary id="review-titles-summary"></summary>
-            <p id="review-titles-hint"></p>
+            <summary>Hide titles</summary>
+            <p>Uncheck a series or movie to leave it out of the video. The next one takes its place. The hours watched stay the same. This list only has the titles from the video and the ones you have hidden.</p>
             <div id="review-titles-list"></div>
         </details>
         {% endif %}

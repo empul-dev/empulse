@@ -5,21 +5,22 @@
 {% if users %}
 <div class="review-batch" id="reviews" data-year="{{ year }}">
     <div class="review-actions">
-        <h1 data-copy="batch"></h1>
-        <p data-copy="batchHint"></p>
-        <p id="review-browser" class="review-browser" hidden></p>
+        <h1>Years in review</h1>
+        <p>Select people to create their video files one after another. Empulse does not store the files, so share or save them before you close this page.</p>
+        <p>Click Watch to see a review or hide titles. You don't need a video file for that.</p>
+        <p class="review-browser" hidden>Chrome on a computer or on Android is the most reliable browser for creating videos. This one may take longer or leave out the sound.</p>
         {% include "partials/review_menus.html" %}
-        <button id="review-start" class="settings-btn settings-btn-primary" data-copy="makeAll" disabled></button>
+        <button id="review-start" class="settings-btn settings-btn-primary" disabled>Create video files</button>
     </div>
     <figure>
     <table>
         <thead>
             <tr>
-                <th><input type="checkbox" id="review-everyone"></th>
-                <th data-copy="person"></th>
-                <th data-copy="played"></th>
-                <th data-copy="review"></th>
-                <th data-copy="state"></th>
+                <th><input type="checkbox" id="review-everyone" aria-label="Select all"></th>
+                <th>User</th>
+                <th>Watched</th>
+                <th>Review</th>
+                <th>Video file</th>
             </tr>
         </thead>
         <tbody>
@@ -27,12 +28,12 @@
             <tr data-user="{{ user.user_id }}">
                 <td><input type="checkbox" aria-label="{{ user.username }}"></td>
                 <td>{{ user.username }}</td>
-                <td data-seconds="{{ user.seconds }}"></td>
-                <td><a href="/users/{{ user.user_id | urlencode }}/review?year={{ year }}" target="_blank" data-copy="watch"></a></td>
+                <td>{{ "%.0f" | format(user.seconds / 3600) }} h</td>
+                <td><a href="/users/{{ user.user_id | urlencode }}/review?year={{ year }}" target="_blank">Watch</a></td>
                 <td>
                     <span class="review-state"></span>
-                    <button class="review-share settings-btn settings-btn-primary" data-copy="shareShort" hidden></button>
-                    <button class="review-save settings-btn settings-btn-secondary" data-copy="saveShort" hidden></button>
+                    <button class="review-share settings-btn settings-btn-primary" hidden>Share</button>
+                    <button class="review-save settings-btn settings-btn-secondary" hidden>Save</button>
                 </td>
             </tr>
             {% endfor %}

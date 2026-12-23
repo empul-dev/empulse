@@ -142,18 +142,18 @@
             if (!reviewFiles.canShare(file)) { reviewFiles.save(file); return; }
             navigator.share({ files: [file] }).catch(function (e) { if (e.name !== "AbortError") reviewFiles.save(file); });
         },
-        // What the person should know about a finished video before sending it.
-        problems: function (video, copy) {
+        // What the user should know about a finished video before sending it.
+        problems: function (video) {
+            var megabytes = Math.round(video.file.size / 1e6);
             return [
-                video.silent && copy.silent,
-                video.file.type !== "video/mp4" && copy.webm,
-                video.file.size > MAX_SIZE && copy.large(copy.num(video.file.size / 1e6))
+                video.silent && "This video has no sound because this browser cannot create it. Chrome, Edge and Safari can.",
+                video.file.type !== "video/mp4" && "This browser could only create a WebM file. WhatsApp and iPhones often cannot play it. Chrome creates an MP4.",
+                video.file.size > MAX_SIZE && "At " + megabytes + " MB the video is too large for some messengers. Chrome makes it smaller."
             ].filter(Boolean).join(" ");
         },
-        // Chrome, Edge and other Chromium browsers. On an iPhone every browser is Safari underneath.
-        browserHint: function (element, copy) {
-            element.textContent = copy.browser;
-            element.hidden = /Chrome\//.test(navigator.userAgent);
+        // For every browser but Chrome, Edge and the like. On an iPhone every browser is Safari underneath.
+        showBrowserHint: function () {
+            document.querySelector(".review-browser").hidden = /Chrome\//.test(navigator.userAgent);
         }
     };
 })();
