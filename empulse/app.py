@@ -131,6 +131,7 @@ async def _lifespan(app: FastAPI):
     ws_task = None
     poster_cache_task = None
     movie_identity_task = None
+    series_identity_task = None
     update_checker_task = None
 
     try:
@@ -160,8 +161,10 @@ async def _lifespan(app: FastAPI):
             logger.info("Session poller started")
 
             from empulse.movie_identity import MovieIdentitySync
+            from empulse.series_identity import SeriesIdentitySync
 
             movie_identity_task = asyncio.create_task(MovieIdentitySync(emby_client, get_db).run())
+            series_identity_task = asyncio.create_task(SeriesIdentitySync(emby_client, get_db).run())
 
             from empulse.emby.websocket import EmbyWebSocket
 
@@ -184,7 +187,7 @@ async def _lifespan(app: FastAPI):
         tasks = [
             task for task in (
                 poller_task, ws_task, poster_cache_task,
-                update_checker_task, movie_identity_task,
+                update_checker_task, movie_identity_task, series_identity_task,
             ) if task is not None
         ]
         for task in tasks:

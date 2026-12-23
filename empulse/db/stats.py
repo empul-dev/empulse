@@ -121,6 +121,10 @@ async def get_most_popular_movies(
     return [dict(r) for r in rows]
 
 
+# In the poster lookups of series, the + keeps SQLite from using the item_type index. It
+# walks started_at instead, which stops at the first match and is many times faster.
+
+
 async def get_most_watched_shows(
     db: aiosqlite.Connection, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
@@ -133,7 +137,7 @@ async def get_most_watched_shows(
                       (
                           SELECT h2.series_id
                           FROM counted_plays h2
-                          WHERE h2.item_type = 'Episode'
+                          WHERE +h2.item_type = 'Episode'
                             AND h2.series_name = h.series_name
                             AND NULLIF(h2.series_id, '') IS NOT NULL
                           ORDER BY h2.started_at DESC
@@ -162,7 +166,7 @@ async def get_most_popular_shows(
                       (
                           SELECT h2.series_id
                           FROM counted_plays h2
-                          WHERE h2.item_type = 'Episode'
+                          WHERE +h2.item_type = 'Episode'
                             AND h2.series_name = h.series_name
                             AND NULLIF(h2.series_id, '') IS NOT NULL
                           ORDER BY h2.started_at DESC
@@ -198,7 +202,7 @@ async def get_watched_series_keys(db: aiosqlite.Connection) -> dict[str, set[str
     cursor = await db.execute(
         """SELECT DISTINCT NULLIF(TRIM(series_id), '') as series_id,
                   NULLIF(TRIM(series_name), '') as series_name
-           FROM history
+           FROM current_history
            WHERE item_type = 'Episode'
              AND (NULLIF(TRIM(series_id), '') IS NOT NULL
                   OR NULLIF(TRIM(series_name), '') IS NOT NULL)"""
@@ -446,7 +450,7 @@ async def get_library_top_items(
                           (
                               SELECT h2.series_id
                               FROM counted_plays h2
-                              WHERE h2.item_type = 'Episode'
+                              WHERE +h2.item_type = 'Episode'
                                 AND h2.series_name = h.series_name
                                 AND NULLIF(h2.series_id, '') IS NOT NULL
                               ORDER BY h2.started_at DESC

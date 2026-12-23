@@ -333,6 +333,15 @@ class TestUndo:
 
 
 class TestLog:
+    async def test_shows_series_under_their_current_name(self, live, repair):
+        await add_play(live, elapsed=210, counted=7500, item_type="Episode", series_id="s1",
+                       series_name="Old", season_number=1, episode_number=2)
+        await live.execute("INSERT INTO series_identity VALUES ('s1', 'Old', 'New')")
+        await live.commit()
+        assert [p.title for p in (await repair.check()).plays] == ["New (S01 · E02)"]
+        done = await repair.repair()
+        assert [c.title for c in await repair.changes(done.id)] == ["New (S01 · E02)"]
+
     async def test_huge_values_do_not_break_the_log(self, live, repair):
         for _ in range(2):
             await add_play(live, elapsed=100, counted=2**63 - 1)

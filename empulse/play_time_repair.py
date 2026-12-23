@@ -109,7 +109,7 @@ def _scan(db: sqlite3.Connection, running_ids: set[int]) -> CheckResult:
     for row in db.execute(
         """SELECT id, user_name, started_at, stopped_at, duration_seconds, paused_seconds,
                   item_name, series_name, season_number, episode_number, year
-           FROM history ORDER BY started_at DESC, id DESC"""
+           FROM current_history ORDER BY started_at DESC, id DESC"""
     ):
         counted = row["duration_seconds"] or 0
         limit = _play_time_limit(row["started_at"], row["stopped_at"], row["paused_seconds"])
@@ -313,7 +313,7 @@ def _changes(db: sqlite3.Connection, repair_id: int) -> list[Change]:
         for row in db.execute(
             """SELECT c.*, h.id, h.user_name, h.started_at, h.item_name, h.series_name,
                       h.season_number, h.episode_number, h.year
-                FROM play_time_changes c LEFT JOIN history h ON h.id = c.history_id
+                FROM play_time_changes c LEFT JOIN current_history h ON h.id = c.history_id
                 WHERE c.repair_id = ?
                 ORDER BY h.id IS NULL, h.started_at DESC, h.id DESC""", [repair_id],
         )

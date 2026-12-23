@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
-from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, stats as stats_db
+from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
 from empulse.period import Period
 from empulse.web.auth import (
@@ -76,6 +76,11 @@ async def user_detail(request: Request, user_id: str):
         "user": user, "user_stats": user_stats,
         "most_watched": most_watched, "history": history_list,
     })
+
+
+# TMDB numbers movies and series separately, so the same ID is a different title in each.
+# Emby's own link is shown for every other type.
+_TMDB_PATHS = {"Movie": "movie", "Series": "tv"}
 
 
 class EmbyStatus(Enum):
@@ -152,6 +157,9 @@ async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> di
 async def item_detail(request: Request, item_id: str, type: str = "", name: str = ""):
     db = get_db()
     as_series = type == "series"
+    if name:
+        # The link can be older than the name the series has now
+        name = await series_db.get_current_name(db, item_id, name)
 
     item_data, status = await _load_item(request, item_id)
     from_history = not item_data
@@ -241,6 +249,8 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
     provider_ids = item_data.get("ProviderIds", {})
     imdb_id = provider_ids.get("Imdb") or provider_ids.get("IMDB") or provider_ids.get("imdb", "")
     tmdb_id = provider_ids.get("Tmdb") or provider_ids.get("TMDB") or provider_ids.get("tmdb", "")
+    tmdb_path = _TMDB_PATHS.get(item_data.get("Type", ""))
+    tmdb_url = f"https://www.themoviedb.org/{tmdb_path}/{tmdb_id}" if tmdb_path and tmdb_id else ""
 
     return templates.TemplateResponse(request, "item.html", {
         "active": "",
@@ -268,7 +278,7 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
         "original_title": original_title,
         "external_urls": external_urls,
         "imdb_id": imdb_id,
-        "tmdb_id": tmdb_id,
+        "tmdb_url": tmdb_url,
         "global_stats": global_stats,
         "user_stats": user_stats,
     })
