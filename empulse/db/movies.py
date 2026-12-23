@@ -14,7 +14,10 @@ class MovieIdentity:
 
     movie_key: str
     link_id: str  # the ID Emby has this movie under now, else the one that was played
-    source: str  # "emby" (by ID), "title" (by title and year) or "none"
+    # "emby": Emby had it under this title and year. "file": Emby has the same file
+    # under another title or year. "title": matched by title and year. "none": another
+    # movie has or had this ID.
+    source: str
     imdb_key: str = ""
     current: bool = False  # this is what Emby has under item_id now
 

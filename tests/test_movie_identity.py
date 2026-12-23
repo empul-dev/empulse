@@ -101,6 +101,28 @@ def test_corrected_title_and_year_keep_the_old_plays(syncs, wrong_match):
     assert syncs.key("1", "Wrong", 1999) == syncs.key("1") == "tmdb:5"
 
 
+@pytest.mark.parametrize("library, expected", [
+    ([], None),  # not known, so it stays on its own
+    ([movie("2", year=1999, runtime=80, Tmdb="7")], "tmdb:7"),
+])
+def test_corrected_movie_does_not_claim_plays_of_its_old_title(syncs, library, expected):
+    file = {"RunTimeTicks": 100 * MIN + 1234567}
+    corrected = played("1", year=1999) | {"runtime_ticks": file["RunTimeTicks"]}
+    gone = played("8", year=1999, runtime=80)
+    for _ in range(3):
+        syncs.run([corrected, gone], [movie("1", year=2019, Tmdb="5") | file, *library])
+        assert syncs.key("1", year=1999) == "tmdb:5"
+        assert syncs.key("8", year=1999) == expected
+
+
+def test_corrected_movie_keeps_its_plays_after_it_is_gone(syncs):
+    file = {"RunTimeTicks": 100 * MIN + 1234567}
+    play = played("1", year=1999) | {"runtime_ticks": file["RunTimeTicks"]}
+    syncs.run([play], [movie("1", year=2019, Tmdb="5") | file])
+    syncs.run([play], [movie("2", year=2019, Tmdb="5")])
+    assert (syncs.key("1", year=1999), syncs.link("1", year=1999)) == ("tmdb:5", "2")
+
+
 def test_corrected_metadata_replaces_the_match(syncs):
     syncs.run([played("1"), played("9")], [movie("1", Tmdb="5")])
     assert syncs.key("9") == "tmdb:5"

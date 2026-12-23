@@ -36,6 +36,11 @@ def _normal(title: str | None) -> str:
     return (title or "").strip().casefold()
 
 
+def _same_title(title: str | None, year: int | None, other_title: str | None, other_year: int | None) -> bool:
+    """Same title, and the same year unless one is unknown."""
+    return _normal(title) == _normal(other_title) != "" and (year == other_year or not year or not other_year)
+
+
 def _is_same_movie(played: dict, item: dict) -> bool:
     """Whether an ID still means what was played under it.
 
@@ -43,12 +48,16 @@ def _is_same_movie(played: dict, item: dict) -> bool:
     identifies the file even if its title and year were corrected, unless it is
     whole minutes and so probably comes from metadata.
     """
-    title = _normal(played["item_name"]) == _normal(item.get("Name")) != ""
-    years = played["year"], item.get("ProductionYear")
-    runtimes = played["runtime_ticks"] or 0, item.get("RunTimeTicks") or 0
-    if runtimes[0] == runtimes[1] != 0:
-        return bool(runtimes[0] % _MINUTE) or title or (years[0] == years[1] and bool(years[0]))
-    return title and (years[0] == years[1] or not all(years))
+    title, year, runtime = item.get("Name"), item.get("ProductionYear"), item.get("RunTimeTicks")
+    if _same_title(played["item_name"], played["year"], title, year):
+        return True
+    if not runtime or runtime != played["runtime_ticks"]:
+        return False
+    return (
+        runtime % _MINUTE != 0
+        or _normal(played["item_name"]) == _normal(title) != ""
+        or (bool(year) and played["year"] == year)
+    )
 
 
 def resolve_identities(
@@ -57,13 +66,13 @@ def resolve_identities(
     """All identities, given everything Emby has right now and what was stored before.
 
     Provider IDs seen once are remembered, because the version that had them may
-    be deleted. Everything else is decided anew each time, so a match ends when
-    the evidence for it does.
+    be deleted, and so is that two movies were played under one ID. Everything
+    else is decided anew each time, so a match ends when the evidence for it does.
     """
     items = {str(item["Id"]): item for item in library}
     pks = {i: (i, m.get("Name") or "", m.get("ProductionYear") or 0) for i, m in items.items()}
     remembered = [
-        row for row in known.values() if row.source == "emby" and not row.movie_key.startswith("item:")
+        row for row in known.values() if row.source in ("emby", "file") and not row.movie_key.startswith("item:")
     ]
     remembered_by_id = defaultdict(list)
     for row in remembered:
@@ -76,8 +85,7 @@ def resolve_identities(
         for old in remembered_by_id[item_id]:
             # Emby can lack some of them for a while, for example during a metadata refresh
             if (
-                _normal(old.title) == _normal(title)
-                and (old.year == year or not old.year or not year)
+                _same_title(old.title, old.year, title, year)
                 and tmdb in ("", old.movie_key)
                 and imdb in ("", old.imdb_key)
             ):
@@ -108,7 +116,7 @@ def resolve_identities(
 
     keys_by_title = defaultdict(set)
     for row in found.values():
-        if row.title and row.year:
+        if row.source == "emby" and row.title and row.year:
             keys_by_title[_normal(row.title), row.year].add(row.movie_key)
 
     for play in played:
@@ -117,7 +125,9 @@ def resolve_identities(
         item = items.get(item_id)
         if item and _is_same_movie(play, item):
             now = found[pks[item_id]]
-            found[pk] = replace(now, title=pk[1], year=pk[2], current=pk == now.pk)
+            if pk != now.pk:
+                # The title it was played under may be another movie's, so it is no evidence
+                found[pk] = replace(now, title=pk[1], year=pk[2], source="file", current=False)
         elif pk not in found:
             keys = keys_by_title.get((_normal(pk[1]), pk[2]), ())
             if len(keys) == 1:
