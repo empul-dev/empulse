@@ -216,6 +216,7 @@ class ActivityProcessor:
         watched = percent >= 80
 
         return {
+            # Last sighting, or the end of playback once the session was removed
             "stopped_at": session["updated_at"],
             "duration_seconds": total_duration,
             "paused_seconds": total_paused,

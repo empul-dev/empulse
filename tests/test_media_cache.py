@@ -1,7 +1,10 @@
 """Item pages and images must survive an Emby outage and the removal of an item."""
 
+import asyncio
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -192,6 +195,21 @@ async def test_unusable_directory_is_logged_once(app_client, emby, tmp_path, cap
     for _ in range(2):
         assert (await app_client.get("/api/img/42")).content == b"poster"
     assert len([r for r in caplog.records if r.name == "empulse.media_cache"]) == 1
+
+
+async def test_reads_do_not_wait_for_hanging_dns_lookups(cache_dir):
+    cache = MediaCache(cache_dir, EMBY_URL)
+    await cache.put_item("42", {"Name": "Film"})
+    loop = asyncio.get_running_loop()
+    release = threading.Event()
+    default = ThreadPoolExecutor(max_workers=1)  # getaddrinfo runs on the default executor
+    loop.set_default_executor(default)
+    hanging = loop.run_in_executor(None, release.wait, 10)
+    try:
+        assert await asyncio.wait_for(cache.get_item("42"), timeout=2) == {"Name": "Film"}
+    finally:
+        release.set()
+        await hanging
 
 
 async def test_memory_database_has_no_cache(tmp_path, monkeypatch):
