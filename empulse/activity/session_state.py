@@ -1,6 +1,8 @@
 import logging
 from datetime import datetime, timezone
 
+from empulse.config import settings
+
 logger = logging.getLogger("empulse.state")
 
 
@@ -10,6 +12,27 @@ class SessionStateTracker:
     def __init__(self):
         self._sessions: dict[str, dict] = {}
 
+    @staticmethod
+    def _gap_limit() -> float:
+        """Longest time in seconds between two sightings that still counts as unbroken."""
+        return max(30, 3 * settings.poll_interval)
+
+    def _active_since_last_sighting(self, existing: dict, data: dict, now: str) -> float:
+        """Seconds of playback between the previous sighting and this one.
+
+        Over a short gap the clock is reliable, while the position also moves on
+        seeks and late resume reports. Over a long one (Emby unreachable) the clock
+        proves nothing, so only time the position backs up is counted.
+        """
+        if existing.get("is_paused"):
+            return 0.0
+        last_seen = datetime.fromisoformat(existing["updated_at"])
+        gap = (datetime.fromisoformat(now) - last_seen).total_seconds()
+        if gap > self._gap_limit():
+            advanced = (data.get("progress_ticks", 0) - existing.get("progress_ticks", 0)) / 10_000_000
+            gap = min(gap, advanced)
+        return max(0.0, gap)
+
     def update_session(self, session_key: str, data: dict) -> str:
         """Update or create a session. Returns the transition: 'new', 'updated', 'paused', 'resumed', or 'unchanged'."""
         now = datetime.now(timezone.utc).isoformat()
@@ -18,6 +41,7 @@ class SessionStateTracker:
             data["started_at"] = now
             data["updated_at"] = now
             data["paused_seconds"] = 0
+            data["active_seconds"] = 0.0
             data["start_progress_ticks"] = data.get("progress_ticks", 0)
             data["pause_events"] = []
             data["history_id"] = None
@@ -66,6 +90,10 @@ class SessionStateTracker:
             data["pause_start_ticks"] = existing.get("pause_start_ticks")
             transition = "updated"
 
+        # Float on purpose: truncating on every poll would lose time
+        data["active_seconds"] = (
+            existing.get("active_seconds", 0.0) + self._active_since_last_sighting(existing, data, now)
+        )
         data["started_at"] = existing["started_at"]
         data["start_progress_ticks"] = existing.get("start_progress_ticks", 0)
         data["updated_at"] = now
@@ -80,17 +108,25 @@ class SessionStateTracker:
         """Remove and return a session (playback stopped)."""
         session = self._sessions.pop(session_key, None)
         if session:
+            ended = datetime.now(timezone.utc)
+            last_seen = datetime.fromisoformat(session["updated_at"])
+            tail = (ended - last_seen).total_seconds()
+            if tail > self._gap_limit():
+                # Emby was unreachable; nothing shows that playback went on
+                ended = last_seen
+            elif not session.get("is_paused"):
+                session["active_seconds"] = session.get("active_seconds", 0.0) + max(0.0, tail)
+            session["updated_at"] = ended.isoformat()
             # Finalize any ongoing pause
             if session.get("pause_start"):
-                now = datetime.now(timezone.utc)
                 pause_start = datetime.fromisoformat(session["pause_start"])
-                pause_dur = (now - pause_start).total_seconds()
+                pause_dur = (ended - pause_start).total_seconds()
                 session["paused_seconds"] = session.get("paused_seconds", 0) + int(pause_dur)
                 # Record the final pause event
                 events = session.get("pause_events", [])
                 events.append({
                     "start": session["pause_start"],
-                    "end": now.isoformat(),
+                    "end": ended.isoformat(),
                     "duration_s": int(pause_dur),
                     "position_ticks": session.get("pause_start_ticks", 0),
                 })
