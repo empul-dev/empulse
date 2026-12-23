@@ -1,6 +1,6 @@
 [project]
 name = "empulse"
-version = "0.2.24"
+version = "0.2.25rc1"
 description = "Activity monitoring for Emby Server"
 requires-python = ">=3.11"
 dependencies = [
