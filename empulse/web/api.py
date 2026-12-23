@@ -10,12 +10,13 @@ import time
 from urllib.parse import quote
 
 import httpx
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
 from empulse.db import history as history_db, stats as stats_db, users as users_db
+from empulse.emby import cache as emby_cache
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.web.deps import (
@@ -414,8 +415,15 @@ class EmbyImageError(Exception):
     """Emby could not be asked for an image, as opposed to not having one."""
 
 
+def _image_client(app: FastAPI) -> httpx.AsyncClient:
+    """One for all images: a new client loads every CA certificate and opens a connection."""
+    if not hasattr(app.state, "image_client"):
+        app.state.image_client = httpx.AsyncClient()
+    return app.state.image_client
+
+
 async def _fetch_emby_image(
-    path: str, width: int, retries: int = 1, timeout: float = 10
+    app: FastAPI, path: str, width: int, retries: int = 1, timeout: float = 10
 ) -> tuple[bytes, str] | None:
     """Fetch an image from Emby. Returns (content, content_type), or None if Emby has no such image.
 
@@ -425,12 +433,12 @@ async def _fetch_emby_image(
         if attempt:
             await asyncio.sleep(1)
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                r = await client.get(
-                    f"{settings.emby_url.rstrip('/')}{path}",
-                    params={"maxWidth": str(width)},
-                    headers={"X-Emby-Token": settings.emby_api_key},
-                )
+            r = await _image_client(app).get(
+                f"{settings.emby_url.rstrip('/')}{path}",
+                params={"maxWidth": str(width)},
+                headers={"X-Emby-Token": settings.emby_api_key},
+                timeout=timeout,
+            )
         except Exception as e:
             error = type(e).__name__
             continue
@@ -447,6 +455,8 @@ async def _fetch_emby_image(
     raise EmbyImageError(error)
 
 
+AVATAR_SECONDS = 3600
+MAX_AVATARS = 1000
 IMAGE_WARNING_INTERVAL = 60  # one page load during an outage can fail dozens of times
 _last_image_warning = -math.inf
 
@@ -482,8 +492,8 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
     unreachable = False
     try:
         # With a copy at hand, don't let a page full of posters wait for a dead server
-        image = await (_fetch_emby_image(path, width, retries=0, timeout=3) if saved
-                       else _fetch_emby_image(path, width))
+        image = await (_fetch_emby_image(request.app, path, width, retries=0, timeout=3) if saved
+                       else _fetch_emby_image(request.app, path, width))
     except EmbyImageError as e:
         _warn_image_failed(item_id, e)
         image, unreachable = None, True
@@ -526,12 +536,16 @@ async def backdrop_proxy(request: Request, item_id: str):
 
 
 @router.get("/img/user/{user_id}")
-async def user_image_proxy(user_id: str, name: str = Query("")):
+async def user_image_proxy(request: Request, user_id: str, name: str = Query("")):
     """Proxy Emby user images, with generated avatar fallback."""
     if not _validate_id(user_id):
         return Response(content=b"", status_code=400)
     try:
-        image = await _fetch_emby_image(f"/Users/{user_id}/Images/Primary", 80)
+        image = await emby_cache.remember(
+            request.app, ("avatar", user_id), AVATAR_SECONDS,
+            lambda: _fetch_emby_image(request.app, f"/Users/{user_id}/Images/Primary", 80),
+            limit=MAX_AVATARS,
+        )
     except EmbyImageError as e:
         _warn_image_failed(user_id, e)
         image = None
@@ -606,7 +620,7 @@ async def recently_added(request: Request, limit: int = 10, item_type: str = "")
         )
     limit = max(1, min(limit, 20))
     try:
-        items = await emby_client.get_recently_added(limit=limit, item_type=item_type)
+        items = await emby_cache.get_recently_added(emby_client, limit=limit, item_type=item_type)
     except Exception as e:
         logger.error(f"Recently added fetch failed: {e}")
         items = []

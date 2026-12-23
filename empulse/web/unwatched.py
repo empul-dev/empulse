@@ -6,13 +6,13 @@ from fastapi import Request
 
 from empulse import database
 from empulse.db import libraries as libraries_db, stats as stats_db
+from empulse.emby import cache as emby_cache
 from empulse.emby.client import LIBRARY_ITEM_TYPES, DEFAULT_ITEM_TYPES
 
 logger = logging.getLogger("empulse.unwatched")
 
 DEFAULT_PAGE_SIZE = 48
 MAX_PAGE_SIZE = 100
-CATALOG_PAGE_SIZE = 200
 VALID_SORTS = {"name_asc", "name_desc", "year_desc", "year_asc", "added_desc"}
 
 
@@ -163,55 +163,40 @@ async def fetch_unwatched_items(
             watched_names.update(_canonical_name(name) for name in watched["series_names"])
 
     matched_by_key: dict[tuple[str, object, str, str], dict] = {}
-    start_index = 0
 
     try:
-        while True:
-            page_data = await emby_client.get_catalog_page(
-                limit=CATALOG_PAGE_SIZE,
-                start_index=start_index,
-                search=normalized_search,
-                parent_id=normalized_library_id,
-                include_item_types=scope["include_item_types"],
-            )
-            catalog_items = page_data.get("items", [])
-            total = int(page_data.get("total", 0) or 0)
-            if not catalog_items:
-                break
+        catalog_items = await emby_cache.get_catalog(
+            emby_client, normalized_search, normalized_library_id, scope["include_item_types"]
+        )
+        for item in catalog_items:
+            item_id = str(item.get("Id", "")).strip()
+            name = (item.get("Name") or "").strip()
+            catalog_type = (item.get("Type") or "").strip()
+            premiere_date = (item.get("PremiereDate") or "")[:10]
+            signature = _item_signature(name, item.get("ProductionYear"), premiere_date, catalog_type)
+            if item_id and item_id in watched_ids:
+                continue
+            if name and _canonical_name(name) in watched_names:
+                continue
 
-            start_index += len(catalog_items)
-            for item in catalog_items:
-                item_id = str(item.get("Id", "")).strip()
-                name = (item.get("Name") or "").strip()
-                catalog_type = (item.get("Type") or "").strip()
-                premiere_date = (item.get("PremiereDate") or "")[:10]
-                signature = _item_signature(name, item.get("ProductionYear"), premiere_date, catalog_type)
-                if item_id and item_id in watched_ids:
-                    continue
-                if name and _canonical_name(name) in watched_names:
-                    continue
-
-                candidate = {
-                    "item_id": item_id,
-                    "name": name or "Unknown item",
-                    "year": item.get("ProductionYear"),
-                    "overview": (item.get("Overview") or "").strip(),
-                    "premiere_date": premiere_date,
-                    "date_created": (item.get("DateCreated") or "")[:10],
-                    "poster_id": item_id,
-                    "catalog_type": catalog_type,
-                    "link": _link_for_item(
-                        {
-                            "item_id": item_id,
-                            "name": name or "Unknown item",
-                            "catalog_type": catalog_type,
-                        }
-                    ),
-                }
-                matched_by_key[signature] = _prefer_item(candidate, matched_by_key.get(signature))
-
-            if (total and start_index >= total) or len(catalog_items) < CATALOG_PAGE_SIZE:
-                break
+            candidate = {
+                "item_id": item_id,
+                "name": name or "Unknown item",
+                "year": item.get("ProductionYear"),
+                "overview": (item.get("Overview") or "").strip(),
+                "premiere_date": premiere_date,
+                "date_created": (item.get("DateCreated") or "")[:10],
+                "poster_id": item_id,
+                "catalog_type": catalog_type,
+                "link": _link_for_item(
+                    {
+                        "item_id": item_id,
+                        "name": name or "Unknown item",
+                        "catalog_type": catalog_type,
+                    }
+                ),
+            }
+            matched_by_key[signature] = _prefer_item(candidate, matched_by_key.get(signature))
     except Exception as exc:
         logger.error("Unwatched items fetch failed: %s", exc)
         return {
