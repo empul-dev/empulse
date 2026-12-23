@@ -66,7 +66,7 @@ No build step. Server-rendered HTML with lightweight client-side enhancements.
 - **Templates:** `templates/` — Jinja2 with `base.html` layout. `EmpulseTemplates` subclass auto-injects `current_user` and `csp_nonce`. `templates/partials/` for htmx-swappable fragments.
 - **CSS:** PicoCSS (CDN) + `static/css/style.css` for custom styles.
 - **JS:** `static/js/app.js` (~384 lines) — auto-reconnecting WebSocket, htmx event handlers, Chart.js rendering. No framework, no bundler.
-- **Static files** served at `/static` via Starlette `StaticFiles`. Cache-busting via `{{ cache_v }}` global (unix timestamp at startup).
+- **Static files** served at `/static` via Starlette `StaticFiles`. Always link them with `{{ asset_url('css/style.css') }}`: browsers keep them until the file changes.
 
 ### Frontend ↔ Backend Communication
 
@@ -184,6 +184,8 @@ NEVER run `git config user.name` or `git config user.email` to change these. If 
 
 - Async throughout — all DB ops, HTTP calls, and route handlers use `async`/`await`
 - Parameterized SQL queries only (no string interpolation)
+- Statistics that need neither the current `series_name` nor `movie_key` read the `recorded_plays` view, others `counted_plays`; `@cached` (`db/cached.py`) remembers their results until the database changes
+- Never read properties of the database connection (such as `db.total_changes`) in the event loop: it can deadlock with the Python SQL functions
 - Database migrations go in `_migrate()` in `database.py` using `ALTER TABLE` with try/except for idempotency
 - Pydantic models for all Emby API responses (`emby/models.py`) and settings (`config.py` using pydantic-settings)
 - Settings loaded from env vars / `.env` file via `empulse/config.py` `settings` singleton

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Pages and graphs load faster, above all with a long history. Statistics are remembered until the next play is recorded, changed or deleted, so they are never out of date.
+- Unwatched: the catalog is loaded from Emby once and kept for five minutes, so paging, sorting and filtering respond at once. New titles can appear there up to five minutes late, and under "Recently Added" up to one minute.
+- User pictures are kept for an hour instead of being requested from Emby for every page.
+- Pages, data, styles and scripts are sent compressed, and browsers keep styles and scripts until they change. This mostly helps outside the local network.
+- History: when sorted by a column, plays that are equal in it keep a fixed order, so no play is shown on two pages.
+- The first start after the update creates new database indexes. They make the database somewhat larger.
+
 ## 0.2.25
 
 - Users: added "Year in review", an animated video of about 45 seconds of a user's year with sound, made for phones (1080×1920). It shows the hours watched, every day of the year as a 3D ring, a countdown of the top five series to the number one, the movies and the time of day the user watches most. Series and movies are kept apart, because a movie rarely reaches the play time of a series. Scenes without enough plays are left out. Admins can create it for any user, viewers for themselves.

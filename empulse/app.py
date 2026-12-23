@@ -1,13 +1,14 @@
 import asyncio
 import logging
 import secrets
-import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pathlib import Path
+from starlette.datastructures import MutableHeaders
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -29,6 +30,14 @@ from empulse.formatting import (
 logger = logging.getLogger("empulse")
 
 BASE_DIR = Path(__file__).parent
+STATIC_DIR = BASE_DIR / "static"
+VERSION = get_version()
+
+
+def asset_url(path: str) -> str:
+    """URL of a static file that changes with the file, so that browsers can keep it."""
+    # The release too, because a package can have the same modification time in every build
+    return f"/static/{path}?v={VERSION}-{(STATIC_DIR / path).stat().st_mtime_ns}"
 
 
 class EmpulseTemplates(Jinja2Templates):
@@ -57,8 +66,8 @@ class EmpulseTemplates(Jinja2Templates):
 
 
 templates = EmpulseTemplates(directory=str(BASE_DIR / "templates"))
-templates.env.globals["cache_v"] = str(int(time.time()))
-templates.env.globals["version"] = get_version()
+templates.env.globals["version"] = VERSION
+templates.env.globals["asset_url"] = asset_url
 
 templates.env.filters["fmt_date"] = format_date
 templates.env.filters["fmt_time"] = format_time
@@ -199,6 +208,60 @@ async def _lifespan(app: FastAPI):
         logger.info("Shutdown complete")
 
 
+class SecurityHeadersMiddleware:
+    """Security headers, the CSP nonce of the request, and browser caching of assets."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        # Generate per-request nonce for CSP script-src
+        nonce = secrets.token_urlsafe(16)
+        scope.setdefault("state", {})["csp_nonce"] = nonce
+        # The URLs in the templates change with the files, see asset_url
+        versioned = scope["path"].startswith("/static/") and scope["query_string"].startswith(b"v=")
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                headers["Content-Security-Policy"] = (
+                    "default-src 'self'; "
+                    f"script-src 'self' 'nonce-{nonce}' https://unpkg.com https://cdn.jsdelivr.net; "
+                    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+                    "font-src 'self' https://fonts.gstatic.com; "
+                    "img-src 'self' data:; "
+                    "connect-src 'self' ws: wss: https://cdn.jsdelivr.net; "
+                    "frame-ancestors 'none'"
+                )
+                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+                if scope["scheme"] == "https":
+                    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+                if versioned and message["status"] in (200, 304):
+                    headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+class CompressionMiddleware(GZipMiddleware):
+    """Compresses everything but downloads, which would only take longer in a local network.
+
+    Images and fonts, which are compressed already, are left alone by GZipMiddleware.
+    """
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith(("/api/backup", "/api/export/")):
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
+
+
 def create_app() -> FastAPI:
     logging.basicConfig(
         level=logging.INFO,
@@ -211,7 +274,7 @@ def create_app() -> FastAPI:
     from empulse.web.media_cache import MediaCache
 
     app.state.media_cache = MediaCache.beside_database(settings.db_path, settings.emby_url)
-    app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     from empulse.web.router import router as web_router
     from empulse.web.api import router as api_router
@@ -247,32 +310,6 @@ def create_app() -> FastAPI:
         secret=settings.secret_key,
     )
 
-    @app.middleware("http")
-    async def security_headers(request, call_next):
-        # Generate per-request nonce for CSP script-src
-        nonce = secrets.token_urlsafe(16)
-        request.state.csp_nonce = nonce
-
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            f"script-src 'self' 'nonce-{nonce}' https://unpkg.com https://cdn.jsdelivr.net; "
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; "
-            "img-src 'self' data:; "
-            "connect-src 'self' ws: wss: https://cdn.jsdelivr.net; "
-            "frame-ancestors 'none'"
-        )
-        response.headers["Permissions-Policy"] = (
-            "camera=(), microphone=(), geolocation=(), payment=()"
-        )
-        if request.url.scheme == "https":
-            response.headers["Strict-Transport-Security"] = (
-                "max-age=31536000; includeSubDomains"
-            )
-        return response
-
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=5)
     return app
