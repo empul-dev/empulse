@@ -2,6 +2,7 @@
 {% block title %}Dashboard — Empulse{% endblock %}
 
 {% block content %}
+{% if review_banner %}{% include "partials/review_banner.html" %}{% endif %}
 <div class="section-header">
     <h2>Activity</h2>
 </div>

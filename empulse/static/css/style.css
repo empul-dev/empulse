@@ -40,6 +40,12 @@
     --subtle-overlay: rgba(255,255,255,0.03);
 }
 
+/* Pico sets these per theme, in blue. */
+:root[data-theme] {
+    --pico-primary-border: var(--accent);
+    --pico-primary-focus: var(--accent-glow);
+}
+
 html[data-theme="dark"] {
     --pico-background-color: var(--bg-primary);
     --pico-card-background-color: var(--bg-card);
@@ -3006,15 +3012,23 @@ html[data-theme="light"] .login-poster-wall {
     pointer-events: all;
 }
 
-.nav-user-menu a {
-    display: block;
-    padding: 0.5rem 0.8rem !important;
-    font-size: 0.84em !important;
+.nav-user-menu button {
+    width: 100%;
+    margin: 0;
+    padding: 0.5rem 0.8rem;
+    border: none;
     border-radius: 5px;
+    background: none;
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 0.84em;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
 }
 
-.nav-user-menu a:hover {
-    background: rgba(255,255,255,0.06);
+.nav-user-menu button:hover {
+    background: var(--hover-overlay);
 }
 
 /* === Theme Toggle === */
@@ -3427,4 +3441,107 @@ img[loading="lazy"] {
     color: #ef5350;
     border-color: #ef5350;
     background: rgba(239, 83, 80, 0.1);
+}
+
+/* Year in review */
+/* The fonts of the video, licences beside the files. */
+@font-face { font-family: 'Big Shoulders Display'; font-weight: 900; font-display: swap; src: url('/static/fonts/big-shoulders-display-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Big Shoulders Display'; font-weight: 900; font-display: swap; src: url('/static/fonts/big-shoulders-display-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Hanken Grotesk'; font-weight: 700; font-display: swap; src: url('/static/fonts/hanken-grotesk-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Hanken Grotesk'; font-weight: 700; font-display: swap; src: url('/static/fonts/hanken-grotesk-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+.review-link { margin-top: 12px; }
+/* The look of the video's opening, but as plain CSS: the dashboard stays open for hours. */
+.review-banner { position: relative; display: flex; align-items: center; gap: 32px; min-height: 190px; margin: 1.5rem 0; padding: 20px 32px; overflow: hidden; border-radius: 12px; background: #07061f; color: #fff; }
+.review-banner[hidden] { display: none; }
+.review-banner > * { position: relative; }
+.review-banner strong { font: 900 clamp(7rem, 17vw, 11.5rem)/0.8 'Big Shoulders Display', Impact, sans-serif; color: #fff; }
+.review-banner p { margin: 0 0 14px; color: #d2ff52; font: 700 clamp(1.2rem, 2.2vw, 1.6rem)/1.2 var(--font-display); }
+.review-banner .settings-btn { padding: 10px 28px; font-size: 1rem; }
+.review-banner button { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: rgba(255, 255, 255, 0.75); font-size: 1.5rem; line-height: 1; }
+.review-banner button:hover { color: #fff; }
+.review-beams { position: absolute !important; inset: 0; background: radial-gradient(circle at 77% -15%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.08) 14%, transparent 26%); }
+.review-beams i { position: absolute; top: -40px; left: 77%; width: 900px; height: 700px; margin-left: -450px; transform-origin: 50% 0; mix-blend-mode: screen; animation: review-beam 14s ease-in-out infinite alternate; }
+.review-beams i:nth-child(1) { --turn: 38deg; background: conic-gradient(from 168deg at 50% 0, transparent, #3a36ff 12deg, transparent 24deg); }
+.review-beams i:nth-child(2) { --turn: 0deg; background: conic-gradient(from 168deg at 50% 0, transparent, #ff3f86 12deg, transparent 24deg); animation-duration: 19s; }
+.review-beams i:nth-child(3) { --turn: -38deg; background: conic-gradient(from 168deg at 50% 0, transparent, #a9cf3f 12deg, transparent 24deg); animation-duration: 23s; }
+/* The most watched titles as a fan of cards in the light; the first one stands in the middle. */
+.review-fan { position: absolute !important; left: 78%; top: 26px; animation: review-float 7s ease-in-out infinite alternate; }
+.review-fan img { --x: 0; --tilt: calc(var(--x) * 8deg); position: absolute; width: 124px; max-width: none; height: 186px; margin-left: -62px; object-fit: cover; border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); opacity: 0; transform: translateY(160px); transition: transform 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15), opacity 0.4s; }
+.review-fan img.in { opacity: 1; transform: translate(calc(var(--x) * 64px), calc(var(--x) * var(--x) * 9px)) rotate(var(--tilt)); }
+.review-banner:hover .review-fan img.in { transform: translate(calc(var(--x) * 64px), calc(var(--x) * var(--x) * 9px - 8px)) rotate(var(--tilt)); }
+.review-fan img:nth-child(1) { z-index: 3; }
+.review-fan img:nth-child(2) { --x: -1; z-index: 2; transition-delay: 0.08s; }
+.review-fan img:nth-child(3) { --x: 1; z-index: 2; transition-delay: 0.16s; }
+.review-fan img:nth-child(4) { --x: -2; z-index: 1; transition-delay: 0.24s; }
+.review-fan img:nth-child(5) { --x: 2; z-index: 1; transition-delay: 0.32s; }
+@keyframes review-float { from { translate: 0 -4px; } to { translate: 0 6px; } }
+/* Less room: the text moves below the year, away from the cards. */
+@media (max-width: 1300px) {
+    .review-banner { flex-direction: column; align-items: flex-start; justify-content: center; gap: 18px; }
+    .review-fan { top: 48px; }
+}
+@media (max-width: 1023px) {
+    .review-fan img:nth-child(n + 4) { display: none; }
+}
+@keyframes review-beam { from { transform: rotate(calc(var(--turn) - 7deg)); } to { transform: rotate(calc(var(--turn) + 7deg)); } }
+.review-page { display: grid; grid-template-columns: auto minmax(220px, 300px); gap: 40px; justify-content: center; align-items: start; padding-top: 24px; }
+.review-page canvas { display: block; height: min(80vh, 860px); width: auto; aspect-ratio: 9 / 16; border-radius: 6px; background: #000; cursor: pointer; }
+.review-actions { display: flex; flex-direction: column; gap: 12px; }
+.review-actions h1 { font-size: 1.6rem; margin: 0; }
+.review-actions p { margin: 0 0 8px; color: var(--text-secondary); font-size: 0.9rem; }
+.review-actions .review-browser { padding-left: 12px; border-left: 3px solid var(--accent); }
+.review-actions select, .review-actions button { margin: 0; width: 100%; }
+.review-actions select { border-color: var(--border); border-radius: 6px; background-color: var(--bg-secondary); color: var(--text-primary); }
+.review-actions select[hidden] { display: none; }
+.review-actions .settings-btn { justify-content: center; text-align: center; padding: 12px 16px; font-size: 0.95rem; }
+/* Pico's check boxes are blue. */
+.review-page, .review-batch { --pico-primary-background: var(--accent); }
+.review-page button[hidden], .review-batch button[hidden] { display: none; }
+.review-page button:disabled, .review-batch button:disabled { opacity: 0.5; cursor: default; }
+.review-row { display: flex; gap: 12px; }
+.review-row #review-year { flex: 0 0 96px; }
+.review-titles { margin: 0; }
+.review-titles summary, .review-titles summary:hover, .review-titles summary:focus { color: var(--text-primary) !important; }
+.review-titles label { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 0.9rem; }
+.review-titles input { flex: none; margin: 0; }
+.review-batch { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 40px; align-items: start; padding-top: 24px; }
+/* Fixed columns, so the table stands still while the texts in it change. */
+.review-batch table { table-layout: fixed; }
+.review-batch .review-check { width: 56px; }
+.review-batch .review-hours, .review-batch .review-action { width: 16%; }
+.review-batch .review-result { width: 38%; }
+.review-batch td button { width: auto; margin: 0 8px 0 0; }
+.review-state { font-variant-numeric: tabular-nums; }
+.review-state:not(:empty) { margin-right: 8px; }
+.review-batch td .review-watch { margin: 0; }
+.review-batch > .review-actions { position: sticky; top: 96px; }
+.review-actions p:empty { display: none; }
+/* Pico makes a dialog as large as the window and centres its content, which cuts off the top of tall content. */
+.review-dialog { display: block; width: fit-content; min-width: 0; height: fit-content; min-height: 0; max-width: 94vw; max-height: 94vh; margin: auto; padding: 0; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); }
+.review-dialog:not([open]) { display: none; }
+.review-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.review-dialog .review-page { padding: 24px; }
+.review-dialog canvas:focus { outline: none; }
+.review-dialog h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.review-actions .review-close { width: auto; padding: 8px 14px; }
+.review-dialog .review-page canvas { height: min(84vh, 800px); }
+@media (max-width: 760px) {
+    .review-banner { padding: 28px 20px 20px; }
+    .review-banner p { max-width: 160px; }
+    .review-fan { left: 82%; top: auto; bottom: 132px; }
+    .review-fan img { width: 84px; height: 126px; margin-left: -42px; }
+    .review-fan img.in, .review-banner:hover .review-fan img.in { transform: translate(calc(var(--x) * 26px), calc(var(--x) * var(--x) * 5px)) rotate(var(--tilt)); }
+    .review-batch { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .review-hours { display: none; }
+    .review-batch th, .review-batch td { padding-left: 8px; padding-right: 8px; }
+    .review-batch .review-check { width: 36px; }
+    .review-batch .review-action { width: 84px; }
+    .review-batch .review-result { width: 148px; }
+    .review-batch > .review-actions { position: static; }
+    .review-dialog .review-page { padding: 16px; }
+    .review-batch td button { margin-right: 4px; padding-left: 12px; padding-right: 12px; }
+    .review-page { grid-template-columns: minmax(0, 420px); gap: 24px; }
+    .review-page canvas { width: 100%; height: auto; }
+    /* leaves room for the buttons */
+    .review-dialog .review-page canvas { width: auto; max-width: 100%; height: 62vh; margin: 0 auto; }
 }

@@ -24,6 +24,7 @@
                 <span class="stat-value" style="font-size:0.85em; color:var(--text-secondary)">{{ user_stats.last_play | fmt_date(display) if user_stats.last_play else "Never" }}</span>
             </div>
         </div>
+        <a class="review-link settings-btn settings-btn-primary" href="/users/{{ user.emby_user_id | urlencode }}/review">Year in review</a>
     </div>
 </div>
 

@@ -39,6 +39,13 @@ class EmbyNowPlayingItem(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class EmbyRatedItem(BaseModel):
+    id: str = Field(alias="Id")
+    community_rating: float | None = Field(alias="CommunityRating", default=None)
+
+    model_config = {"populate_by_name": True}
+
+
 class EmbyPlayState(BaseModel):
     position_ticks: int | None = Field(alias="PositionTicks", default=0)
     is_paused: bool = Field(alias="IsPaused", default=False)

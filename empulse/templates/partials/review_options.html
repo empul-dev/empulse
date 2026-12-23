@@ -1,0 +1,11 @@
+<p id="review-chrome" class="review-browser" hidden>Chrome on a computer or on Android is the most reliable browser for creating videos. This one may take longer or leave out the sound.</p>
+<p id="review-https" class="review-browser" hidden>Without HTTPS, creating a video takes as long as playing it. Keep this tab in front until it is done.</p>
+<div class="review-row">
+    <select id="review-year" aria-label="Year" {% if years | length == 1 %}hidden{% endif %}>
+        {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+    </select>
+    <select id="review-lang" aria-label="Video language">
+        <option value="de">Video in German</option>
+        <option value="en">Video in English</option>
+    </select>
+</div>

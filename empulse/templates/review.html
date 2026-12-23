@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Year in review — Empulse{% endblock %}
+
+{% block content %}
+{% if years %}
+<div class="review-page" id="review" data-user="{{ user_id }}" data-year="{{ year }}">
+    <canvas id="review-canvas" width="1080" height="1920" role="img"></canvas>
+    <div class="review-actions">
+        <h1>Year in review {{ year }}</h1>
+        <p id="review-about" aria-live="polite"></p>
+        {% include "partials/review_options.html" %}
+        {% include "partials/review_controls.html" %}
+        <button id="review-video" class="settings-btn settings-btn-primary"></button>
+        <button id="review-save" class="settings-btn settings-btn-secondary" hidden>Save video</button>
+        <button id="review-image" class="settings-btn settings-btn-secondary"></button>
+        {% include "partials/review_titles.html" %}
+    </div>
+</div>
+{% else %}
+<p class="empty-state">No plays yet, so there is no year to review. It appears here after the first play.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if years %}{% with script = "page" %}{% include "partials/review_scripts.html" %}{% endwith %}{% endif %}
+{% endblock %}

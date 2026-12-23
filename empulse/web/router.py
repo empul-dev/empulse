@@ -20,6 +20,7 @@ from empulse.web.auth import (
     create_session_token, hash_token, COOKIE_NAME, SESSION_MAX_AGE,
 )
 from empulse.web.deps import admin_only, display_tz, require_self_or_admin
+from empulse.web.review import review_banner
 
 logger = logging.getLogger("empulse.router")
 
@@ -28,7 +29,9 @@ router = APIRouter()
 
 @router.get("/")
 async def dashboard(request: Request):
-    return templates.TemplateResponse(request, "dashboard.html", {"active": "dashboard"})
+    return templates.TemplateResponse(request, "dashboard.html", {
+        "active": "dashboard", "review_banner": await review_banner(request, get_db()),
+    })
 
 
 @router.get("/history")

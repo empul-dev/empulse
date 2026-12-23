@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import httpx
 from empulse.config import settings
-from empulse.emby.models import EmbySessionInfo, EmbyUser, EmbyLibrary
+from empulse.emby.models import EmbySessionInfo, EmbyUser, EmbyLibrary, EmbyRatedItem
 
 logger = logging.getLogger("empulse.emby")
 
@@ -193,14 +193,28 @@ class EmbyClient:
         """Those of the given movies that still exist."""
         return await self.get_items_by_id(item_ids, "Movie")
 
-    async def get_items_by_id(self, item_ids: list[str], item_type: str, page_size: int = 100) -> list[dict]:
+    async def get_movie_ratings(self, item_ids: list[str]) -> dict[str, float]:
+        """Community rating (0 to 10) by item ID, for the movies that have one."""
+        items = await self.get_items_by_id(item_ids, "Movie", fields="CommunityRating", timeout=5)
+        rated = [EmbyRatedItem.model_validate(i) for i in items]
+        return {i.id: i.community_rating for i in rated if i.community_rating}
+
+    async def get_items_by_id(
+        self,
+        item_ids: list[str],
+        item_type: str,
+        page_size: int = 100,
+        fields: str = _IDENTITY_FIELDS,
+        timeout: float | None = None,
+    ) -> list[dict]:
         """Those of the given items that still exist and are of this type."""
         ids = [i for i in item_ids if i.isdigit()]  # anything else is not an Emby ID
         items: list[dict] = []
         for start in range(0, len(ids), page_size):
             r = await self._client.get(
                 f"{self.base_url}/Items",
-                params={"Ids": ",".join(ids[start:start + page_size]), "Fields": self._IDENTITY_FIELDS},
+                params={"Ids": ",".join(ids[start:start + page_size]), "Fields": fields},
+                timeout=timeout or httpx.USE_CLIENT_DEFAULT,
             )
             r.raise_for_status()
             items += [i for i in r.json().get("Items", []) if i.get("Type") == item_type]

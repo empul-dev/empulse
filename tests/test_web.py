@@ -66,6 +66,7 @@ async def client():
         with (
             patch("empulse.web.router.get_db", return_value=db),
             patch("empulse.web.api.get_db", return_value=db),
+            patch("empulse.web.review.get_db", return_value=db),
             patch("empulse.database.get_db", return_value=db),
         ):
             transport = ASGITransport(app=app)
@@ -310,6 +311,93 @@ class TestUserScopedHistoryAccess:
         r = await client.get("/users/u1")
         assert r.status_code == 200
         assert "Alice" in r.text
+
+    async def _seed_reviews(self, db):
+        """One movie per user in 2024; the plays have the IDs 1 and 2."""
+        await self._seed_two_users(db)
+        await db.execute("DELETE FROM history")
+        for play_id, user in ((1, "u1"), (2, "u2")):
+            await db.execute(
+                "INSERT INTO history (id, session_key, user_id, user_name, item_id, item_name, item_type, watched,"
+                " started_at, stopped_at, duration_seconds) VALUES (?, ?, ?, ?, 'm1', 'Heat', 'Movie', 1,"
+                " '2024-05-01T20:00:00+00:00', '2024-05-01T22:00:00+00:00', 7200)",
+                [play_id, f"s{play_id}", user, user],
+            )
+        await db.commit()
+
+    @pytest.mark.asyncio
+    async def test_viewer_sees_only_the_own_review(self, client):
+        await self._seed_reviews(client._test_db)
+        assert (await client.put("/api/users/u1/review/hidden/1")).status_code == 204
+        client.cookies.set(COOKIE_NAME, await _create_viewer_session(client._test_db, "u1", "Alice"))
+
+        assert (await client.get("/users/u2/review")).status_code == 403
+        assert (await client.get("/api/users/u2/review?year=2024")).status_code == 403
+        assert (await client.get("/reviews")).status_code == 403
+        assert (await client.put("/api/users/u1/review/hidden/1")).status_code == 403
+        assert (await client.delete("/api/users/u1/review/hidden/1")).status_code == 403
+
+        r = await client.get("/users/u1/review")
+        assert r.status_code == 200
+        assert 'data-year="2024"' in r.text
+        assert "review-titles" not in r.text
+        review = (await client.get("/api/users/u1/review?year=2024")).json()
+        assert (review["username"], review["movie_count"], review["movie_wall"]) == ("Alice", 1, [])
+        assert "hidden" not in review  # what was left out is for admins only
+
+    @pytest.mark.asyncio
+    async def test_admin_hides_titles_per_user(self, client):
+        await self._seed_reviews(client._test_db)
+        hidden = "/api/users/u1/review/hidden/1"
+        assert (await client.put(hidden)).status_code == 204
+        assert (await client.put(hidden)).status_code == 204  # twice is fine
+        assert (await client.put("/api/users/u1/review/hidden/2")).status_code == 404  # a play of u2
+        first = (await client.get("/api/users/u1/review?year=2024")).json()
+        other = (await client.get("/api/users/u2/review?year=2024")).json()
+        assert first["hidden"] == [{"title": "Heat", "play_id": 1}]
+        assert (first["movie_wall"], len(other["movie_wall"])) == ([], 1)
+
+        assert (await client.delete(hidden)).status_code == 204
+        assert (await client.get("/api/users/u1/review?year=2024")).json()["hidden"] == []
+
+    @pytest.mark.asyncio
+    async def test_dashboard_banner_in_december_and_january(self, client):
+        db = client._test_db
+        await self._seed_reviews(db)
+        await db.execute("DELETE FROM history WHERE user_id = 'u2'")
+
+        async def get(path, now):
+            with patch("empulse.web.review.datetime") as clock:
+                clock.now.side_effect = lambda tz: datetime.fromisoformat(now).replace(tzinfo=tz)
+                return await client.get(path)
+
+        async def link(now):
+            page = (await get("/", now)).text
+            return page.partition('id="review-banner"')[2].partition('href="')[2].partition('"')[0]
+
+        assert await link("2024-11-30T23:59:00") == ""
+        assert await link("2024-12-01T00:00:00") == "/reviews?year=2024"
+        assert await link("2025-01-31T23:59:00") == "/reviews?year=2024"
+        assert await link("2025-02-01T00:00:00") == ""
+        assert await link("2025-12-01T00:00:00") == ""  # nobody watched anything that year
+
+        client.cookies.set(COOKIE_NAME, await _create_viewer_session(db, "u1", "Alice"))
+        assert await link("2024-12-24T12:00:00") == "/users/u1/review?year=2024"
+        posters = "/api/review-banner/posters"
+        assert len((await get(posters, "2024-12-24T12:00:00")).json()) == 1
+        assert (await get(posters, "2024-11-24T12:00:00")).json() == []
+        client.cookies.set(COOKIE_NAME, await _create_viewer_session(db, "u2", "Bob"))
+        assert await link("2024-12-24T12:00:00") == ""
+        assert (await get(posters, "2024-12-24T12:00:00")).json() == []
+
+    @pytest.mark.asyncio
+    async def test_reviews_page_lists_users_of_the_year(self, client):
+        assert "No plays yet" in (await client.get("/reviews")).text
+        await self._seed_reviews(client._test_db)
+        r = await client.get("/reviews")
+        assert 'data-user="u1"' in r.text and 'data-user="u2"' in r.text
+        assert (await client.get("/api/users/u1/review?year=2020")).status_code == 404
+        assert "No plays yet" in (await client.get("/users/nobody/review")).text
 
     @pytest.mark.asyncio
     async def test_viewer_gets_403_on_other_users_page(self, client):

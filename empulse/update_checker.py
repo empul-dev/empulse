@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -36,10 +37,12 @@ def _parse_version(v: str) -> tuple[int, ...] | None:
 def _is_newer(latest: str, current: str) -> bool:
     """Return True if latest is strictly newer than current."""
     lat = _parse_version(latest)
-    cur = _parse_version(current)
+    # A test version (0.2.25rc3 or 0.2.25-rc.3) comes right before its release and is never offered itself.
+    release = re.sub(r"-?rc\.?\d+$", "", current.strip())
+    cur = _parse_version(release)
     if lat is None or cur is None:
         return False
-    return lat > cur
+    return lat > cur or (lat == cur and release != current.strip())
 
 
 class UpdateChecker:
