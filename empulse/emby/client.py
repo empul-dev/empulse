@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import httpx
 from empulse.config import settings
-from empulse.emby.models import EmbySessionInfo, EmbyUser, EmbyLibrary
+from empulse.emby.models import EmbySessionInfo, EmbyUser, EmbyLibrary, EmbyRatedItem
 
 logger = logging.getLogger("empulse.emby")
 
@@ -196,7 +196,8 @@ class EmbyClient:
     async def get_movie_ratings(self, item_ids: list[str]) -> dict[str, float]:
         """Community rating (0 to 10) by item ID, for the movies that have one."""
         items = await self.get_items_by_id(item_ids, "Movie", fields="CommunityRating", timeout=5)
-        return {i["Id"]: i["CommunityRating"] for i in items if i.get("CommunityRating")}
+        rated = [EmbyRatedItem.model_validate(i) for i in items]
+        return {i.id: i.community_rating for i in rated if i.community_rating}
 
     async def get_items_by_id(
         self,

@@ -25,7 +25,7 @@ A calendar year in the display timezone, shown in the year in review. A running 
 _Avoid_: period (always ends today), last 365 days
 
 **Daypart**:
-The part of the day in which a user has the most play time: night, dawn, day or dusk.
+The part of the day that describes a user's habit: night, dawn, day or dusk. It is the one with the most play time, except that a third of the time at night already counts as night, because nearly everyone peaks in the evening.
 _Avoid_: viewer type (a viewer is a role)
 
 ## Movies

@@ -182,15 +182,14 @@ async def user_review(request: Request, user_id: str, year: int | None = None):
     years = await review_db.get_review_years(db, user_id, tz)
     if year not in years:
         year = _default_review_year(years, datetime.now(timezone.utc))
-    cursor = await db.execute("SELECT server_name FROM server_info WHERE id = 1")
-    server = await cursor.fetchone()
+    server = await libraries_db.get_server_info(db)
     review = None
     if year is not None:
         review = await review_db.get_year_review(db, user_id, year, tz)
-        movies = review["movies"]
+        movies = review.pop("movies")
         review |= {
             **review_db.movie_highlights(movies, await _movie_ratings(request, movies)),
-            "movies": len(movies),
+            "movie_count": len(movies),
             "username": (user_data or {}).get("username") or "Unknown",
             "server_name": server["server_name"] if server else None,
         }

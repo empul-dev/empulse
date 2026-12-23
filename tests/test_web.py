@@ -313,8 +313,6 @@ class TestUserScopedHistoryAccess:
 
     @pytest.mark.asyncio
     async def test_viewer_gets_403_on_other_users_review(self, client):
-        from empulse.web.auth import COOKIE_NAME
-
         token = await _create_viewer_session(client._test_db, "u1", "Alice")
         client.cookies.set(COOKIE_NAME, token)
         assert (await client.get("/users/u2/review")).status_code == 403
@@ -322,6 +320,7 @@ class TestUserScopedHistoryAccess:
         assert r.status_code == 200
         assert "No plays yet" in r.text
 
+    @pytest.mark.asyncio
     async def test_viewer_gets_403_on_other_users_page(self, client):
         db = client._test_db
         await self._seed_two_users(db)

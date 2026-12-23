@@ -4,7 +4,7 @@
 
 - Users: added "Year in review", an animated video of about 43 seconds of a user's year with sound, made for phones (1080×1920). It shows the hours watched, every day of the year as a 3D ring, the top five series month by month, the number one, the movies and the time of day the user watches most. Series and movies are kept apart, because a movie can never reach the play time of a series. Scenes without enough plays are left out. Admins can create it for any user, viewers for themselves.
 - The video is rendered in the browser as an MP4 of about 14 MB and can be shared from there, for example with WhatsApp, Signal or Telegram, or saved. The final card is also available as an image. German and English.
-- Over plain HTTP the video is recorded in real time instead, and sharing is replaced by a download. Firefox may create videos without sound.
+- Over plain HTTP the video is recorded in real time instead, and sharing is replaced by a download. Chrome on a computer or on Android works best: other browsers get a hint, and the page says so if a finished video has no sound, is no MP4 or is too large for messengers.
 
 ## 0.2.24
 

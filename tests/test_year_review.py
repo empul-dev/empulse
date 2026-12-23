@@ -72,11 +72,44 @@ async def test_series_rank_by_play_time_without_movies(db):
         await _play(db, f"2025-{day}T20:00:00+00:00", 4000, "Episode", item=item, series="Severance", episode=episode)
 
     review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
-    assert [(t["title"], t["episodes"], t["best_day"], t["seconds"]) for t in review["series"]] == [
-        ("Severance", 3, 2, 16000), ("Dark", 1, 1, 9000)
+    assert [(t["title"], t["episodes"], t["seconds"]) for t in review["series"]] == [
+        ("Severance", 3, 16000), ("Dark", 1, 9000)
     ]
     assert review["series"][0]["months"] == [4000, 4000] + [16000] * 10
     assert review["episodes"] == 4
+    assert review["record"] == {"episodes": 2, "title": "Severance"}
+
+
+async def test_record_can_belong_to_a_series_with_less_play_time(db):
+    for day in range(1, 5):
+        await _play(db, f"2025-01-0{day}T20:00:00+00:00", 9000, "Episode", item=f"a{day}", series="Top", episode=day)
+    for episode in range(1, 10):
+        await _play(db, f"2025-02-01T1{episode}:00:00+00:00", 1200, "Episode", item=f"b{episode}", series="Binge",
+                    episode=episode)
+
+    review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
+    assert review["series"][0]["title"] == "Top"
+    assert review["record"] == {"episodes": 9, "title": "Binge"}
+
+    for episode in range(10, 19):
+        await _play(db, f"2025-03-01T{episode}:00:00+00:00", 1200, "Episode", item=f"c{episode}", series="Top",
+                    episode=episode)
+    review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
+    assert review["record"] == {"episodes": 9, "title": "Top"}  # a tie goes to more play time
+
+
+async def test_audio_is_not_watching(db):
+    await _play(db, "2025-01-01T20:00:00+00:00", 7200, "Audio")
+    review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
+    assert (review["seconds"], review["days_active"]) == (0, 0)
+    assert await review_db.get_review_years(db, "u1") == []
+
+
+async def test_skipping_the_credits_every_time_still_counts_every_viewing(db):
+    for month in range(1, 10):
+        await _play(db, f"2025-0{month}-01T20:00:00+00:00", 5904, name="Heat", minutes=120)  # 82 %
+    movies = (await review_db.get_year_review(db, "u1", 2025, "UTC", NOW))["movies"]
+    assert [m["viewings"] for m in movies] == [9]
 
 
 async def test_movie_over_two_evenings_is_one_viewing(db):
@@ -88,7 +121,7 @@ async def test_movie_over_two_evenings_is_one_viewing(db):
     await _play(db, "2025-05-01T20:00:00+00:00", 700, item="m3", name="Tenet", minutes=150, watched=0)
 
     movies = (await review_db.get_year_review(db, "u1", 2025, "UTC", NOW))["movies"]
-    assert {m["title"]: m["viewings"] for m in movies} == {"Dune": 1, "Heat": 2, "Tenet": 0}
+    assert [(m["title"], m["viewings"]) for m in movies] == [("Tenet", 0), ("Heat", 2), ("Dune", 1)]
 
 
 def _movie(title, viewings=1, runtime=6000):
@@ -104,9 +137,9 @@ def test_movie_fact_prefers_rewatched_then_rated_then_longest():
         return found["movie_fact"], [m["title"] for m in found["movie_wall"]]
 
     # A was never finished, so it cannot be the best or the longest one.
-    assert fact([*movies, _movie("D", 3)], ratings) == ({"kind": "again", "value": 3}, ["D", "B", "C", "A"])
-    assert fact(movies, ratings) == ({"kind": "best", "value": 8.1}, ["C", "B", "A"])
-    assert fact(movies, {"B": 5.0}) == ({"kind": "longest", "value": 150}, ["B", "C", "A"])
+    assert fact([*movies, _movie("D", 3)], ratings) == ({"kind": "again", "value": 3, "movie": "D"}, ["D", "B", "C", "A"])
+    assert fact(movies, ratings) == ({"kind": "best", "value": 8.1, "movie": "C"}, ["C", "B", "A"])
+    assert fact(movies, {"B": 5.0}) == ({"kind": "longest", "value": 150, "movie": "B"}, ["B", "C", "A"])
     assert fact([_movie("A", 0)], {}) == (None, ["A"])
     assert fact([], {}) == (None, [])
 

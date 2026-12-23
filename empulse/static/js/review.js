@@ -5,7 +5,7 @@
 
     var W = 1080, H = 1920, M = 84, FPS = 30;
     // Scenes and beats are timed at 120 bpm; PACE stretches picture and sound together.
-    var PACE = 1.2, BEAT = 0.5;
+    var PACE = 1.2, BEAT = 0.5, BAR = 4 * BEAT;
     var DISPLAY = '"Big Shoulders Display", Impact, sans-serif';
     var TEXT = '"Hanken Grotesk", system-ui, sans-serif';
     // Loaded only when a video is made. The version and hash belong together.
@@ -32,7 +32,7 @@
             streak: function (d) { return "Davon " + d + " Tage hintereinander."; },
             race: "Das Rennen um Platz 1", top: "Deine Nummer 1",
             watchedEpisodes: function (n, h) { return num(n) + (n === 1 ? " Folge" : " Folgen") + " in " + h; },
-            record: function (n) { return "Dein Rekord: " + n + " Folgen an einem Tag"; },
+            record: function (n, other) { return "Dein Rekord: " + n + " Folgen " + (other && "„" + other + "“ ") + "an einem Tag"; },
             seen: "hast du geschaut",
             facts: {
                 again: function (n) { return n + "× geschaut"; },
@@ -41,7 +41,7 @@
             },
             inHours: function (n, one) { return n + (one ? " Stunde" : " Stunden"); },
             type: "Dein Typ",
-            types: { night: "Nachteule", dawn: "Frühaufsteher", day: "Tagträumer", dusk: "Abendkino" },
+            dayparts: { night: "Nachteule", dawn: "Frühaufsteher", day: "Tagträumer", dusk: "Abendkino" },
             lines: {
                 night: "Wenn andere schlafen, startest du noch eine Folge.",
                 dawn: "Der erste Kaffee läuft, der erste Film auch.",
@@ -54,6 +54,9 @@
             recording: function (p) { return "Video wird erstellt … " + p + " %"; },
             shareVideo: "Video teilen", saveVideo: "Video speichern", replay: "Mit Ton abspielen",
             waiting: "Die Poster laden noch. Das kann bis zu einer Minute dauern.",
+            browser: "Am zuverlässigsten entsteht das Video in Chrome am Computer oder auf Android. In diesem Browser kann es länger dauern oder keinen Ton haben.",
+            webm: "Dieser Browser hat nur eine WebM-Datei erzeugt. WhatsApp und iPhones spielen sie oft nicht ab, in Chrome entsteht ein MP4.",
+            large: function (mb) { return "Das Video ist mit " + mb + " MB zu groß für manche Messenger. In Chrome wird es kleiner."; },
             silent: "Dieses Video hat keinen Ton, weil der Browser ihn nicht erzeugen kann. Mit Chrome, Edge oder Safari klappt es.",
             noVideo: "Dieser Browser kann kein Video erstellen.", failed: "Video fehlgeschlagen. Nochmal versuchen"
         },
@@ -67,7 +70,7 @@
             streak: function (d) { return d + " of them in a row."; },
             race: "The race for number 1", top: "Your number 1",
             watchedEpisodes: function (n, h) { return num(n) + (n === 1 ? " episode" : " episodes") + " in " + h; },
-            record: function (n) { return "Your record: " + n + " episodes in one day"; },
+            record: function (n, other) { return "Your record: " + n + " episodes " + (other && "of “" + other + "” ") + "in one day"; },
             seen: "is what you watched",
             facts: {
                 again: function (n) { return "Watched " + n + " times"; },
@@ -76,7 +79,7 @@
             },
             inHours: function (n, one) { return n + (one ? " hour" : " hours"); },
             type: "Your type",
-            types: { night: "Night owl", dawn: "Early bird", day: "Daydreamer", dusk: "Prime-timer" },
+            dayparts: { night: "Night owl", dawn: "Early bird", day: "Daydreamer", dusk: "Prime-timer" },
             lines: {
                 night: "When others sleep, you start one more episode.",
                 dawn: "First coffee, first film.",
@@ -89,6 +92,9 @@
             recording: function (p) { return "Creating video … " + p + "%"; },
             shareVideo: "Share video", saveVideo: "Save video", replay: "Play with sound",
             waiting: "The posters are still loading. This can take up to a minute.",
+            browser: "Chrome on a computer or on Android creates the video most reliably. In this browser it can take longer or have no sound.",
+            webm: "This browser could only create a WebM file. WhatsApp and iPhones often cannot play it, Chrome creates an MP4.",
+            large: function (mb) { return "At " + mb + " MB the video is too large for some messengers. Chrome makes it smaller."; },
             silent: "This video has no sound because the browser cannot encode it. Use Chrome, Edge or Safari instead.",
             noVideo: "This browser cannot create a video.", failed: "Video failed. Try again"
         }
@@ -98,7 +104,8 @@
     var canvas = document.getElementById("review-canvas");
     var ctx = canvas.getContext("2d", { alpha: false });
     var C = PALETTES[data.daypart];
-    var series = data.series, movies = data.movie_wall, fact = data.movie_fact;
+    var series = data.series, movies = data.movie_wall;
+    var hasCinema = movies.length >= 3, fact = hasCinema && data.movie_fact;
     var daysInYear = new Date(data.year, 1, 29).getMonth() === 1 ? 366 : 365;
     var gl = null;
     try { gl = createReviewGL(W, H, C, data.daily, data.hourly, daysInYear); } catch (e) { console.warn("Year in review without WebGL:", e); }
@@ -123,7 +130,7 @@
     function round(seconds) { var h = seconds / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); }
     function plural(n, forms) { return forms[n === 1 ? 0 : 1]; }
     function pulse(t) {
-        var bar = t / 2, drums = (bar >= plan.hits[0] && bar < plan.calm) || (bar >= plan.finale && bar < plan.bars - 1);
+        var bar = t / BAR, drums = (bar >= plan.hits[0] && bar < plan.calm) || (bar >= plan.finale && bar < plan.bars - 1);
         return drums ? Math.exp(-5 * (t / BEAT % 1)) : 0;
     }
 
@@ -201,13 +208,15 @@
         ctx.drawImage(gl.canvas, 0, 0, W, H);
         return result;
     }
-    function shade(y, height, strength) {
+    function fade(from, to, y, height) {
         var g = ctx.createLinearGradient(0, y, 0, y + height);
-        g.addColorStop(0, C[0] + (height > 0 && strength < 0 ? "00" : "e6"));
-        g.addColorStop(1, C[0] + (height > 0 && strength < 0 ? "e6" : "00"));
+        g.addColorStop(0, C[0] + from);
+        g.addColorStop(1, C[0] + to);
         ctx.fillStyle = g;
         ctx.fillRect(0, y, W, height);
     }
+    function shadeTop(height) { fade("e6", "00", 0, height); }
+    function shadeBottom(y, height) { fade("00", "e6", y, height); }
     function image(img, x, y, w, h) {
         var scale = Math.max(w / img.width, h / img.height), sw = w / scale, sh = h / scale;
         ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
@@ -282,8 +291,8 @@
             });
             ctx.globalAlpha = 1;
         }
-        shade(0, 640, 1);
-        shade(H - 520, 520, -1);
+        shadeTop(640);
+        shadeBottom(H - 520, 520);
         var line = copy.active(data.days_active);
         text(line, M, 360, fit(line, W - 2 * M, 250), { rise: span(t, 0.1, 0.7) });
         text(copy.activeTail, M, 450, 58, { body: true, rise: span(t, 0.3, 0.9) });
@@ -341,13 +350,14 @@
             return true;
         });
         if (!drawn) image(seriesArt[0].image, 230, 470, 620, 930);
-        shade(0, 520, 1);
-        shade(H - 620, 620, -1);
+        shadeTop(520);
+        shadeBottom(H - 620, 620);
         text(copy.top, W / 2, 330, 170, { align: "center", rise: span(t, 0.1, 0.7), color: C[3] });
         title(top.title, 1590, 180, span(t, 1, 1.6));
         var h = round(top.seconds);
         text(copy.watchedEpisodes(top.episodes, copy.inHours(num(h, 1), h === 1)), W / 2, 1685, 50, { align: "center", body: true, rise: span(t, 1.4, 2) });
-        if (top.best_day > 2) text(copy.record(top.best_day), W / 2, 1765, 50, { align: "center", body: true, color: C[3], rise: span(t, 2, 2.6) });
+        var record = data.record;
+        if (record.episodes > 2) text(copy.record(record.episodes, record.title === top.title ? "" : record.title), W / 2, 1765, 50, { align: "center", body: true, color: C[3], rise: span(t, 2, 2.6) });
     }
 
     // The movies fly up into a wall like in a foyer, then the one with a story steps forward.
@@ -370,22 +380,22 @@
             return true;
         });
         if (!drawn) image(movieArt[0].image, 230, 490, 620, 930);
-        shade(0, 560, 1);
-        shade(H - 760, 460, -1);
+        shadeTop(560);
+        shadeBottom(H - 760, 460);
         ctx.fillStyle = C[0] + "e6";
         ctx.fillRect(0, H - 300, W, 300);
-        var line = num(data.movies) + " " + plural(data.movies, copy.movies);
+        var line = num(data.movie_count) + " " + plural(data.movie_count, copy.movies);
         text(line, W / 2, 300, fit(line, W - 2 * M, 230), { align: "center", color: C[3], rise: span(t, 0.1, 0.7) });
         text(copy.seen, W / 2, 380, 54, { align: "center", body: true, rise: span(t, 0.3, 0.9) });
         if (!fact) return;
-        title(movies[0].title, 1620, 160, span(t, 2.1, 2.7));
+        title(fact.movie, 1620, 160, span(t, 2.1, 2.7));
         text(copy.facts[fact.kind](fact.value), W / 2, 1715, 50, { align: "center", body: true, rise: span(t, 2.4, 3) });
     }
 
-    function type(t) {
+    function daypart(t) {
         field("ECLIPSE", t, 0, ease(t / 2.2));
         // The disc is centred in the shader at 3 % below the middle.
-        var cx = W / 2, cy = H * 0.53, r = 250, label = copy.types[data.daypart];
+        var cx = W / 2, cy = H * 0.53, r = 250, label = copy.dayparts[data.daypart];
         ctx.globalAlpha = gl ? span(t, 1, 1.6) : 0;
         ["0", "6", "12", "18"].forEach(function (h, i) {
             var a = i * Math.PI / 2;
@@ -417,7 +427,7 @@
         var total = round(data.seconds);
         [
             [total, total === 1 ? copy.hour : copy.hours],
-            [data.movies, plural(data.movies, copy.movies)],
+            [data.movie_count, plural(data.movie_count, copy.movies)],
             [data.episodes, plural(data.episodes, copy.episodes)],
             [data.longest_streak, plural(data.longest_streak, copy.inRow)]
         ].filter(function (stat) { return stat[0]; }).forEach(function (stat, i) {
@@ -435,7 +445,7 @@
         });
         if (fact) {
             text(copy.facts[fact.kind](fact.value), M, y + 14, 38, { body: true, color: SOFT, rise: span(t, 1, 1.6) });
-            text(movies[0].title, M, y + 100, 84, { color: C[3], rise: span(t, 1.05, 1.65), min: 0.62 });
+            text(fact.movie, M, y + 100, 84, { color: C[3], rise: span(t, 1.05, 1.65), min: 0.62 });
         }
 
         // The year as a strip, one bar per week.
@@ -448,7 +458,7 @@
             ctx.fillStyle = s ? C[2] : "rgba(255,255,255,0.3)";
             ctx.fillRect(M + i * step, 1710 - h, step - 5, h);
         });
-        text(copy.types[data.daypart], M, 1790, 46, { body: true, rise: span(t, 1.2, 1.8), max: 420 });
+        text(copy.dayparts[data.daypart], M, 1790, 46, { body: true, rise: span(t, 1.2, 1.8), max: 420 });
         if (data.server_name) text(copy.at(data.server_name), W - M, 1790, 46, { align: "right", body: true, color: SOFT, rise: span(t, 1.2, 1.8), max: 470 });
     }
 
@@ -456,14 +466,14 @@
     function draw(seconds) {
         var t = Math.min(seconds / PACE, END - 0.001);
         var i = SCENES.length - 1;
-        while (t < SCENES[i][0]) i--;
-        var current = SCENES[i], local = t - current[0], open = i ? span(local, 0, 0.45) : 1, beat = pulse(t);
+        while (t < SCENES[i].start) i--;
+        var current = SCENES[i], local = t - current.start, open = i ? span(local, 0, 0.45) : 1, beat = pulse(t);
         ctx.globalAlpha = 1;
-        if (open < 1) SCENES[i - 1][1](t - SCENES[i - 1][0], beat);
+        if (open < 1) SCENES[i - 1].paint(t - SCENES[i - 1].start, beat);
         ctx.save();
         if (open < 1) {
             // An iris wipe, the oldest cut in cinema.
-            var x = current[2], y = current[3], r = Math.hypot(Math.max(x, W - x), Math.max(y, H - y)) * open * open;
+            var x = current.x, y = current.y, r = Math.hypot(Math.max(x, W - x), Math.max(y, H - y)) * open * open;
             ctx.fillStyle = C[3];
             ctx.beginPath();
             ctx.arc(x, y, r + 46 * (1 - open), 0, Math.PI * 2);
@@ -472,16 +482,16 @@
             ctx.arc(x, y, r, 0, Math.PI * 2);
             ctx.clip();
         }
-        current[1](local, beat);
+        current.paint(local, beat);
         ctx.restore();
     }
 
     // ---- Timeline -----------------------------------------------------------------------
 
-    // Each scene: start, painter, centre of the iris that opens it. One bar is two seconds.
+    // x and y are the centre of the iris that opens a scene.
     var SCENES = [], bars = 0;
     function scene(length, painter, x, y) {
-        SCENES.push([bars * 2, painter, x, y]);
+        SCENES.push({ start: bars * BAR, paint: painter, x: x, y: y });
         bars += length;
         return bars - length;
     }
@@ -492,14 +502,15 @@
     scene(2, ring, W / 2, H * 0.6);
     if (series.length > 1) scene(2, race, 0, H);
     if (series.length) plan.hits.push(scene(2, winner, W / 2, H * 0.45));
-    if (movies.length >= 3) plan.hits.push(scene(2, cinema, W / 2, H * 0.45));
-    plan.calm = scene(2, type, W / 2, H * 0.53);
+    if (hasCinema) plan.hits.push(scene(2, cinema, W / 2, H * 0.45));
+    plan.calm = scene(2, daypart, W / 2, H * 0.53);
     plan.finale = scene(3, summary, W / 2, H * 0.4);
     plan.bars = bars;
 
-    var END = bars * 2, LENGTH = END * PACE, STILL = (END - 2.5) * PACE;
-    // Messengers such as WhatsApp take 16 MB; the sound needs 128 kbit/s of that.
-    var BITRATE = Math.min(2850000, Math.floor(14.5e6 * 8 / LENGTH) - 128000);
+    var END = bars * BAR, LENGTH = END * PACE, STILL = (END - 2.5) * PACE;
+    // Messengers such as WhatsApp take 16 MB, sound included.
+    var MAX_SIZE = 16e6, SOUND_BITRATE = 128000;
+    var BITRATE = Math.min(2850000, Math.floor(0.9 * MAX_SIZE * 8 / LENGTH) - SOUND_BITRATE);
 
     // ---- Playback and files -------------------------------------------------------------
 
@@ -553,7 +564,7 @@
     async function encodeVideo(progress) {
         var lib = await loadMuxer();
         // High profile everywhere: the library would pick the weaker baseline profile for Safari.
-        var size = { width: W, height: H, bitrate: BITRATE, fullCodecString: "avc1.640028" }, sound = { numberOfChannels: 2, sampleRate: 48000, bitrate: 128000 };
+        var size = { width: W, height: H, bitrate: BITRATE, fullCodecString: "avc1.640028" }, sound = { numberOfChannels: 2, sampleRate: 48000, bitrate: SOUND_BITRATE };
         if (!await lib.canEncodeVideo("avc", size)) return null;
         var output = new lib.Output({ format: new lib.Mp4OutputFormat({ fastStart: "in-memory" }), target: new lib.BufferTarget() });
         var video = new lib.CanvasSource(canvas, { codec: "avc", fullCodecString: size.fullCodecString, bitrate: size.bitrate, keyFrameInterval: 2 });
@@ -586,15 +597,15 @@
 
     // Without HTTPS browsers hide WebCodecs. Recording takes as long as the video, but still works.
     async function recordVideo(progress, context) {
-        var type = window.MediaRecorder && ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
+        var format = window.MediaRecorder && ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
             .find(function (t) { return MediaRecorder.isTypeSupported(t); });
-        if (!type) return null;
+        if (!format) return null;
         await context.resume();
         var speaker = context.createMediaStreamDestination();
         var source = new AudioBufferSourceNode(context, { buffer: await audio() });
         source.connect(speaker);
         var stream = new MediaStream(canvas.captureStream(FPS).getTracks().concat(speaker.stream.getTracks()));
-        var recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: BITRATE }), chunks = [];
+        var recorder = new MediaRecorder(stream, { mimeType: format, videoBitsPerSecond: BITRATE, audioBitsPerSecond: SOUND_BITRATE }), chunks = [];
         recorder.ondataavailable = function (e) { chunks.push(e.data); };
         var stopped = new Promise(function (resolve) { recorder.onstop = resolve; });
         recorder.start();
@@ -605,9 +616,18 @@
             progress(Math.min(100, Math.round(t / LENGTH * 100)));
             return t;
         }, function () { recorder.stop(); });
+        // A hidden tab stops the picture but not the recorder, so both wait until it is back.
+        function follow() {
+            if (recorder.state === "inactive") return;
+            if (document.hidden) { recorder.pause(); context.suspend(); }
+            else { context.resume(); recorder.resume(); }
+        }
+        document.addEventListener("visibilitychange", follow);
+        if (document.hidden) follow();
         await stopped;
+        document.removeEventListener("visibilitychange", follow);
         stop();
-        return new Blob(chunks, { type: type.split(";")[0] });
+        return new Blob(chunks, { type: format.split(";")[0] });
     }
 
     function fileName(ext) {
@@ -670,10 +690,23 @@
         document.querySelectorAll(".review-actions button, .review-actions select").forEach(function (el) { el.disabled = on; });
     }
 
+    // What the person should know about the finished video before sending it.
+    function problems() {
+        return [
+            silent && copy.silent,
+            videoFile.type !== "video/mp4" && copy.webm,
+            videoFile.size > MAX_SIZE && copy.large(num(videoFile.size / 1e6))
+        ].filter(Boolean).join(" ");
+    }
+
     function label() {
         var sharing = canShare(new File([""], "a.png", { type: "image/png" }));
         document.getElementById("review-heading").textContent = copy.heading;
-        document.getElementById("review-hint").textContent = videoFile && silent ? copy.silent : copy.hint;
+        document.getElementById("review-hint").textContent = videoFile ? problems() || copy.hint : copy.hint;
+        // Chrome, Edge and other Chromium browsers. On an iPhone every browser is Safari underneath.
+        var browser = document.getElementById("review-browser");
+        browser.textContent = copy.browser;
+        browser.hidden = /Chrome\//.test(navigator.userAgent);
         document.getElementById("review-image").textContent = sharing ? copy.share : copy.save;
         document.getElementById("review-replay").textContent = copy.replay;
         document.getElementById("review-video").textContent = !videoFile ? copy.make : canShare(videoFile) ? copy.shareVideo : copy.saveVideo;
