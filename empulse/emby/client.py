@@ -268,8 +268,10 @@ class EmbyClient:
         # Errors come as HTML with a stack trace. Without any rows it can also say "Query executed".
         if answer.message and not answer.message.startswith("Query executed"):
             logger.error("Playback Reporting: %s", answer.message)
-            text = answer.message.partition("<pre>")[0].removeprefix("Error Running Query")
-            text = html.unescape(re.sub(r"<[^>]*>", " ", text)).strip()
+            # The text before the stack trace only names the exception
+            reason = re.search(r"<pre>Error: ([^\r\n<]+)", answer.message)
+            text = reason[1] if reason else re.sub(r"<[^>]*>", " ", answer.message.partition("<pre>")[0])
+            text = " ".join(html.unescape(text).split())
             raise PlaybackReportingError(f"Playback Reporting answered with an error: {text[:200]}")
         return [dict(zip(answer.columns, row, strict=True)) for row in answer.results]
 

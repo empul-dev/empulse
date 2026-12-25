@@ -162,7 +162,8 @@ class TestRead:
     @pytest.mark.parametrize("answer, text", [
         (httpx.Response(404), "Playback Reporting is not installed in Emby."),
         (httpx.Response(200, json={"colums": [], "results": [], "message":
-            "Error Running Query</br>no such table: PlaybackActivity<pre>   at SQLitePCL</pre>"}),
+            "Error Running Query</br>Exception of type 'SQLitePCL.pretty.SQLiteException' was thrown."
+            "<pre>Error: no such table: PlaybackActivity\n   at SQLitePCL.pretty</pre>"}),
          "Playback Reporting answered with an error: no such table: PlaybackActivity"),
         (httpx.ConnectError("down"), "Emby could not be reached."),
         (httpx.ReadTimeout("slow"), "Emby could not be reached."),

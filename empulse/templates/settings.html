@@ -240,7 +240,10 @@
     if (new URLSearchParams(location.search).get('import') !== 'review') return;
     history.replaceState(null, '', location.pathname);
     var card = document.getElementById('playback-import');
-    card.scrollIntoView({ block: 'start' });
+    function show() { card.scrollIntoView({ block: 'start' }); }
+    show();
+    // Again when the page has become longer
+    document.getElementById('playback-import-result').addEventListener('htmx:afterSettle', show, { once: true });
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
         card.classList.add('is-marked');
         setTimeout(function() { card.classList.remove('is-marked'); }, 3600);

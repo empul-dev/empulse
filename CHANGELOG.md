@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Settings: added "Import from Playback Reporting". It takes over the plays that this Emby plugin recorded before Empulse was installed, so that history, statistics and the year in review do not start empty. A check shows the plays per user first. Only plays from before the first one Empulse recorded itself are imported, so none counts twice. Importing again only adds what is missing, and a play you deleted does not come back.
+- The progress of imported plays is estimated from their play time and marked with "≈" in the history details. It is unknown if the title is no longer in Emby, and such plays are left out of the completion chart. Live TV and users who are no longer in Emby are not imported.
+- All imported plays can be removed again. A verified backup is created before every import and removal.
+- Dashboard: while there are plays to import, admins see them on a timeline that leads to the import. It can be closed.
 - The supplied `docker-compose.yml` now passes `AUTH_PASSWORD` on to Empulse. Before, the password from `.env` had no effect there.
 
 ## 0.2.26

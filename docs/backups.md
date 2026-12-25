@@ -5,6 +5,7 @@
 | `update-*` | before a different version opens an existing database | the last 3, see `BACKUP_RETENTION` |
 | `repair-*` | before a repair under "Settings > Database Check" | the last one |
 | `deletion-*` | before an admin deletes a user | the last one |
+| `import-*` | before an import from Playback Reporting or its removal | the last one |
 
 They are in `/app/data/backups/empulse.db/`, in the same volume as the database. Keep a copy off the host so you can recover if the volume is lost.
 
@@ -42,7 +43,7 @@ Run the restore command with Empulse 0.2.18 or later. Stop every Empulse contain
 3. Set the earlier version as `image` in `docker-compose.yml`, for example `ghcr.io/empul-dev/empulse:0.2.18`. The `source_version` in the manifest of the backup names it. If it says `legacy`, use the image you ran before the update.
 4. Run `docker compose up -d empulse`.
 
-Skip step 3 for a `repair-*` or `deletion-*` backup. Restoring rolls back all database changes made since the backup, including new plays.
+Skip step 3 for a `repair-*`, `deletion-*` or `import-*` backup. Restoring rolls back all database changes made since the backup, including new plays.
 
 The replaced files stay in an `empulse.db.before-restore-*` directory beside the database. Automatic retention leaves that directory in place. Delete it after you verify the restore.
 
