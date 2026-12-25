@@ -22,7 +22,7 @@ from empulse.activity.processor import LIVE_TV_ITEM_TYPES, MAX_RUNTIMES, WATCHED
 from empulse.activity.session_state import SessionStateTracker
 from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
-from empulse.db.history import OWN_PLAY, SAME_PLAY
+from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, PlaybackReportingError
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
@@ -34,8 +34,6 @@ _TICKS = 10_000_000
 # The plugin updates a running row every 20 seconds, after errors only every 5 minutes.
 _STILL_RUNNING = timedelta(minutes=10)
 _RECENT_SECONDS = 300
-# The plugin exists since 2018. An earlier date comes from a server clock that was wrong.
-_FIRST_YEAR = 2018
 
 _EPISODE = re.compile(r"(?P<series>.*?) - s(?P<season>\d*)e(?P<episode>\d*) - (?P<title>.*)", re.DOTALL)
 _METHOD = re.compile(r"(?P<method>\w+)(?: \(v:(?P<video>\S*) a:(?P<audio>\S*)\))?")
@@ -129,7 +127,7 @@ class ImportCheck:
     plays: list[ImportablePlay]
     live_tv_plays: int  # left out
     removed_user_plays: int  # left out
-    unusable: int  # rows without a user, item, time or play time
+    unusable: int  # rows without a user, item, possible time or play time
 
     @property
     def seconds(self) -> int:
@@ -196,6 +194,7 @@ def _fits(item: EmbyNowPlayingItem, row: PlaybackReportingRow) -> bool:
             return False
         series, season, episode, title = played
         # One of them can change: series are renamed, and new episodes get their title later.
+        # Without numbers, both of the others have to match.
         return sum((
             _normal(series) == _normal(item.series_name),
             None not in (season, episode)
@@ -250,7 +249,7 @@ def _part(row: PlaybackReportingRow) -> _Part | None:
         end = start + timedelta(seconds=total)
     except (ValueError, OverflowError):
         return None
-    if total < 0 or start.year < _FIRST_YEAR:
+    if total < 0 or start.year < FIRST_YEAR:
         return None
     paused = min(max(0, paused), total)
     # The row ID changes when the database is compacted. The time has fractions of a second.

@@ -204,6 +204,11 @@ class TestRead:
 
 
 class TestBoundary:
+    async def test_own_play_with_a_wrong_clock_does_not_set_it(self, live, importer, emby):  # noqa: F811
+        await add_play(live, elapsed=3600, counted=3600, started_at="2000-01-01T00:10:00+00:00")
+        emby.row()
+        assert len((await importer.check()).plays) == 1
+
     async def test_broken_rows_after_it_are_not_counted(self, live, importer, emby):  # noqa: F811
         await add_play(live, elapsed=3600, counted=3600)
         emby.row(START - timedelta(hours=5), PlayDuration=None)

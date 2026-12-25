@@ -6,8 +6,10 @@ from empulse.db.cached import cached
 
 # Playback of the same item by the same user is one play while the breaks are shorter
 SAME_PLAY = timedelta(hours=24)
-# Condition for the plays Empulse recorded itself, which set the import boundary
-OWN_PLAY = "started_at >= '1970' AND id NOT IN (SELECT history_id FROM play_origins)"
+# Neither Empulse nor Playback Reporting is older. An earlier date comes from a clock that was wrong.
+FIRST_YEAR = 2018
+# Condition for the plays Empulse recorded itself, at a possible time. They set the import boundary.
+OWN_PLAY = f"started_at >= '{FIRST_YEAR}' AND id NOT IN (SELECT history_id FROM play_origins)"
 
 
 HISTORY_COLUMNS = frozenset({
