@@ -193,7 +193,7 @@ class TestRead:
             3600, 0, None, None)
 
     @pytest.mark.parametrize("broken", [
-        {"start": "yesterday"}, {"start": ""}, {"UserId": None}, {"ItemId": None}, {"PlayDuration": None},
+        {"start": "yesterday"}, {"start": ""}, {"start": "0001-01-01 00:00:00"}, {"start": "2000-01-01 00:10:00"}, {"UserId": None}, {"ItemId": None}, {"PlayDuration": None},
         {"PlayDuration": "long"}, {"PlayDuration": -5}, {"PlayDuration": 10**15},
     ])
     async def test_broken_rows_are_counted_and_left_out(self, live, importer, emby, broken):  # noqa: F811
@@ -204,6 +204,12 @@ class TestRead:
 
 
 class TestBoundary:
+    async def test_broken_rows_after_it_are_not_counted(self, live, importer, emby):  # noqa: F811
+        await add_play(live, elapsed=3600, counted=3600)
+        emby.row(START - timedelta(hours=5), PlayDuration=None)
+        emby.row(START + timedelta(hours=5), PlayDuration=None)
+        assert (await importer.check()).unusable == 1
+
     async def test_only_what_ended_before_the_first_own_play(self, live, importer, emby):  # noqa: F811
         await add_play(live, elapsed=3600, counted=3600, started_at=START.isoformat())
         await add_play(live, elapsed=3600, counted=3600, started_at=(START + timedelta(days=9)).isoformat())
@@ -357,6 +363,14 @@ class TestNames:
         emby.row(ItemId="5", ItemType="Episode", ItemName="The Show - se - Special")
         [play] = await imported(live, importer)
         assert self.names(play)[:5] == ("Special", "The Show", None, None, None)
+
+    async def test_special_without_numbers_is_not_another_special(self, live, importer, emby):  # noqa: F811
+        emby.episode("5", "The Show", None, None, "Reunion")
+        emby.row(ItemId="5", ItemType="Episode", ItemName="The Show - se - Bloopers")
+        emby.row(ItemId="5", ItemType="Episode", ItemName="The Show - se - Reunion", UserId="ben")
+        found = {p["user_id"]: self.names(p) for p in await imported(live, importer)}
+        assert found["ann"] == ("Bloopers", "The Show", None, None, None, None, 0)
+        assert found["ben"] == ("Reunion", "The Show", "900", None, None, 2020, 27_000_000_000)
 
     async def test_id_that_belongs_to_another_movie_now(self, live, importer, emby):  # noqa: F811
         emby.row(ItemName="Gone Movie")

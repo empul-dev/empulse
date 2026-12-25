@@ -22,7 +22,7 @@ from empulse.activity.processor import LIVE_TV_ITEM_TYPES, MAX_RUNTIMES, WATCHED
 from empulse.activity.session_state import SessionStateTracker
 from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
-from empulse.db.history import SAME_PLAY
+from empulse.db.history import OWN_PLAY, SAME_PLAY
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, PlaybackReportingError
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
@@ -34,6 +34,8 @@ _TICKS = 10_000_000
 # The plugin updates a running row every 20 seconds, after errors only every 5 minutes.
 _STILL_RUNNING = timedelta(minutes=10)
 _RECENT_SECONDS = 300
+# The plugin exists since 2018. An earlier date comes from a server clock that was wrong.
+_FIRST_YEAR = 2018
 
 _EPISODE = re.compile(r"(?P<series>.*?) - s(?P<season>\d*)e(?P<episode>\d*) - (?P<title>.*)", re.DOTALL)
 _METHOD = re.compile(r"(?P<method>\w+)(?: \(v:(?P<video>\S*) a:(?P<audio>\S*)\))?")
@@ -196,7 +198,8 @@ def _fits(item: EmbyNowPlayingItem, row: PlaybackReportingRow) -> bool:
         # One of them can change: series are renamed, and new episodes get their title later.
         return sum((
             _normal(series) == _normal(item.series_name),
-            (season, episode) == (item.parent_index_number, item.index_number),
+            None not in (season, episode)
+            and (season, episode) == (item.parent_index_number, item.index_number),
             _normal(title) == _normal(item.name),
         )) >= 2
     if item.type == "Audio":  # Artist - Song (Album)
@@ -247,7 +250,7 @@ def _part(row: PlaybackReportingRow) -> _Part | None:
         end = start + timedelta(seconds=total)
     except (ValueError, OverflowError):
         return None
-    if total < 0:
+    if total < 0 or start.year < _FIRST_YEAR:
         return None
     paused = min(max(0, paused), total)
     # The row ID changes when the database is compacted. The time has fractions of a second.
@@ -258,10 +261,9 @@ def _part(row: PlaybackReportingRow) -> _Part | None:
 def _boundary(db: sqlite3.Connection, now: datetime) -> datetime:
     """The import boundary: the start of the earliest play that Empulse recorded itself, or now."""
     [first] = db.execute(
-        """SELECT MIN(started_at) FROM (
-               SELECT started_at FROM history
-               WHERE started_at >= '1970' AND id NOT IN (SELECT history_id FROM play_origins)
-               UNION ALL SELECT started_at FROM deleted_plays_start)"""
+        f"""SELECT MIN(started_at) FROM (
+               SELECT started_at FROM history WHERE {OWN_PLAY}
+               UNION ALL SELECT started_at FROM deleted_own_plays_start)"""
     ).fetchone()
     if first is None:
         return now
@@ -289,10 +291,11 @@ def _find(db: sqlite3.Connection, source: _Source) -> ImportCheck:
     known = {r[0] for r in db.execute("SELECT origin FROM play_origins")}
     parts: dict[str, _Part] = {}
     unusable = 0
+    limit = boundary.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     for row in source.rows:
         part = _part(row)
         if part is None:
-            unusable += 1
+            unusable += not row.started_at or row.started_at < limit
         elif part.start < boundary + SAME_PLAY and part.origin not in known:
             twin = parts.get(part.origin)
             if not twin or part.played > twin.played:

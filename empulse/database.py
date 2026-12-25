@@ -228,7 +228,7 @@ CREATE INDEX IF NOT EXISTS idx_play_origins_history ON play_origins(history_id);
 
 -- Start of the earliest play Empulse recorded itself among those that were deleted. Without it,
 -- the import boundary would move and an import could bring deleted plays back.
-CREATE TABLE IF NOT EXISTS deleted_plays_start (
+CREATE TABLE IF NOT EXISTS deleted_own_plays_start (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     started_at TEXT NOT NULL
 );

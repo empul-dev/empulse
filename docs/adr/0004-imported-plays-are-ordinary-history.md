@@ -5,6 +5,7 @@ Plays from Playback Reporting go into `history` like any other play, so every st
 - A row is identified by its start time, user and item. Its row ID in the plugin changes when that database is compacted.
 - The origin of a play an admin deleted stays, also when all imports are removed, so another import does not bring it back. Deleting a removed user deletes it.
 - Only plays before the import boundary are imported, instead of comparing both sources play by play: Empulse and the plugin split and time plays differently, so a comparison would count some of them twice.
-- The boundary stays where it is when the earliest play is deleted: `deleted_plays_start` keeps its time. Otherwise an import could bring the deleted play back.
+- The boundary stays where it is when the earliest play is deleted: `deleted_own_plays_start` keeps its time. Otherwise an import could bring the deleted play back.
 - A later import never changes plays that are there already. A row the plugin gained in the meantime becomes a play of its own, even if it continues an imported one.
+- An imported play that the user continued within a day, so that Empulse recorded the rest, is not imported again after the imports were removed: by then it runs past the boundary.
 - A play Empulse records itself never continues an imported one. Otherwise removing the import would take it along.
