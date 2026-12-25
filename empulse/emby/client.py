@@ -246,6 +246,7 @@ class EmbyClient:
         rows: list[PlaybackReportingRow] = []
         while True:
             last_id = rows[-1].row_id if rows else 0
+            # The plugin takes no parameters. A number and a formatted time cannot break the query.
             page = await self._query_playback_reporting(
                 f"SELECT rowid AS row_id, {started} AS started_at, {columns} FROM PlaybackActivity "
                 f"WHERE rowid > {last_id} AND ({started} <= '{limit}' OR {started} IS NULL) "

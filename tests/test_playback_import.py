@@ -219,6 +219,36 @@ class TestBoundary:
         emby.row(START - timedelta(minutes=10), minutes=20)
         assert (await importer.check()).plays == []
 
+    async def test_play_that_continues_after_it_is_left_out(self, live, importer, emby):  # noqa: F811
+        await add_play(live, elapsed=3600, counted=3600)
+        emby.row(START - timedelta(minutes=40), minutes=30)
+        emby.row(START + timedelta(minutes=5), minutes=30)
+        emby.row(START - timedelta(hours=30), minutes=30, UserId="ben")
+        emby.row(START + timedelta(minutes=5), minutes=30, UserId="ben")  # more than a day later
+        assert [p.user_id for p in (await importer.check()).plays] == ["ben"]
+
+    async def test_deleting_the_first_own_play_does_not_move_it(self, live, importer, emby):  # noqa: F811
+        first = await add_play(live, elapsed=3600, counted=3600)
+        await add_play(live, elapsed=3600, counted=3600, started_at=(START + timedelta(days=9)).isoformat())
+        emby.row(START)
+        await history_db.delete_history(live, first)
+        assert (await importer.check()).plays == []
+        emby.row(START - timedelta(days=3))
+        [play] = [p for p in await imported(live, importer) if p["session_key"] == "playback-reporting"]
+        await history_db.delete_history(live, play["id"])  # not an own play
+        emby.row(START - timedelta(days=2))
+        assert len((await importer.check()).plays) == 1
+
+    async def test_deleting_the_user_of_the_first_own_play_does_not_move_it(
+        self, live, importer, emby, sessions, tmp_path  # noqa: F811
+    ):
+        await add_users(live, "ann", "ben")
+        await add_play(live, elapsed=3600, counted=3600, user_id="ann")
+        emby.row(START + timedelta(days=1), UserId="ben")
+        del emby.users["ann"]
+        await RemovedUsers(tmp_path / "empulse.db", "secret", sessions, importer._client).delete("ann")
+        assert (await importer.check()).plays == []
+
     async def test_imported_plays_do_not_move_it(self, live, importer, emby):  # noqa: F811
         await add_play(live, elapsed=3600, counted=3600)
         emby.row(START - timedelta(days=2))
@@ -355,7 +385,7 @@ class TestLeftOut:
         emby.row(START + timedelta(hours=2), UserId="gone")
         emby.row(ItemType="MusicVideo", ItemId="9")
         found = await importer.check()
-        assert (found.live_tv, found.removed_users, len(found.plays)) == (2, 2, 2)
+        assert (found.live_tv_plays, found.removed_user_plays, len(found.plays)) == (2, 2, 2)
         assert {p["item_type"] for p in await imported(live, importer)} == {"Movie", "MusicVideo"}
 
     async def test_short_plays_are_in_the_history_but_do_not_count(self, live, importer, emby):  # noqa: F811
@@ -534,8 +564,8 @@ def play(user="ann", name="Ann", start=START, minutes=60):
     return ImportablePlay(None, name, [part])
 
 
-def preview(*found, live_tv=0, removed_users=0, unusable=0):
-    return ImportCheck(list(found), live_tv, removed_users, unusable)
+def preview(*found, live_tv=0, removed_user=0, unusable=0):
+    return ImportCheck(list(found), live_tv, removed_user, unusable)
 
 
 async def as_viewer(client):  # noqa: F811
@@ -586,6 +616,13 @@ class TestDashboard:
         assert [(d["imported"], d["own"]) for d in days] == [(2, 0), (0, 0), (0, 1)]
         assert days[-1]["date"] == today.date().isoformat()
 
+    async def test_timeline_covers_more_than_a_year(self, client, service):  # noqa: F811
+        start = datetime.now(timezone.utc) - timedelta(days=500)
+        service.recent_check.return_value = preview(play(start=start))
+        r = await client.get(self.URL)
+        days = json.loads(html.unescape(re.search(r'data-days="([^"]*)"', r.text)[1]))
+        assert len(days) == 501 and days[0]["imported"] == 1
+
     async def test_nothing_is_shown_without_plays_or_plugin(self, client, service):  # noqa: F811
         assert (await client.get(self.URL)).status_code == 204
         service.recent_check.side_effect = ChangeError("Playback Reporting is not installed in Emby.")
@@ -611,7 +648,7 @@ class TestSettings:
     async def test_check(self, client, service):  # noqa: F811
         service.check.return_value = preview(
             play(), play(start=START + timedelta(days=3)), play("ben", "B<b>en", minutes=5),
-            live_tv=11, removed_users=31, unusable=2)
+            live_tv=11, removed_user=31, unusable=2)
         r = await client.get("/api/playback-import/check")
         shown = text(r)
         assert "3 plays can be imported, 2h 5m in total." in shown

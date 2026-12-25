@@ -18,10 +18,11 @@ from pathlib import Path
 
 import httpx
 
-from empulse.activity.processor import LIVE_TV_ITEM_TYPES
+from empulse.activity.processor import LIVE_TV_ITEM_TYPES, MAX_RUNTIMES, WATCHED_PERCENT
 from empulse.activity.session_state import SessionStateTracker
 from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
+from empulse.db.history import SAME_PLAY
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, PlaybackReportingError
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
@@ -30,9 +31,6 @@ from empulse.safe_write import ChangeError, SafeWriter
 logger = logging.getLogger("empulse.playback_import")
 
 _TICKS = 10_000_000
-_SAME_PLAY = timedelta(hours=24)
-_WATCHED_PERCENT = 80
-_MAX_RUNTIMES = 1.5
 # The plugin updates a running row every 20 seconds, after errors only every 5 minutes.
 _STILL_RUNNING = timedelta(minutes=10)
 _RECENT_SECONDS = 300
@@ -78,7 +76,7 @@ class ImportablePlay:
     @property
     def duration_seconds(self) -> int:
         played = sum(p.played for p in self.parts)
-        return min(played, int(self.runtime_ticks / _TICKS * _MAX_RUNTIMES)) if self.runtime_ticks else played
+        return min(played, int(self.runtime_ticks / _TICKS * MAX_RUNTIMES)) if self.runtime_ticks else played
 
     @property
     def percent(self) -> float | None:
@@ -87,7 +85,7 @@ class ImportablePlay:
         return min(100, round(self.duration_seconds * _TICKS / self.runtime_ticks * 100, 1))
 
     def continues_with(self, part: _Part) -> bool:
-        return part.start - self.stopped_at < _SAME_PLAY and (self.percent or 0) < _WATCHED_PERCENT
+        return part.start - self.stopped_at < SAME_PLAY and (self.percent or 0) < WATCHED_PERCENT
 
     def record(self) -> dict:
         """The play as a row of the history."""
@@ -111,7 +109,7 @@ class ImportablePlay:
             "duration_seconds": self.duration_seconds,
             "paused_seconds": sum(p.paused for p in self.parts),
             "percent_complete": percent,
-            "watched": int(percent is not None and percent >= _WATCHED_PERCENT),
+            "watched": int(percent is not None and percent >= WATCHED_PERCENT),
         }
 
 
@@ -127,8 +125,8 @@ class UserTotal:
 @dataclass(frozen=True)
 class ImportCheck:
     plays: list[ImportablePlay]
-    live_tv: int
-    removed_users: int
+    live_tv_plays: int  # left out
+    removed_user_plays: int  # left out
     unusable: int  # rows without a user, item, time or play time
 
     @property
@@ -260,8 +258,10 @@ def _part(row: PlaybackReportingRow) -> _Part | None:
 def _boundary(db: sqlite3.Connection, now: datetime) -> datetime:
     """The import boundary: the start of the earliest play that Empulse recorded itself, or now."""
     [first] = db.execute(
-        "SELECT MIN(started_at) FROM history "
-        "WHERE started_at >= '1970' AND id NOT IN (SELECT history_id FROM play_origins)"
+        """SELECT MIN(started_at) FROM (
+               SELECT started_at FROM history
+               WHERE started_at >= '1970' AND id NOT IN (SELECT history_id FROM play_origins)
+               UNION ALL SELECT started_at FROM deleted_plays_start)"""
     ).fetchone()
     if first is None:
         return now
@@ -293,7 +293,7 @@ def _find(db: sqlite3.Connection, source: _Source) -> ImportCheck:
         part = _part(row)
         if part is None:
             unusable += 1
-        elif part.start < boundary and part.origin not in known:
+        elif part.start < boundary + SAME_PLAY and part.origin not in known:
             twin = parts.get(part.origin)
             if not twin or part.played > twin.played:
                 parts[part.origin] = part
@@ -361,7 +361,8 @@ class PlaybackImport(SafeWriter):
         now = datetime.now(timezone.utc)
         boundary = await run_io(self._read, _boundary, now)
         try:
-            rows = await self._client.get_playback_reporting_rows(boundary)
+            # With the day after it, to notice plays that continue past it
+            rows = await self._client.get_playback_reporting_rows(boundary + SAME_PLAY)
             users, sessions = await asyncio.gather(self._client.get_users(), self._client.get_sessions())
             names = {u.id: u.name for u in users}
             wanted = {

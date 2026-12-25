@@ -35,11 +35,11 @@ _Avoid_: excluded, deleted
 ## Plays
 
 **Imported play**:
-A play that Empulse did not record itself but took over from the Emby plugin Playback Reporting. Its progress is estimated from its play time, and it counts in statistics like any other play.
+A play that Empulse did not record itself but took over from the Emby plugin Playback Reporting. Its progress is estimated from its play time, or unknown without a runtime, and it counts in statistics like any other play.
 _Avoid_: old play, external play
 
 **Import boundary**:
-The start of the earliest play Empulse recorded itself. Only what was played before it is imported, so no play is counted twice.
+The start of the earliest play Empulse recorded itself, also if that play was deleted. Only what was played before it is imported, so no play is counted twice.
 _Avoid_: cutoff, import date
 
 ## Users

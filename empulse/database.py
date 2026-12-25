@@ -226,6 +226,13 @@ CREATE TABLE IF NOT EXISTS play_origins (
 );
 CREATE INDEX IF NOT EXISTS idx_play_origins_history ON play_origins(history_id);
 
+-- Start of the earliest play Empulse recorded itself among those that were deleted. Without it,
+-- the import boundary would move and an import could bring deleted plays back.
+CREATE TABLE IF NOT EXISTS deleted_plays_start (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    started_at TEXT NOT NULL
+);
+
 -- Titles an admin keeps out of a user's year in review, stored as they were played: movie or
 -- series ID with the title, for movies also the year. The identity tables know the current one.
 CREATE TABLE IF NOT EXISTS review_hidden (

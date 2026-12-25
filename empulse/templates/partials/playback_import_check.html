@@ -1,5 +1,5 @@
 {% from "partials/play_time_macros.html" import duration, play_count_label %}
-{% set left_out = found.removed_users + found.live_tv %}
+{% set left_out = found.removed_user_plays + found.live_tv_plays %}
 <p>
     {% if found.plays %}
     {{ play_count_label(found.plays | length) }} can be imported, {{ duration(found.seconds) }} in total.
@@ -9,10 +9,10 @@
     {% else %}
     No plays to import.
     {% endif %}
-    {% if found.removed_users and found.live_tv %}
-    {{ play_count_label(left_out) }} are left out, {{ found.removed_users }} from users no longer in Emby and {{ found.live_tv }} from Live TV.
+    {% if found.removed_user_plays and found.live_tv_plays %}
+    {{ play_count_label(left_out) }} are left out, {{ found.removed_user_plays }} from users no longer in Emby and {{ found.live_tv_plays }} from Live TV.
     {% elif left_out %}
-    {{ play_count_label(left_out) }} from {{ "Live TV" if found.live_tv else "users no longer in Emby" }} {{ "is" if left_out == 1 else "are" }} left out.
+    {{ play_count_label(left_out) }} from {{ "Live TV" if found.live_tv_plays else "users no longer in Emby" }} {{ "is" if left_out == 1 else "are" }} left out.
     {% endif %}
     {% if found.unusable %}
     {{ found.unusable }} row{{ " of the plugin is" if found.unusable == 1 else "s of the plugin are" }} damaged and left out.

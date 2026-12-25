@@ -45,7 +45,7 @@ async def timeline(request: Request, service: PlaybackImport = Depends(get_impor
     tz = display_tz(request)
     first = date.fromisoformat(_local_date(min(p.started_at for p in found.plays).isoformat(), tz))
     today = Period.last(1, tz).last_day
-    period = Period.last((today - first).days + 1, tz)
+    period = Period((today - first).days + 1, tz, today)  # can be longer than the graphs offer
     imported = Counter(
         _local_date(p.started_at.isoformat(), tz) for p in found.plays if p.duration_seconds >= MIN_PLAY_SECONDS
     )
