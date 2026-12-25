@@ -41,14 +41,19 @@ class FakeEmby:
         return httpx.Response(200, content=content, headers={"content-type": content_type})
 
 
-@pytest.fixture
-def emby(client, monkeypatch):  # noqa: F811
-    fake = FakeEmby()
+def answer_requests(monkeypatch, answer):
+    """New HTTP clients get their responses from *answer*."""
     real_client = httpx.AsyncClient
     monkeypatch.setattr(
         httpx, "AsyncClient",
-        lambda **kw: real_client(transport=httpx.MockTransport(fake), **kw),
+        lambda **kw: real_client(transport=httpx.MockTransport(answer), **kw),
     )
+
+
+@pytest.fixture
+def emby(client, monkeypatch):  # noqa: F811
+    fake = FakeEmby()
+    answer_requests(monkeypatch, fake)
 
     async def no_sleep(_):
         pass
@@ -151,8 +156,7 @@ async def test_login_wall_leaves_out_what_is_not_an_image(client, monkeypatch): 
             return httpx.Response(200, html="<h1>Bad gateway</h1>")
         return httpx.Response(200, content=b"poster", headers={"content-type": "image/jpeg"})
 
-    real_client = httpx.AsyncClient
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(answer), **kw))
+    answer_requests(monkeypatch, answer)
     wall = client._test_app.state.poster_cache = PosterWallCache(EmbyClient())
     refreshing = asyncio.create_task(wall.run())
     try:

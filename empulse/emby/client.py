@@ -2,6 +2,7 @@ import asyncio
 import logging
 import ipaddress
 import socket
+from typing import NamedTuple
 from urllib.parse import urlparse
 
 import httpx
@@ -78,6 +79,11 @@ def validate_emby_url() -> None:
             f"'{host}' — the Emby API key would be sent unencrypted over the "
             "internet. Use https:// or set EMBY_ALLOW_INSECURE=1 to override."
         )
+
+
+class Image(NamedTuple):
+    content: bytes
+    content_type: str
 
 
 class EmbyImageError(Exception):
@@ -157,9 +163,9 @@ class EmbyClient:
         return items[0]
 
     async def get_image(
-        self, path: str, width: int, retries: int = 1, timeout: float = 10
-    ) -> tuple[bytes, str] | None:
-        """Fetch an image. Returns (content, content_type), or None if Emby has no such image.
+        self, path: str, width: int, *, retries: int = 1, timeout: float = 10
+    ) -> Image | None:
+        """Fetch an image. None if Emby has no such image.
 
         Raises EmbyImageError, and nothing else, if every attempt failed."""
         error = ""
@@ -182,7 +188,7 @@ class EmbyClient:
                 # e.g. a proxy answering 200 with its own error page
                 error = f"unexpected content type {content_type}"
             else:
-                return r.content, content_type
+                return Image(r.content, content_type)
         raise EmbyImageError(error)
 
     async def get_recently_added(self, limit: int = 10, item_type: str = "") -> list[dict]:
