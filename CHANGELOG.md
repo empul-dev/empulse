@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The supplied `docker-compose.yml` now passes `AUTH_PASSWORD` on to Empulse. Before, the password from `.env` had no effect there.
+- Login page: when a proxy in front of Emby answers with an error page instead of a poster, it is left out of the poster wall. Before, the page was kept and served as if it were a poster.
 
 ## 0.2.26
 

@@ -11,8 +11,7 @@ import time
 from collections.abc import Callable
 from urllib.parse import quote
 
-import httpx
-from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 from empulse.app import templates
 from empulse.config import settings
@@ -20,6 +19,7 @@ from empulse.database import get_db
 from empulse.db import history as history_db, stats as stats_db, users as users_db
 from empulse.db.cached import remember
 from empulse.emby import cache as emby_cache
+from empulse.emby.client import EmbyImageError
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.safe_write import ChangeError
@@ -428,53 +428,6 @@ async def export_history(
     )
 
 
-class EmbyImageError(Exception):
-    """Emby could not be asked for an image, as opposed to not having one."""
-
-
-def _image_client(app: FastAPI) -> httpx.AsyncClient:
-    """One for all images: a new client loads every CA certificate and opens a connection."""
-    if not hasattr(app.state, "image_client"):
-        # Without a limit, or images would wait for the ones that a slow Emby does not answer
-        app.state.image_client = httpx.AsyncClient(
-            limits=httpx.Limits(max_connections=None, max_keepalive_connections=20)
-        )
-    return app.state.image_client
-
-
-async def _fetch_emby_image(
-    app: FastAPI, path: str, width: int, retries: int = 1, timeout: float = 10
-) -> tuple[bytes, str] | None:
-    """Fetch an image from Emby. Returns (content, content_type), or None if Emby has no such image.
-
-    Raises EmbyImageError if every attempt failed."""
-    error = ""
-    for attempt in range(1 + retries):
-        if attempt:
-            await asyncio.sleep(1)
-        try:
-            r = await _image_client(app).get(
-                f"{settings.emby_url.rstrip('/')}{path}",
-                params={"maxWidth": str(width)},
-                headers={"X-Emby-Token": settings.emby_api_key},
-                timeout=timeout,
-            )
-        except Exception as e:
-            error = type(e).__name__
-            continue
-        if r.status_code == 404:
-            return None
-        content_type = r.headers.get("content-type", "image/jpeg").partition(";")[0].strip().lower()
-        if r.status_code != 200:
-            error = f"HTTP {r.status_code}"
-        elif not content_type.startswith("image/"):
-            # e.g. a proxy answering 200 with its own error page
-            error = f"unexpected content type {content_type}"
-        else:
-            return r.content, content_type
-    raise EmbyImageError(error)
-
-
 AVATAR_SECONDS = 3600
 MAX_AVATARS = 1000
 IMAGE_WARNING_INTERVAL = 60  # one page load during an outage can fail dozens of times
@@ -504,6 +457,7 @@ def _image_response(content: bytes, content_type: str, max_age: int = 86400) -> 
 async def _cached_emby_image(request: Request, item_id: str, kind: str, width: int) -> Response:
     """Serve an item image from Emby, falling back to a saved copy of any age."""
     cache = request.app.state.media_cache
+    emby_client = request.app.state.emby_client
     saved = await cache.get_image(kind, item_id, width)
     if saved and saved.fresh:
         return _image_response(saved.content, saved.content_type)
@@ -512,8 +466,8 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
     unreachable = False
     try:
         # With a copy at hand, don't let a page full of posters wait for a dead server
-        image = await (_fetch_emby_image(request.app, path, width, retries=0, timeout=3) if saved
-                       else _fetch_emby_image(request.app, path, width))
+        image = await (emby_client.get_image(path, width, retries=0, timeout=3) if saved
+                       else emby_client.get_image(path, width))
     except EmbyImageError as e:
         _warn_image_failed(item_id, e)
         image, unreachable = None, True
@@ -563,7 +517,7 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
     try:
         image = await emby_cache.remember_for(
             request.app, ("avatar", user_id), AVATAR_SECONDS,
-            lambda: _fetch_emby_image(request.app, f"/Users/{user_id}/Images/Primary", 80),
+            lambda: request.app.state.emby_client.get_image(f"/Users/{user_id}/Images/Primary", 80),
             limit=MAX_AVATARS,
         )
     except EmbyImageError as e:

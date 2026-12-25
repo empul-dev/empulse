@@ -11,8 +11,11 @@ import httpx
 import pytest
 
 from empulse.db import history as history_db
+from empulse.emby import client as client_mod
+from empulse.emby.client import EmbyClient
 from empulse.web import api as api_mod, router as router_mod
 from empulse.web.media_cache import MediaCache
+from empulse.web.poster_cache import PosterWallCache
 from tests.test_web import client  # noqa: F401
 
 EMBY_URL = "http://localhost:8096"
@@ -39,19 +42,20 @@ class FakeEmby:
 
 
 @pytest.fixture
-def emby(monkeypatch):
+def emby(client, monkeypatch):  # noqa: F811
     fake = FakeEmby()
     real_client = httpx.AsyncClient
     monkeypatch.setattr(
-        api_mod.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         lambda **kw: real_client(transport=httpx.MockTransport(fake), **kw),
     )
 
     async def no_sleep(_):
         pass
 
-    monkeypatch.setattr(api_mod.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(client_mod.asyncio, "sleep", no_sleep)
     monkeypatch.setattr(api_mod, "_last_image_warning", float("-inf"))
+    client._test_app.state.emby_client = EmbyClient()
     return fake
 
 
@@ -137,13 +141,72 @@ async def test_avatar_falls_back_to_generated_image(app_client, emby):
     assert ">A</text>" in r.text
 
 
+async def test_login_wall_leaves_out_what_is_not_an_image(client, monkeypatch):  # noqa: F811
+    """These routes need no login, so an error page of a proxy must not end up there."""
+
+    def answer(request):
+        if request.url.path == "/Items":
+            return httpx.Response(200, json={"Items": [{"Id": "1"}, {"Id": "2"}]})
+        if request.url.path == "/Items/1/Images/Primary":
+            return httpx.Response(200, html="<h1>Bad gateway</h1>")
+        return httpx.Response(200, content=b"poster", headers={"content-type": "image/jpeg"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(answer), **kw))
+    wall = client._test_app.state.poster_cache = PosterWallCache(EmbyClient())
+    refreshing = asyncio.create_task(wall.run())
+    try:
+        async with asyncio.timeout(2):
+            while not wall.item_ids:
+                await asyncio.sleep(0)
+    finally:
+        refreshing.cancel()
+
+    assert (await client.get("/api/random-posters")).json() == ["2"]
+    assert (await client.get("/api/login-posters/2")).content == b"poster"
+    assert (await client.get("/api/login-posters/1")).status_code == 404
+
+
+async def test_images_that_hang_do_not_hold_up_other_requests(monkeypatch):
+    """Over real connections, because a mock transport has no limit on them."""
+    hanging = []  # referenced, or Python would close the connections
+
+    async def answer(reader, writer):
+        request = await reader.readuntil(b"\r\n\r\n")
+        if b"/Images/" in request:
+            hanging.append(writer)
+            return
+        writer.write(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n[]")
+
+    server = await asyncio.start_server(answer, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    monkeypatch.setattr(client_mod.settings, "emby_url", f"http://127.0.0.1:{port}")
+    emby_client = EmbyClient()
+    images = [asyncio.create_task(emby_client.get_image(f"/Items/{i}/Images/Primary", 100)) for i in range(110)]
+    try:
+        async with asyncio.timeout(5):
+            while len(hanging) < 100:  # the default limit of httpx
+                await asyncio.sleep(0.01)
+            assert await emby_client.get_sessions() == []
+    finally:
+        for image in images:
+            image.cancel()
+        await asyncio.gather(*images, return_exceptions=True)
+        await emby_client.close()
+        for writer in hanging:
+            writer.close()
+        server.close()
+
+
 async def test_failed_images_are_logged_once_without_the_key(app_client, emby, caplog, monkeypatch):
-    monkeypatch.setattr(api_mod.settings, "emby_api_key", "secret-key")
+    monkeypatch.setattr(client_mod.settings, "emby_api_key", "secret-key")
+    app_client._test_app.state.emby_client = EmbyClient()
     emby.reply = None
     for item_id in ("41", "42", "43"):
         await app_client.get(f"/api/img/{item_id}")
     [record] = [r for r in caplog.records if r.name == "empulse.api"]
     assert "41" in record.getMessage() and "ConnectError" in record.getMessage()
+    assert emby.requests[0].headers["x-emby-token"] == "secret-key"
     assert "secret-key" not in caplog.text
 
 

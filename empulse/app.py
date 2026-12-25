@@ -211,8 +211,6 @@ async def _lifespan(app: FastAPI):
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         await auth_emby_client.close()
-        if hasattr(app.state, "image_client"):
-            await app.state.image_client.aclose()
         logger.info("Shutdown complete")
 
 
