@@ -1,11 +1,17 @@
+import html
 import logging
 import ipaddress
+import re
 import socket
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import httpx
 from empulse.config import settings
-from empulse.emby.models import EmbySessionInfo, EmbyUser, EmbyLibrary, EmbyRatedItem
+from empulse.emby.models import (
+    EmbyLibrary, EmbyNowPlayingItem, EmbyRatedItem, EmbySessionInfo, EmbyUser, PlaybackReportingAnswer,
+    PlaybackReportingRow,
+)
 
 logger = logging.getLogger("empulse.emby")
 
@@ -16,6 +22,12 @@ LIBRARY_ITEM_TYPES = {
     "music": ("Audio", "Audio", "Music", "track"),
 }
 DEFAULT_ITEM_TYPES = "Movie,Series,Audio"
+
+PLAYBACK_REPORTING_PAGE = 5000
+
+
+class PlaybackReportingError(Exception):
+    """The plugin is missing or refused a query. The message is safe to show."""
 
 _LINK_LOCAL_NETS = [
     ipaddress.ip_network("169.254.0.0/16"),  # IPv4 link-local / cloud metadata
@@ -202,12 +214,12 @@ class EmbyClient:
     async def get_items_by_id(
         self,
         item_ids: list[str],
-        item_type: str,
+        item_type: str | None,
         page_size: int = 100,
         fields: str = _IDENTITY_FIELDS,
         timeout: float | None = None,
     ) -> list[dict]:
-        """Those of the given items that still exist and are of this type."""
+        """Those of the given items that still exist and are of this type, or of any."""
         ids = [i for i in item_ids if i.isdigit()]  # anything else is not an Emby ID
         items: list[dict] = []
         for start in range(0, len(ids), page_size):
@@ -217,8 +229,49 @@ class EmbyClient:
                 timeout=timeout or httpx.USE_CLIENT_DEFAULT,
             )
             r.raise_for_status()
-            items += [i for i in r.json().get("Items", []) if i.get("Type") == item_type]
+            items += [i for i in r.json().get("Items", []) if item_type in (None, i.get("Type"))]
         return items
+
+    async def get_played_items(self, item_ids: list[str]) -> list[EmbyNowPlayingItem]:
+        fields = "ProductionYear,RunTimeTicks,SeriesName,SeriesId,ParentIndexNumber,IndexNumber"
+        items = await self.get_items_by_id(item_ids, None, fields=fields)
+        return [EmbyNowPlayingItem.model_validate(i) for i in items]
+
+    async def get_playback_reporting_rows(self, before: datetime) -> list[PlaybackReportingRow]:
+        """What the plugin Playback Reporting recorded before a time, and rows whose time is broken."""
+        columns = ", ".join(f.alias for f in PlaybackReportingRow.model_fields.values() if f.alias)
+        limit = before.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        # Stored in the local time of the server, which only the server can convert
+        started = "datetime(DateCreated, 'utc')"
+        rows: list[PlaybackReportingRow] = []
+        while True:
+            last_id = rows[-1].row_id if rows else 0
+            page = await self._query_playback_reporting(
+                f"SELECT rowid AS row_id, {started} AS started_at, {columns} FROM PlaybackActivity "
+                f"WHERE rowid > {last_id} AND ({started} <= '{limit}' OR {started} IS NULL) "
+                f"ORDER BY rowid LIMIT {PLAYBACK_REPORTING_PAGE}"
+            )
+            rows += [PlaybackReportingRow.model_validate(r) for r in page]
+            if len(page) < PLAYBACK_REPORTING_PAGE:
+                return rows
+
+    async def _query_playback_reporting(self, query: str) -> list[dict]:
+        r = await self._client.post(
+            f"{self.base_url}/user_usage_stats/submit_custom_query",
+            json={"CustomQueryString": query, "ReplaceUserId": False},
+            timeout=60,
+        )
+        if r.status_code == 404:
+            raise PlaybackReportingError("Playback Reporting is not installed in Emby.")
+        r.raise_for_status()
+        answer = PlaybackReportingAnswer.model_validate(r.json())
+        # Errors come as HTML with a stack trace. Without any rows it can also say "Query executed".
+        if answer.message and not answer.message.startswith("Query executed"):
+            logger.error("Playback Reporting: %s", answer.message)
+            text = answer.message.partition("<pre>")[0].removeprefix("Error Running Query")
+            text = html.unescape(re.sub(r"<[^>]*>", " ", text)).strip()
+            raise PlaybackReportingError(f"Playback Reporting answered with an error: {text[:200]}")
+        return [dict(zip(answer.columns, row, strict=True)) for row in answer.results]
 
     async def get_random_poster_ids(self, limit: int) -> list[str]:
         """Random Movie/Series IDs that have a primary image (login poster wall)."""

@@ -56,6 +56,7 @@ def _delete(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> int:
         [user_id],
     )
     db.execute("DELETE FROM play_time_repairs WHERE id NOT IN (SELECT repair_id FROM play_time_changes)")
+    db.execute("DELETE FROM play_origins WHERE user_id = ?", [user_id])
     db.execute("DELETE FROM review_hidden WHERE user_id = ?", [user_id])
     db.execute("DELETE FROM login_sessions WHERE emby_user_id = ?", [user_id])
     db.execute("DELETE FROM users WHERE emby_user_id = ?", [user_id])

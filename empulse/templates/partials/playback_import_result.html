@@ -1,0 +1,10 @@
+{% from "partials/play_time_macros.html" import play_count_label %}
+{% if error %}
+<p class="error">{{ error }}</p>
+{% elif count %}
+<p class="success">{{ play_count_label(count) }} {{ action }}.</p>
+{% elif action == "imported" %}
+<p>No plays to import.</p>
+{% else %}
+<p>No imported plays to remove.</p>
+{% endif %}

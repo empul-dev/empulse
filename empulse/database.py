@@ -216,6 +216,16 @@ CREATE TABLE IF NOT EXISTS series_identity (
     PRIMARY KEY (series_id, series_name)
 );
 
+-- Which row of the plugin Playback Reporting belongs to which imported play. A row stays when an
+-- admin deletes the play, so that another import does not bring it back.
+CREATE TABLE IF NOT EXISTS play_origins (
+    origin TEXT PRIMARY KEY,
+    history_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    imported_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_play_origins_history ON play_origins(history_id);
+
 -- Titles an admin keeps out of a user's year in review, stored as they were played: movie or
 -- series ID with the title, for movies also the year. The identity tables know the current one.
 CREATE TABLE IF NOT EXISTS review_hidden (

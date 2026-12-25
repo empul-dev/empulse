@@ -129,10 +129,14 @@ async def _lifespan(app: FastAPI):
     state_tracker = SessionStateTracker()
     if settings.db_path != ":memory:":
         from empulse.play_time_repair import PlayTimeRepair
+        from empulse.playback_import import PlaybackImport
         from empulse.removed_users import RemovedUsers
 
         app.state.play_time_repair = PlayTimeRepair(
             Path(settings.db_path), settings.secret_key, state_tracker
+        )
+        app.state.playback_import = PlaybackImport(
+            Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client
         )
         app.state.removed_users = RemovedUsers(
             Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client
@@ -287,12 +291,14 @@ def create_app() -> FastAPI:
     from empulse.web.router import router as web_router
     from empulse.web.api import router as api_router
     from empulse.web.play_time import router as play_time_router
+    from empulse.web.playback_import import router as playback_import_router
     from empulse.web.review import router as review_router
     from empulse.web.websocket import router as ws_router
 
     app.include_router(web_router)
     app.include_router(api_router, prefix="/api")
     app.include_router(play_time_router, prefix="/api")
+    app.include_router(playback_import_router, prefix="/api")
     app.include_router(review_router)
     app.include_router(ws_router)
 

@@ -1,0 +1,17 @@
+{% from "partials/play_time_macros.html" import play_count_label %}
+{% if imports %}
+<div class="import-list">
+    <ul>
+        {% for i in imports %}
+        <li>{{ i.created_at | fmt_datetime(display) }}: {{ play_count_label(i.play_count) }}, {{ i.first | fmt_date(display) }} to {{ i.last | fmt_date(display) }}</li>
+        {% endfor %}
+    </ul>
+    <button type="button" class="settings-btn settings-btn-secondary"
+            hx-delete="/api/playback-import/imports" hx-target="#playback-import-result" hx-disabled-elt="this"
+            hx-confirm="Remove all imported plays? Playback Reporting may no longer have them.">
+        Remove import{{ "" if imports | length == 1 else "s" }}
+    </button>
+</div>
+{% else %}
+<p>No imports yet.</p>
+{% endif %}

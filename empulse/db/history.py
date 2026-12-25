@@ -151,9 +151,11 @@ async def find_recent_history(
 
     Default window is 24 hours (1440 minutes) so that pause-resume cycles
     and short breaks are consolidated into a single history entry.
+    Imported plays stay as they are.
     """
     cursor = await db.execute(
         "SELECT * FROM history WHERE user_id = ? AND item_id = ? "
+        "AND NOT EXISTS (SELECT 1 FROM play_origins WHERE history_id = history.id) "
         "ORDER BY stopped_at DESC LIMIT 1",
         [user_id, item_id],
     )
@@ -192,9 +194,17 @@ async def merge_history(db: aiosqlite.Connection, history_id: int, data: dict):
 
 
 async def get_history_by_id(db: aiosqlite.Connection, history_id: int) -> dict | None:
-    cursor = await db.execute("SELECT * FROM current_history WHERE id = ?", [history_id])
+    cursor = await db.execute(
+        "SELECT *, EXISTS (SELECT 1 FROM play_origins WHERE history_id = h.id) AS imported "
+        "FROM current_history h WHERE id = ?", [history_id]
+    )
     row = await cursor.fetchone()
     return dict(row) if row else None
+
+
+async def has_imported_plays(db: aiosqlite.Connection) -> bool:
+    cursor = await db.execute("SELECT 1 FROM play_origins o JOIN history h ON h.id = o.history_id LIMIT 1")
+    return await cursor.fetchone() is not None
 
 
 async def delete_history(db: aiosqlite.Connection, history_id: int) -> bool:

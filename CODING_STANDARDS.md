@@ -24,3 +24,5 @@ What a review checks beyond Ruff and `tests/test_conventions.py`.
 - **English texts, and the button classes of Empulse** (`settings-btn`) instead of the blue default buttons of Pico. Only content made for recipients, such as the review video, is bilingual.
 - **Each text on a page says something that is not already visible there.**
 - **A new page reuses the pattern of its neighbours**: filter toolbar and compact table.
+- **Every chart uses Chart.js with the colours, tooltip, legend and scales of the Graphs page.** No charts built from HTML or CSS, and no second chart library.
+- **No reassuring texts**, such as "a backup is created first" or "you can undo this later". A confirmation only asks the question.
