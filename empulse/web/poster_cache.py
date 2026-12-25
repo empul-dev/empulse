@@ -1,6 +1,8 @@
 import asyncio
 import logging
 
+from empulse.emby.client import EmbyClient, EmbyImageError
+
 logger = logging.getLogger("empulse.poster_cache")
 
 POSTER_WIDTH = 120
@@ -11,7 +13,7 @@ POSTER_COUNT = 36
 class PosterWallCache:
     """Pre-fetches and caches random poster thumbnails for the login page."""
 
-    def __init__(self, emby_client):
+    def __init__(self, emby_client: EmbyClient):
         self.emby_client = emby_client
         self._posters: list[tuple[str, bytes, str]] = []  # (id, bytes, content_type)
         self._image_map: dict[
@@ -48,18 +50,13 @@ class PosterWallCache:
         new_ids = [id for id in ids if id not in self._image_map]
 
         async def fetch_one(item_id: str) -> tuple[str, bytes, str] | None:
-            url = f"{self.emby_client.base_url}/Items/{item_id}/Images/Primary"
             try:
-                resp = await self.emby_client._client.get(
-                    url,
-                    params={"maxWidth": str(POSTER_WIDTH)},
+                image = await self.emby_client.get_image(
+                    f"/Items/{item_id}/Images/Primary", POSTER_WIDTH, retries=0, timeout=15
                 )
-                if resp.status_code == 200:
-                    ct = resp.headers.get("content-type", "image/jpeg")
-                    return (item_id, resp.content, ct)
-            except Exception:
-                pass
-            return None
+            except EmbyImageError:
+                return None  # the wall does without it until the next refresh
+            return (item_id, *image) if image else None
 
         if new_ids:
             results = await asyncio.gather(*[fetch_one(id) for id in new_ids])

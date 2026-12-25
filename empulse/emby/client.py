@@ -1,6 +1,8 @@
+import asyncio
 import logging
 import ipaddress
 import socket
+from typing import NamedTuple
 from urllib.parse import urlparse
 
 import httpx
@@ -79,12 +81,23 @@ def validate_emby_url() -> None:
         )
 
 
+class Image(NamedTuple):
+    content: bytes
+    content_type: str
+
+
+class EmbyImageError(Exception):
+    """Emby could not be asked for an image, as opposed to not having one."""
+
+
 class EmbyClient:
     def __init__(self):
         self.base_url = settings.emby_url.rstrip("/")
         self.api_key = settings.emby_api_key
         self._client = httpx.AsyncClient(
             timeout=15.0,
+            # Without a limit, or everything would wait for the images that a slow Emby does not answer
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=20),
             headers={"X-Emby-Token": self.api_key} if self.api_key else {},
         )
         if self.base_url.startswith("http://") and not any(
@@ -148,6 +161,35 @@ class EmbyClient:
         if not items:
             return {}
         return items[0]
+
+    async def get_image(
+        self, path: str, width: int, *, retries: int = 1, timeout: float = 10
+    ) -> Image | None:
+        """Fetch an image. None if Emby has no such image.
+
+        Raises EmbyImageError, and nothing else, if every attempt failed."""
+        error = ""
+        for attempt in range(1 + retries):
+            if attempt:
+                await asyncio.sleep(1)
+            try:
+                r = await self._client.get(
+                    f"{self.base_url}{path}", params={"maxWidth": str(width)}, timeout=timeout
+                )
+            except Exception as e:
+                error = type(e).__name__
+                continue
+            if r.status_code == 404:
+                return None
+            content_type = r.headers.get("content-type", "image/jpeg").partition(";")[0].strip().lower()
+            if r.status_code != 200:
+                error = f"HTTP {r.status_code}"
+            elif not content_type.startswith("image/"):
+                # e.g. a proxy answering 200 with its own error page
+                error = f"unexpected content type {content_type}"
+            else:
+                return Image(r.content, content_type)
+        raise EmbyImageError(error)
 
     async def get_recently_added(self, limit: int = 10, item_type: str = "") -> list[dict]:
         params = {
