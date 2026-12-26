@@ -25,4 +25,4 @@ What a review checks beyond Ruff and `tests/test_conventions.py`.
 - **Each text on a page says something that is not already visible there.**
 - **A new page reuses the pattern of its neighbours**: filter toolbar and compact table.
 - **Every chart uses Chart.js with the colours, tooltip, legend and scales of the Graphs page.** No charts built from HTML or CSS, and no second chart library.
-- **No reassuring texts**, such as "a backup is created first" or "you can undo this later". A confirmation only asks the question.
+- **No reassuring texts**, such as "a backup is created first" or "you can undo this later". A confirmation only asks the question. The exception is a warning of real data loss, such as "Playback Reporting may no longer have them."
