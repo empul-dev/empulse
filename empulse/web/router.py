@@ -11,6 +11,7 @@ import httpx
 
 from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
+from empulse.web.servers import client_for
 from empulse.app import templates
 from empulse.config import settings
 from empulse.emby.server import UnknownServerError
@@ -110,7 +111,7 @@ _ITEM_NOTICES = {
 async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> tuple[dict, EmbyStatus]:
     """Item metadata from Emby, or the copy saved when it was last loaded."""
     cache = request.app.state.media_cache
-    emby_client = getattr(request.app.state, "emby_client", None)
+    emby_client = client_for(request, item_id)
     status = EmbyStatus.UNREACHABLE
     if emby_client and ask_emby:
         try:

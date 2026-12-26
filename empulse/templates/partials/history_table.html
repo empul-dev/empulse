@@ -35,7 +35,7 @@
                 <span class="expand-chevron" id="chev-{{ r.id }}">&#9656;</span>
             </td>
             <td class="col-date">{{ r.started_at | fmt_date(display) }}</td>
-            <td class="col-user"><a href="/users/{{ r.user_id }}">{{ r.user_name or "Unknown" }}</a></td>
+            <td class="col-user"><a href="/users/{{ r.user_id }}">{{ r.user_name or "Unknown" }}</a>{% if r.server_id in server_names %} · {{ server_names[r.server_id] }}{% endif %}</td>
             <td class="col-ip">{{ r.ip_address or "" }}</td>
             <td class="col-platform">{{ r.platform_name }}</td>
             <td class="col-product">{{ r.client or "" }}</td>

@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import AsyncIterator, Callable, Iterator, TypeVar
 
-from empulse.activity.session_state import SessionStateTracker
+from empulse.activity.session_state import AllSessions, SessionStateTracker
 from empulse.backups import BackupKind, backup_root, create_backup, run_io
 from empulse.version import get_version
 
@@ -31,7 +31,7 @@ class SafeWriter:
 
     _backup_kind: BackupKind
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker):
+    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker | AllSessions):
         self._db_path = db_path.resolve()
         self._secret_key = secret_key
         self._sessions = sessions

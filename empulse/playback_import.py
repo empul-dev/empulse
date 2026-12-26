@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 
 from empulse.activity.processor import LIVE_TV_ITEM_TYPES, MAX_RUNTIMES, WATCHED_PERCENT
-from empulse.activity.session_state import SessionStateTracker
+from empulse.activity.session_state import AllSessions, SessionStateTracker
 from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
 from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY
@@ -320,7 +320,7 @@ def _find(db: sqlite3.Connection, source: _Source) -> ImportCheck:
 class PlaybackImport(SafeWriter):
     _backup_kind = "import"
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker, client: EmbyClient):
+    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker | AllSessions, client: EmbyClient):
         super().__init__(db_path, secret_key, sessions)
         self._client = client
         self._changes = 0

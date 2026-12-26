@@ -52,6 +52,10 @@ class EmpulseTemplates(Jinja2Templates):
         context = dict(context or {})
         context.setdefault("request", request)
         if request:
+            context["server_names"] = {
+                number: client.server_name
+                for number, (_, client) in getattr(request.app.state, "server_clients", {}).items()
+            }
             if not context.get("current_user"):
                 context["current_user"] = getattr(request.state, "user", None)
             if not context.get("csp_nonce"):
@@ -102,7 +106,12 @@ async def _lifespan(app: FastAPI):
     from empulse.emby.client import validate_emby_url
 
     server = app.state.emby_server
-    validate_emby_url(server)  # refuse to boot on an unsafe EMBY_URL (A4: S-2, E-4)
+    servers = settings.servers
+    for configured in servers:
+        validate_emby_url(configured)
+    multiple = len(servers) > 1
+    if multiple:
+        logger.warning("Support for several Emby servers is unfinished. Access restrictions per server are pending.")
 
     await init_db()
     logger.info("Database initialized")
@@ -124,12 +133,30 @@ async def _lifespan(app: FastAPI):
     from empulse.db.servers import recognise
     from empulse.emby.client import EmbyClient
 
-    auth_emby_client = EmbyClient(server, partial(recognise, db))
-    app.state.emby_client = auth_emby_client
+    from empulse.activity.session_state import AllSessions, SessionStateTracker
 
-    from empulse.activity.session_state import SessionStateTracker
+    clients = [EmbyClient(config, partial(recognise, db, multiple=multiple)) for config in servers]
+    auth_emby_client = app.state.emby_client = clients[0]
+    trackers = [SessionStateTracker() for _ in servers]
+    state_tracker = AllSessions(trackers) if multiple else trackers[0]
+    app.state.server_clients = {}
+    if multiple:
+        # Assign prefixes in order on a fresh database, before any background work uses IDs.
+        try:
+            prefixes = set()
+            for client in clients:
+                known = await client.recognise()
+                if known.number in app.state.server_clients:
+                    raise RuntimeError(f"Duplicate Emby server ID: {client.server_id}")
+                if known.id_prefix in prefixes:
+                    raise RuntimeError("Two earlier Emby servers share unprefixed IDs. Cannot connect both safely.")
+                prefixes.add(known.id_prefix)
+                client.pinned = True
+                app.state.server_clients[known.number] = (known, client)
+        except BaseException:
+            await asyncio.gather(*(client.close() for client in clients))
+            raise
 
-    state_tracker = SessionStateTracker()
     if settings.db_path != ":memory:":
         from empulse.play_time_repair import PlayTimeRepair
         from empulse.playback_import import PlaybackImport
@@ -142,7 +169,8 @@ async def _lifespan(app: FastAPI):
             Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client
         )
         app.state.removed_users = RemovedUsers(
-            Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client
+            Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client,
+            servers={client.server_id: client for client in clients} if multiple else None,
         )
 
     if not settings.auth_password and not server.api_key:
@@ -151,20 +179,14 @@ async def _lifespan(app: FastAPI):
             "Set AUTH_PASSWORD in your .env file or configure EMBY_API_KEY to enable authentication."
         )
 
-    poller_task = None
-    ws_task = None
-    poster_cache_task = None
-    movie_identity_task = None
-    series_identity_task = None
-    update_checker_task = None
-
+    tasks = []
     try:
         if not settings.disable_update_check:
             from empulse.update_checker import UpdateChecker
 
             update_checker = UpdateChecker(get_version(), settings.update_check_interval)
             app.state.update_checker = update_checker
-            update_checker_task = asyncio.create_task(update_checker.run())
+            tasks.append(asyncio.create_task(update_checker.run()))
             logger.info("Update checker started")
 
         if server.api_key:
@@ -172,35 +194,27 @@ async def _lifespan(app: FastAPI):
             from empulse.activity.processor import ActivityProcessor
             from empulse.web.websocket import manager as ws_manager
 
-            emby_client = auth_emby_client  # Reuse the already-created client
-            processor = ActivityProcessor(state_tracker, get_db)
-            poller = SessionPoller(emby_client, processor, ws_manager)
-
-            app.state.emby_client = emby_client
-            app.state.poller = poller
-            app.state.ws_manager = ws_manager
-            app.state.state_tracker = state_tracker
-
-            poller_task = asyncio.create_task(poller.run())
-            logger.info("Session poller started")
-
+            from empulse.emby.websocket import EmbyWebSocket
             from empulse.movie_identity import MovieIdentitySync
             from empulse.series_identity import SeriesIdentitySync
-
-            movie_identity_task = asyncio.create_task(MovieIdentitySync(emby_client, get_db).run())
-            series_identity_task = asyncio.create_task(SeriesIdentitySync(emby_client, get_db).run())
-
-            from empulse.emby.websocket import EmbyWebSocket
-
-            emby_ws = EmbyWebSocket(poller, server)
-            ws_task = asyncio.create_task(emby_ws.run())
-            app.state.emby_ws = emby_ws
-            logger.info("Emby WebSocket listener started")
-
             from empulse.web.poster_cache import PosterWallCache
 
-            poster_cache = PosterWallCache(emby_client)
-            poster_cache_task = asyncio.create_task(poster_cache.run())
+            app.state.ws_manager = ws_manager
+            app.state.state_tracker = state_tracker
+            for config, client, tracker in zip(servers, clients, trackers):
+                processor = ActivityProcessor(tracker, get_db)
+                poller = SessionPoller(client, processor, ws_manager, first=client is auth_emby_client)
+                emby_ws = EmbyWebSocket(poller, config)
+                tasks.append(asyncio.create_task(poller.run()))
+                tasks.append(asyncio.create_task(emby_ws.run()))
+                if client is auth_emby_client:
+                    app.state.poller = poller
+                    app.state.emby_ws = emby_ws
+
+            tasks.append(asyncio.create_task(MovieIdentitySync(auth_emby_client, get_db).run()))
+            tasks.append(asyncio.create_task(SeriesIdentitySync(auth_emby_client, get_db).run()))
+            poster_cache = PosterWallCache(auth_emby_client)
+            tasks.append(asyncio.create_task(poster_cache.run()))
             app.state.poster_cache = poster_cache
             logger.info("Poster wall cache started")
         else:
@@ -208,16 +222,10 @@ async def _lifespan(app: FastAPI):
 
         yield
     finally:
-        tasks = [
-            task for task in (
-                poller_task, ws_task, poster_cache_task,
-                update_checker_task, movie_identity_task, series_identity_task,
-            ) if task is not None
-        ]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await auth_emby_client.close()
+        await asyncio.gather(*(client.close() for client in clients))
         logger.info("Shutdown complete")
 
 

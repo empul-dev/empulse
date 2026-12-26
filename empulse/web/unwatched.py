@@ -1,4 +1,6 @@
+import asyncio
 import logging
+from itertools import chain
 import re
 from urllib.parse import quote
 
@@ -9,6 +11,7 @@ from empulse.db import libraries as libraries_db, stats as stats_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.client import LIBRARY_ITEM_TYPES, DEFAULT_ITEM_TYPES
 from empulse.play_scope import PlayScope
+from empulse.web.servers import clients_for
 
 logger = logging.getLogger("empulse.unwatched")
 
@@ -131,8 +134,8 @@ async def fetch_unwatched_items(
     normalized_sort = _normalize_sort(sort)
     normalized_library_id = _normalize_library_id(library_id)
 
-    emby_client = getattr(request.app.state, "emby_client", None)
-    if not emby_client:
+    clients = clients_for(request)
+    if not clients:
         return {
             "available": False,
             "items": [],
@@ -167,10 +170,11 @@ async def fetch_unwatched_items(
     matched_by_key: dict[tuple[str, object, str, str], dict] = {}
 
     try:
-        catalog_items = await emby_cache.get_catalog(
-            emby_client, normalized_search, normalized_library_id, library_scope["include_item_types"]
-        )
-        for item in catalog_items:
+        catalogs = await asyncio.gather(*(
+            emby_cache.get_catalog(client, normalized_search, normalized_library_id, library_scope["include_item_types"])
+            for client in clients
+        ))
+        for item in chain.from_iterable(catalogs):
             item_id = str(item.get("Id", "")).strip()
             name = (item.get("Name") or "").strip()
             catalog_type = (item.get("Type") or "").strip()

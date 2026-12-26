@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
+from empulse.web.servers import client_for, clients_for
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
@@ -160,6 +161,9 @@ async def stop_session(session_key: str, request: Request):
     if not emby_client:
         return JSONResponse({"error": "Emby client unavailable"}, status_code=503)
 
+    servers = getattr(request.app.state, "server_clients", {})
+    if servers:
+        _, emby_client = servers[target["server_id"]]
     success = await emby_client.stop_session(emby_session_id)
     if success:
         return JSONResponse({"ok": True, "message": "Stop command sent"})
@@ -465,7 +469,9 @@ def _image_response(content: bytes, content_type: str, max_age: int = 86400, kep
 async def _cached_emby_image(request: Request, item_id: str, kind: str, width: int) -> Response:
     """Serve an item image from Emby, falling back to a saved copy of any age."""
     cache = request.app.state.media_cache
-    emby_client = request.app.state.emby_client
+    emby_client = client_for(request, item_id)
+    if not emby_client:
+        return _placeholder_response("no-store")
     saved = await cache.get_image(kind, item_id, width)
     if saved and saved.fresh:
         return _image_response(saved.content, saved.content_type)
@@ -524,9 +530,10 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
         return forbidden
     try:
-        image = await emby_cache.remember_for(
+        client = client_for(request, user_id)
+        image = client and await emby_cache.remember_for(
             request.app, ("avatar", user_id), AVATAR_SECONDS,
-            lambda: request.app.state.emby_client.get_user_image(user_id, 80),
+            lambda: client.get_user_image(user_id, 80),
             limit=MAX_AVATARS,
         )
     except EmbyImageError as e:
@@ -594,8 +601,8 @@ async def chart_library_daily_plays(
 
 @router.get("/recently-added")
 async def recently_added(request: Request, limit: int = 10, item_type: str = ""):
-    emby_client = getattr(request.app.state, "emby_client", None)
-    if not emby_client:
+    clients = clients_for(request)
+    if not clients:
         return templates.TemplateResponse(
             request,
             "partials/recently_added.html",
@@ -605,7 +612,13 @@ async def recently_added(request: Request, limit: int = 10, item_type: str = "")
         )
     limit = max(1, min(limit, 20))
     try:
-        items = await emby_cache.get_recently_added(emby_client, limit=limit, item_type=item_type)
+        pages = await asyncio.gather(*(
+            emby_cache.get_recently_added(client, limit=limit, item_type=item_type) for client in clients
+        ))
+        items = [item for page in pages for item in page]
+        if len(pages) > 1:
+            items.sort(key=lambda item: item.get("DateCreated") or "", reverse=True)
+            items = items[:limit]
     except Exception as e:
         logger.error(f"Recently added fetch failed: {e}")
         items = []

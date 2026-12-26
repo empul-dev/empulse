@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 
 class SessionInfo(BaseModel):
+    server_id: int | None = None
     session_key: str
     emby_session_id: str | None = None
     user_id: str | None = None
@@ -66,6 +67,7 @@ class SessionInfo(BaseModel):
 
 
 class HistoryRecord(BaseModel):
+    server_id: int | None = None
     id: int
     session_key: str
     user_id: str | None = None

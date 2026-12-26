@@ -121,6 +121,9 @@ class EmbyClient:
 
     def __init__(self, server: EmbyServer, recognise: Recognise | None = None):
         """Without *recognise*, the IDs stay as they are."""
+        self.pinned = False
+        self.server_name = ""
+        self.server_id = ""
         self._recognise = recognise
         self._known = None if recognise else KnownServer(None, "")
         self._may_have_changed = False
@@ -161,7 +164,11 @@ class EmbyClient:
             info = EmbyPublicInfo.model_validate(r.json())
         except ValueError as error:
             raise UnknownServerError("Emby did not send the ID of its server") from error
+        if self.pinned and self.server_id != info.server_id:
+            raise UnknownServerError("The Emby server at this address changed. Restart Empulse.")
         self._known = await self._recognise(info.server_id, load_users)
+        self.server_id = info.server_id
+        self.server_name = info.server_name or info.server_id
         self._may_have_changed = False
         return self._known
 
@@ -202,6 +209,8 @@ class EmbyClient:
         users = [EmbyUser(**u) for u in data]
         for user in users:
             user.id = known.add_prefix(user.id)
+            if self.pinned:
+                user.server_id = self.server_id
         return users
 
     async def get_libraries(self) -> list[EmbyLibrary]:
