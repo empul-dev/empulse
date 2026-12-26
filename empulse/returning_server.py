@@ -8,6 +8,7 @@ See docs/adr/0005-ids-carry-their-server.md.
 import logging
 import sqlite3
 
+from empulse.db.servers import NEXT_FURTHER_NUMBER
 from empulse.emby.server import PREFIX_FORMAT, KnownServer
 from empulse.safe_write import ChangeError, SafeWriter
 
@@ -19,7 +20,7 @@ class ReturningServer(SafeWriter):
 
     async def give_prefix(self, emby_id: str, user_ids: list[str]) -> KnownServer:
         """Change every recorded ID of this server. *user_ids* are its users in Emby, to find
-        those from before the server of a user was stored."""
+        those whose server was not stored or guessed wrongly."""
         async with self._exclusive():
             server = await self._write_with_backup(_give_prefix, emby_id, user_ids)
             logger.info("Server %s got its earlier plays and users back with the prefix %s", server.number, server.id_prefix)
@@ -28,15 +29,15 @@ class ReturningServer(SafeWriter):
 
 def _give_prefix(db: sqlite3.Connection, sessions: list[dict], emby_id: str, user_ids: list[str]) -> KnownServer:
     db.executemany(
-        "UPDATE users SET server_id = ? WHERE server_id IS NULL AND emby_user_id = ?",
+        "UPDATE users SET server_id = ? WHERE (server_id IS NULL OR presence = 'removed') AND emby_user_id = ?",
         [(emby_id, user_id) for user_id in user_ids],
     )
     users = {row[0] for row in db.execute("SELECT emby_user_id FROM users WHERE server_id = ?", [emby_id])}
     if any(session.get("user_id") in users for session in sessions):
         raise ChangeError("Still streaming. Try again later.")
     db.execute(
-        """INSERT OR IGNORE INTO servers (id, emby_id, id_prefix)
-           SELECT MAX(COALESCE(MAX(id), 0) + 1, 2), ?, '' FROM servers""", [emby_id],
+        f"""INSERT OR IGNORE INTO servers (id, emby_id, id_prefix)
+           SELECT {NEXT_FURTHER_NUMBER}, ?, '' FROM servers""", [emby_id],
     )
     [number] = db.execute("SELECT id FROM servers WHERE emby_id = ?", [emby_id]).fetchone()
     prefix = PREFIX_FORMAT % number

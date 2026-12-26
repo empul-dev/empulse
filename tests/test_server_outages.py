@@ -134,7 +134,7 @@ async def test_starts_without_the_first_server(cinemas, start):
     cinemas["North"].is_down = True
     async with start("North", "South") as browser:
         await streaming(browser, "Film South")
-        assert "Not answered yet" in (await browser.get("/settings")).text
+        assert "Not identified yet" in (await browser.get("/settings")).text
         assert (await presence())["ann"] == "present"  # unreachable is not disconnected
         cinemas["North"].is_down = False
         await streaming(browser, "Film North", "Film South")
@@ -253,3 +253,138 @@ async def test_normal_users_cannot_test_connections(cinemas, start):
         await synced("ann")
         browser.cookies.set(COOKIE_NAME, await add_login(get_db(), "ann"))
         assert (await browser.post("/api/servers/0/test")).status_code in (302, 403)
+
+
+async def add_users_from_before_servers_were_stored():
+    await init_db()
+    for user in ("ann", "ben"):
+        await add_user(get_db(), user)
+        await get_db().execute(
+            "INSERT INTO history (session_key, user_id, item_id, item_type, started_at, stopped_at)"
+            " VALUES ('s', ?, '7', 'Movie', '2024-01-01', '2024-01-01')", [user])
+    await get_db().commit()
+    await close_db()
+
+
+OLD_PLAYS = "SELECT user_id, item_id, server_id FROM history WHERE started_at < '2025' ORDER BY id"
+
+
+async def test_users_without_a_server_wait_for_the_one_that_is_down(cinemas, start):
+    await add_users_from_before_servers_were_stored()
+    cinemas["South"].is_down = True
+    async with start("North", "South") as browser:
+        await synced("ann")
+        await streaming(browser, "Film North")
+        assert (await presence())["ben"] == "present"
+        with pytest.raises(ChangeError):
+            await browser.app.state.removed_users.delete("ben")
+        cinemas["South"].is_down = False
+        await synced("ann", "s2-ben")
+        assert set(await presence()) == {"ann", "s2-ben"}
+        assert await rows(get_db(), OLD_PLAYS) == [("ann", "7", 1), ("s2-ben", "s2-7", 2)]
+
+
+async def test_users_who_were_taken_for_removed_ones_return_with_their_server(cinemas, start):
+    """While only one server is connected, nothing shows that they are from another one."""
+    await add_users_from_before_servers_were_stored()
+    async with start("North"):
+        async def is_removed():
+            return (await presence())["ben"] == "removed"
+        await until(is_removed)
+    async with start("North", "South"):
+        await synced("ann", "s2-ben")
+        assert set(await presence()) == {"ann", "s2-ben"}
+        assert await rows(get_db(), OLD_PLAYS) == [("ann", "7", 1), ("s2-ben", "s2-7", 2)]
+
+
+async def test_user_removed_from_the_original_stays_there_when_a_copy_is_added(cinemas, start):
+    cinemas["North"].users.append("ben")
+    async with start("North"):
+        await synced("ann", "ben")
+        cinemas["North"].users.remove("ben")
+    cinemas["South"].users = ["ann", "ben"]
+    async with start("North", "South"):
+        await synced("ann", "s2-ann", "s2-ben")
+
+        async def is_removed():
+            return (await presence())["ben"] == "removed"
+        await until(is_removed)
+
+
+async def test_single_server_replaced_while_running_keeps_the_ids_of_both(cinemas, start, tmp_path):
+    await init_db()
+    for user, server in (("ann", "North"), ("ben", "South")):
+        await add_user(get_db(), user, server)
+    await close_db()
+    async with start("North") as browser:
+        await synced("ann")
+        await streaming(browser, "Film North")
+        north = cinemas["North"]
+        north.is_down = True
+
+        async def is_noticed():
+            return "Unreachable" in (await browser.get("/settings")).text
+        await until(is_noticed)
+        north.id, north.name, north.users, north.is_down = "South", "South", ["ben"], False
+        await streaming(browser, "Film South")
+        assert set(await presence()) == {"ann", "ben"}
+    assert not list(backup_root((tmp_path / "empulse.db").resolve()).glob("server-*"))
+
+
+async def test_the_earlier_address_wins_when_it_returns(cinemas, start):
+    cinemas["South"].id = "North"
+    async with start("North"):
+        await synced("ann")
+    cinemas["North"].is_down = True
+    async with start("North", "South") as browser:
+        await streaming(browser, "Film South")
+        cinemas["North"].is_down = False
+        await streaming(browser, "Film North")
+
+        async def only_the_first():
+            return "Film South" not in (await browser.get("/api/now-playing")).text
+        await until(only_the_first)
+        assert "It has the same Emby server ID as Cinema North (http://localhost:8096)." in (
+            await browser.get("/settings")).text
+
+
+async def test_connection_test_does_not_delay_the_users_of_a_server_that_is_back(cinemas, start, monkeypatch):
+    from empulse.config import settings
+    monkeypatch.setattr(settings, "poll_interval", 0.3)
+    cinemas["South"].is_down = True
+    async with start("North", "South") as browser:
+        await streaming(browser, "Film North")
+        cinemas["South"].is_down = False
+        await browser.post("/api/servers/1/test")
+        await synced("s2-ben")
+
+
+async def test_single_server_that_is_down_is_listed_once(cinemas, start):
+    async with start("North"):
+        await synced("ann")
+
+        async def is_stored():
+            return await rows(get_db(), "SELECT name FROM servers") == [("Cinema North",)]
+        await until(is_stored)
+    cinemas["North"].is_down = True
+    async with start("North") as browser:
+        page = (await browser.post("/api/servers/0/test")).text
+        assert "Cinema North" in page and "4.9" in page and "Unreachable" in page
+        assert page.count("<tr>") == 2  # with the header
+
+
+async def test_failed_takeover_is_not_tried_with_every_poll(cinemas, start, monkeypatch):
+    await add_users_from_before_servers_were_stored()
+    tried = []
+
+    def full_disk(*args):
+        tried.append(args)
+        raise OSError("full")
+
+    monkeypatch.setattr("empulse.safe_write.create_backup", full_disk)
+    async with start("North", "South") as browser:
+        await streaming(browser, "Film North")
+        await asyncio.sleep(0.3)  # several polls
+        assert len(tried) == 1
+        assert "could not be taken over" in (await browser.get("/settings")).text
+        assert "Film South" not in (await browser.get("/api/now-playing")).text

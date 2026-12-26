@@ -6,6 +6,7 @@ another, waits and is tried again with every poll, while the others keep running
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
@@ -21,11 +22,12 @@ from empulse.safe_write import ChangeError
 
 logger = logging.getLogger("empulse.connections")
 
+TAKEOVER_RETRY_SECONDS = 300  # every attempt makes a backup of the whole database
 START_SECONDS = 5  # a server that takes longer is recognised later
 
-# disconnected: known, but not in the config any more. unclear: it could still be one of the
+# disconnected: known, but not in the config any more. unmatched: it could still be one of the
 # configured servers that have not answered since the start.
-ServerState = Literal["connected", "unreachable", "refused", "disconnected", "unclear"]
+ServerState = Literal["connected", "unreachable", "refused", "disconnected", "unmatched"]
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,7 @@ class Connections:
         self._answered: dict[int, str] = {}  # with this ID
         self._recognised: dict[int, tuple[str, KnownServer]] = {}
         self._refused: set[int] = set()
+        self._takeover_failed: dict[int, tuple[float, str]] = {}  # when to try again, and why it failed
         self._names: dict[int, str] = {}  # of every known server
         self._lock = asyncio.Lock()
 
@@ -117,27 +120,37 @@ class Connections:
 
         async with self._lock:
             twin = next((p for p, (known_id, _) in self._recognised.items() if p != position and known_id == emby_id), None)
-            if twin is not None:
+            if twin is not None and twin > position:
+                # This one was down. The order of the config decides, and logins need the first server.
+                del self._recognised[twin]
+                self._refused.add(twin)
+                self.clients[twin].forget_server()
+            elif twin is not None:
                 self._refused.add(position)
                 raise DuplicateServerError(
                     f"It has the same Emby server ID as {self.clients[twin].server_name} "
                     f"({self._configs[twin].base_url}). Both are the same server, or one is a copy of the other."
                 )
             self._refused.discard(position)
+            failed = self._takeover_failed.get(position)
+            if failed and time.monotonic() < failed[0]:
+                raise UnknownServerError(failed[1])
             others = [p for p in range(len(self.clients)) if p != position]
             try:
                 known = await servers_db.recognise(
                     db, emby_id, loaded_users,
-                    connected={self._answered[p] for p in others if p in self._answered},
-                    recognised=[i for i, _ in self._recognised.values()],
+                    others=servers_db.OtherServers(
+                        answered=frozenset(self._answered[p] for p in others if p in self._answered),
+                        recognised=frozenset(self._recognised[p][0] for p in others if p in self._recognised),
+                        is_complete=all(p in self._answered for p in others),
+                    ),
                     is_first=position == 0,
-                    others_answered=all(p in self._answered for p in others),
                     give_prefix=self._give_prefix,
                 )
             except ChangeError as error:
-                raise UnknownServerError(
-                    f"Its earlier plays could not be taken over, so it is not connected. {error}"
-                ) from error
+                message = f"Its earlier plays could not be taken over, so it is not connected. {error}"
+                self._takeover_failed[position] = time.monotonic() + TAKEOVER_RETRY_SECONDS, message
+                raise UnknownServerError(message) from error
             self._recognised[position] = emby_id, known
             if self._is_complete:
                 await users_db.mark_users_of_disconnected_servers(db, [i for i, _ in self._recognised.values()])
@@ -179,7 +192,10 @@ class Connections:
         found = []
         for position, client in enumerate(self.clients):
             recognised = self._recognised.get(position)
-            details = known.pop(recognised[1].number, {}) if recognised else {}
+            number = recognised[1].number if recognised else None
+            if number is None and not self.are_several and len(known) == 1:
+                [number] = known  # nothing else it could be, unless its address changed
+            details = known.pop(number, {})
             problem = client.problem if self._configs[position].api_key else "The API key is missing."
             state: ServerState = "unreachable" if problem else "connected"
             if position in self._refused:
@@ -188,7 +204,7 @@ class Connections:
                 state, details.get("name") or client.server_name, self._configs[position].base_url,
                 details.get("version") or "", problem, position,
             ))
-        rest: ServerState = "disconnected" if self._is_complete else "unclear"
+        rest: ServerState = "disconnected" if self._is_complete else "unmatched"
         found += [
             ServerStatus(rest, s["name"] or s["emby_id"], s["address"] or "", s["version"] or "") for s in known.values()
         ]

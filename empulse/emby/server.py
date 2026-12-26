@@ -13,7 +13,7 @@ class UnknownServerError(ValueError):
 
 
 class DuplicateServerError(UnknownServerError):
-    """Two configured addresses lead to servers with the same ID."""
+    """Another configured address already leads to a server with this ID, so IDs would not tell them apart."""
 
 
 @dataclass(frozen=True)

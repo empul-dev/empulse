@@ -7,6 +7,7 @@ import pytest
 from empulse import database
 from empulse.backups import backup_root, validate_backup
 from empulse.db import servers as servers_db, users as users_db
+from empulse.db.servers import OtherServers
 from empulse.emby.server import KnownServer, UnknownServerError
 from empulse.returning_server import ReturningServer
 from empulse.safe_write import ChangeError
@@ -50,7 +51,7 @@ class TestRecognise:
         await fill(live, server_of_ben)
 
         server = await servers_db.recognise(
-            live, "B", answers("ben"), connected={"A"}, is_first=False, give_prefix=returning.give_prefix)
+            live, "B", answers("ben"), others=OtherServers(frozenset("A")), is_first=False, give_prefix=returning.give_prefix)
 
         assert server == KnownServer(2, "s2-")
         assert await servers_db.recognise(live, "B", answers()) == server
@@ -98,7 +99,7 @@ class TestRecognise:
         await live.execute("INSERT INTO movie_identity VALUES ('10', 'Heat', 1990, 'item:10', '10', 'emby', '', 1)")
         await live.commit()
         await servers_db.recognise(
-            live, "B", answers("ben"), connected={"A"}, is_first=False, give_prefix=returning.give_prefix)
+            live, "B", answers("ben"), others=OtherServers(frozenset("A")), is_first=False, give_prefix=returning.give_prefix)
         # Without a provider ID, only the server itself says which movie it is
         assert await rows(live, "SELECT movie_key, link_id FROM counted_plays WHERE item_type = 'Movie' ORDER BY id") == [
             ("item:10", "10"), ("item:s2-10", "s2-10")]
@@ -107,30 +108,30 @@ class TestRecognise:
 
     async def test_first_server_keeps_its_ids(self, live, returning, tmp_path):  # noqa: F811
         await fill(live)
-        for others in ({}, {"connected": {"B"}}, {"others_answered": False}):
+        for others in (OtherServers(), OtherServers(frozenset("B")), OtherServers(is_complete=False)):
             assert (await servers_db.recognise(
-                live, "A", answers("ann"), give_prefix=returning.give_prefix, **others)).id_prefix == ""
+                live, "A", answers("ann"), give_prefix=returning.give_prefix, others=others)).id_prefix == ""
         assert backups(tmp_path) == []
 
     async def test_first_server_changes_its_ids_if_another_already_uses_them(self, live, returning):  # noqa: F811
         """The other one was recognised while this one had a new, still unknown ID."""
         await fill(live)
         assert (await servers_db.recognise(
-            live, "A", answers("ann"), connected={"B"}, recognised={"B"},
+            live, "A", answers("ann"), others=OtherServers(frozenset("B"), frozenset("B")),
             give_prefix=returning.give_prefix)).id_prefix == "s1-"
 
     async def test_only_server_without_prefix_keeps_its_ids_as_a_further_one(self, live, returning, tmp_path):  # noqa: F811
         """The other one from before is not connected, as when only its address was replaced."""
         await fill(live)
         assert (await servers_db.recognise(
-            live, "B", answers("ben"), connected={"N"}, is_first=False,
+            live, "B", answers("ben"), others=OtherServers(frozenset("N")), is_first=False,
             give_prefix=returning.give_prefix)).id_prefix == ""
         assert backups(tmp_path) == []
 
     async def test_changes_its_ids_also_while_the_first_server_is_down(self, live, returning):  # noqa: F811
         await fill(live)
         assert (await servers_db.recognise(
-            live, "B", answers("ben"), is_first=False, others_answered=False,
+            live, "B", answers("ben"), is_first=False, others=OtherServers(is_complete=False),
             give_prefix=returning.give_prefix)).id_prefix == "s2-"
 
     async def test_nothing_changes_without_a_backup(self, live, returning, monkeypatch):  # noqa: F811
@@ -142,7 +143,7 @@ class TestRecognise:
         monkeypatch.setattr("empulse.safe_write.create_backup", full_disk)
         with pytest.raises(ChangeError):
             await servers_db.recognise(
-                live, "B", answers("ben"), connected={"A"}, is_first=False, give_prefix=returning.give_prefix)
+                live, "B", answers("ben"), others=OtherServers(frozenset("A")), is_first=False, give_prefix=returning.give_prefix)
         assert await rows(live, "SELECT id_prefix FROM servers") == [("",), ("",)]
         assert await rows(live, "SELECT DISTINCT user_id FROM history") == [("ann",), ("ben",)]
 
@@ -159,9 +160,9 @@ async def test_clone_waits_until_the_server_it_could_be_has_answered(db):
     await servers_db.recognise(db, "A", answers("ann"))
     await add_user(db, "ann", "A")
     with pytest.raises(UnknownServerError, match="other"):
-        await servers_db.recognise(db, "B", answers("ann"), others_answered=False)
+        await servers_db.recognise(db, "B", answers("ann"), others=OtherServers(is_complete=False))
     assert await rows(db, "SELECT emby_id FROM servers") == [("A",)]
-    assert (await servers_db.recognise(db, "B", answers("ann"), connected={"A"})).id_prefix == "s2-"
+    assert (await servers_db.recognise(db, "B", answers("ann"), others=OtherServers(frozenset("A")))).id_prefix == "s2-"
 
 
 async def test_columns_are_added_to_a_table_from_before(live):  # noqa: F811

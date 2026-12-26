@@ -1,13 +1,26 @@
 """The Emby servers this database knows, recognised by the ID Emby gives itself."""
 
 import logging
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 import aiosqlite
 
 from empulse.emby.server import PREFIX_FORMAT, KnownServer, ServerUsers, UnknownServerError
 
 logger = logging.getLogger("empulse.servers")
+
+# The first number belongs to the server from before the update, which may not have shown itself yet
+NEXT_FURTHER_NUMBER = "MAX(COALESCE(MAX(id), 0) + 1, 2)"
+
+
+@dataclass(frozen=True)
+class OtherServers:
+    """What is known about the other servers in the config, by Emby's ID."""
+
+    answered: frozenset[str] = frozenset()
+    recognised: frozenset[str] = frozenset()  # those of them that went through recognise()
+    is_complete: bool = True  # all of them have answered
 
 
 GivePrefix = Callable[[str, list[str]], Awaitable[KnownServer]]
@@ -19,8 +32,7 @@ async def cannot_give_prefix(emby_id: str, user_ids: list[str]) -> KnownServer:
 
 async def recognise(
     db: aiosqlite.Connection, emby_id: str, load_users: Callable[[], Awaitable[ServerUsers]],
-    *, connected: Collection[str] = (), recognised: Collection[str] = (), others_answered: bool = True,
-    is_first: bool = True,
+    *, others: OtherServers = OtherServers(), is_first: bool = True,
     give_prefix: GivePrefix = cannot_give_prefix,
 ) -> KnownServer:
     """The server with this ID, which is added if it is new.
@@ -29,8 +41,6 @@ async def recognise(
     server, which got a new ID, such as by a new installation. Raises UnknownServerError if its
     users do not settle that, because what is decided here stays.
 
-    *connected* are the IDs of the other configured servers, as far as they have answered, and
-    *recognised* those of them that went through here.
     *give_prefix* changes the recorded IDs of a server whose earlier ones could now be those of
     another connected server, see returning_server.py.
     """
@@ -39,40 +49,43 @@ async def recognise(
         found = await load_users()
         if not found.ids:
             raise UnknownServerError("Emby sent no users, so its server cannot be recognised")
-        known = await _find_by_users(db, emby_id, found, connected, others_answered)
+        known = await _find_by_users(db, emby_id, found, others)
         if not known:
-            earlier = await db.execute_fetchall("SELECT emby_user_id FROM users WHERE server_id IS NULL")
-            is_earlier = any(row[0] in found.ids for row in earlier)
+            is_earlier = await _has_unclaimed_users(db, found)
             if is_earlier and await _other_servers_without_prefix(db, emby_id):
                 if not found.is_complete:  # the others would stay behind
                     raise UnknownServerError("Emby does not list its users. Check EMBY_API_KEY.")
                 return await give_prefix(emby_id, found.ids)
             known = await _add(db, emby_id, found, is_earlier)
     if not known.id_prefix:
-        others = await _other_servers_without_prefix(db, emby_id)
+        rivals = await _other_servers_without_prefix(db, emby_id)
         # The first server keeps its IDs if it can. A further one changes them even if the other
         # might not come back, because the first would have to change its own when it does.
-        if others & set(recognised if is_first else connected) or (others and not is_first and not others_answered):
+        if rivals & (others.recognised if is_first else others.answered) or (
+            rivals and not is_first and not others.is_complete
+        ):
             return await give_prefix(emby_id, [])
     return known
 
 
 async def _find_by_users(
-    db: aiosqlite.Connection, emby_id: str, found: ServerUsers, connected: Collection[str], others_answered: bool
+    db: aiosqlite.Connection, emby_id: str, found: ServerUsers, others: OtherServers
 ) -> KnownServer | None:
     """The known server that has this ID now, which is stored."""
-    users = {(r[0], r[1]) for r in await db.execute_fetchall("SELECT server_id, emby_user_id FROM users")}
+    # A removed user is no evidence, see _has_unclaimed_users
+    users = {(r[0], r[1]) for r in await db.execute_fetchall(
+        "SELECT server_id, emby_user_id FROM users WHERE presence <> 'removed'")}
     # A clone can have every user of a server that is still connected.
     matches = []
     for number, old_id, prefix in await db.execute_fetchall("SELECT id, emby_id, id_prefix FROM servers ORDER BY id"):
         server = KnownServer(number, prefix)
-        if old_id not in connected and any((old_id, server.add_prefix(user_id)) in users for user_id in found.ids):
+        if old_id not in others.answered and any((old_id, server.add_prefix(user_id)) in users for user_id in found.ids):
             matches.append((old_id, server))
     if not matches:
         return None
     if len(matches) > 1:
         raise UnknownServerError("Users match multiple earlier Emby servers. Cannot determine ownership.")
-    if not others_answered:
+    if not others.is_complete:
         raise UnknownServerError(
             "Its users are those of a known server under another ID. "
             "Whether it is a copy shows once the other Emby servers have answered."
@@ -83,6 +96,17 @@ async def _find_by_users(
     await db.commit()
     logger.info("Server %s has a new ID in Emby", server.number)
     return server
+
+
+async def _has_unclaimed_users(db: aiosqlite.Connection, found: ServerUsers) -> bool:
+    """Whether it has users from before the ID of their server was stored.
+
+    Those can also be removed users of another server: while only that one was connected, nothing
+    showed that they are not from there. A copy has users in common that are not removed as well.
+    """
+    ids = set(found.ids)
+    rows = [r for r in await db.execute_fetchall("SELECT emby_user_id, server_id, presence FROM users") if r[0] in ids]
+    return bool(rows) and all(server_id is None or presence == "removed" for _, server_id, presence in rows)
 
 
 async def _other_servers_without_prefix(db: aiosqlite.Connection, emby_id: str) -> set[str]:
@@ -99,9 +123,9 @@ async def _add(db: aiosqlite.Connection, emby_id: str, found: ServerUsers, is_ea
         raise UnknownServerError("Emby does not list its users, so its server cannot be recognised. Check EMBY_API_KEY.")
     # One statement, because several requests can meet a new server at the same time
     await db.execute(
-        """INSERT OR IGNORE INTO servers (id, emby_id, id_prefix)
+        f"""INSERT OR IGNORE INTO servers (id, emby_id, id_prefix)
            SELECT number, :emby_id, CASE WHEN :is_further THEN printf(:prefix, number) ELSE '' END
-           FROM (SELECT MAX(COALESCE(MAX(id), 0) + 1, CASE WHEN :is_further THEN 2 ELSE 1 END) AS number
+           FROM (SELECT CASE WHEN :is_further THEN {NEXT_FURTHER_NUMBER} ELSE COALESCE(MAX(id), 0) + 1 END AS number
                  FROM servers)""",
         {"emby_id": emby_id, "is_further": is_further, "prefix": PREFIX_FORMAT},
     )

@@ -4,6 +4,7 @@ import time
 
 from empulse.config import settings
 from empulse.emby.client import EmbyClient, LIBRARY_ITEM_TYPES
+from empulse.emby.server import DuplicateServerError
 from empulse.activity.processor import ActivityProcessor
 from empulse.web.websocket import BrowserWSManager
 
@@ -34,19 +35,22 @@ class SessionPoller:
         """Main polling loop."""
         logger.info(f"Poller starting (interval: {settings.poll_interval}s)")
         await self._sync_metadata()
+        was_working = False
 
         while True:
-            was_working = self.client.problem is None
+            is_working = False
             try:
                 await self._poll()
+                is_working = True
                 await self.ws_manager.broadcast("now-playing")
             except Exception as e:
                 logger.error(f"Poll error: {e}")
 
-            if self.client.problem is None:
+            if is_working:
                 missed = not was_working and not self._is_metadata_synced  # it was down when it was due
                 if missed or time.monotonic() >= self._next_metadata_sync:
                     await self._sync_metadata()
+            was_working = is_working
 
             # Wait for either the interval or an immediate trigger
             try:
@@ -64,6 +68,8 @@ class SessionPoller:
         except Exception as error:
             self.client.note_problem(error)
             self.client.check_server_again()
+            if isinstance(error, DuplicateServerError):  # another poller has its streams now
+                await self.processor.process_sessions([])
             raise
         self.client.note_problem(None)
         await self.processor.process_sessions(sessions)

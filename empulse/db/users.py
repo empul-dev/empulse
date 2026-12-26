@@ -47,10 +47,12 @@ async def mark_and_log_out_removed_users(
     for old_server_id, known in groups.items():
         is_this_server = any(row["emby_user_id"] in emby_ids for row in known)
         if pinned_server:
-            if old_server_id == pinned_server:
-                is_this_server = True
-            elif old_server_id or not is_this_server:
+            if old_server_id is None:
+                # The others can be from a server that has not answered yet
+                known = [row for row in known if row["emby_user_id"] in emby_ids]
+            elif old_server_id != pinned_server:
                 continue
+            is_this_server = True
         new_server_id = server_id if is_this_server else old_server_id
         missing: Presence = "removed" if is_this_server else "other_server"
         for row in known:

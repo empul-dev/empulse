@@ -1839,7 +1839,7 @@ table a {
 .server-state { font-weight: 600; }
 .server-state.connected { color: var(--success); }
 .server-state.unreachable, .server-state.refused { color: var(--danger); }
-.server-state.disconnected, .server-state.unclear { color: var(--text-secondary); }
+.server-state.disconnected, .server-state.unmatched { color: var(--text-secondary); }
 #servers figure { margin: 0; }
 
 /* === Footer === */

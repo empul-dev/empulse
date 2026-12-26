@@ -181,6 +181,10 @@ class EmbyClient:
         self._may_have_changed = False
         return self._known
 
+    def forget_server(self) -> None:
+        """Do not use any ID until the server is recognised again."""
+        self._known = None
+
     def note_problem(self, error: Exception | None) -> None:
         """Remember how the last request went. Safe to show to admins."""
         if error is None:

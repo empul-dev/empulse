@@ -10,7 +10,7 @@ from fastapi import Request
 from empulse.connections import Connections
 from empulse.emby.client import EmbyClient
 
-logger = logging.getLogger("empulse.servers")
+logger = logging.getLogger("empulse.web.servers")
 
 T = TypeVar("T")
 

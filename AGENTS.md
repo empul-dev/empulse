@@ -40,7 +40,7 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 3. `activity/session_state.py` — `SessionStateTracker` holds in-memory active session state with pause event tracking
 4. On stop → writes to `history` table with final stats
 
-**Emby integration:** `emby/client.py` (async httpx client, the only place that adds and removes the server prefix of IDs), `emby/server.py` (address, key and prefix of a server), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items and avatars in memory for a short time).
+**Emby integration:** `emby/client.py` (async httpx client, the only place that adds and removes the server prefix of IDs, except for `returning_server.py`), `emby/server.py` (address, key and prefix of a server), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items and avatars in memory for a short time).
 
 **Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, movies, servers, stats).
 
