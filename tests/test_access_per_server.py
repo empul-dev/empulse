@@ -8,7 +8,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from empulse.database import get_db
-from empulse.db import movies as movies_db, review as review_db, stats as stats_db
+from empulse.db import libraries as libraries_db, movies as movies_db, review as review_db, stats as stats_db
 from empulse.db.movies import MovieIdentity
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
@@ -21,8 +21,11 @@ from tests.test_server_outages import cinemas, start, streaming, synced, until  
 
 # The login page shows these posters to everyone, before it is known who is there
 PUBLIC = ("/api/random-posters", "/api/login-posters/")
-# Only North has these. Its other titles are on South too.
-SECRETS = [r"from North", r"Film North", r"Movies North", r"Cinema North", r"\b[Aa]nn\b", r"/42\b", r"/60\b"]
+# What only one of them has
+SECRETS = {
+    "North": ["from North", "Film North", "Movies North", "Cinema North", r"\b[Aa]nn\b", r"/42\b", r"/60\b"],
+    "South": ["from South", "Film South", "Movies South", "Cinema South", r"\b[Bb]en\b", r"\bs2-"],
+}
 NORTH_ONLY = "/item/42", "/item/60?type=series&name=Show", "/api/img/42?w=100", "/api/img/42?w=300", "/api/img/backdrop/42"
 
 
@@ -45,20 +48,25 @@ async def libraries_synced():
     await until(condition)
 
 
-async def test_no_route_tells_about_another_server(embys, two, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("own, other, item", [("South", "North", "s2-43"), ("North", "South", "42")])
+async def test_no_route_tells_about_another_server(embys, two, monkeypatch, own, other, item):  # noqa: F811
     monkeypatch.setattr(api_limiter, "limit", 100_000)
     values = {
-        "user_id": ["ann", "s2-ben"], "item_id": ["42", "60", "70", "s2-43", "s2-61", "s2-71"],
-        "history_id": ["1", "2", "3", "4"], "session_key": ["ann_d_42"], "play_id": ["1", "2"],
+        "user_id": ["ann", "s2-ben", "sam", "s2-sam"], "item_id": ["42", "60", "70", "s2-43", "s2-61", "s2-71"],
+        "history_id": ["1", "2", "3", "4"], "session_key": ["ann_d_42", "s2-ben_d_s2-42"], "play_id": ["1", "2"],
     }
     for name, value in values.items():
         monkeypatch.setitem(own_data.PATH_VALUES, name, value)
-    monkeypatch.setitem(own_data.QUERY_VALUES, "library_id", [None, "3", " 3", "s2-3"])
-    monkeypatch.setitem(own_data.QUERY_VALUES, "user_id", [None, "ann"])
+    monkeypatch.setitem(own_data.QUERY_VALUES, "library_id", [None, "3", " 3", "s2-3", " s2-3"])
+    monkeypatch.setitem(own_data.QUERY_VALUES, "user_id", [None, "ann", "s2-ben"])
     monkeypatch.setitem(own_data.QUERY_VALUES, "name", [None, "Show"])
     for emby in embys.values():
         emby.is_playing = True
-    async with two() as (admin, ben):
+    async with two() as (admin, _), another_browser(admin.app) as viewer:
+        await synced("sam", "s2-sam")
+        await enable(admin, "sam")
+        await enable(admin, "s2-sam")
+        assert await sign_in(viewer, own, "sam", f"{own}-sam") == "/"
         await identified("42", "s2-43")
         await libraries_synced()
         await streaming(admin, "Film North", "Film South")
@@ -73,17 +81,17 @@ async def test_no_route_tells_about_another_server(embys, two, monkeypatch):  # 
             return answers
 
         for_admin = await ask_all(admin)  # fills every cache
-        for_ben = await ask_all(ben)
-        for url, (status, text) in for_ben.items():
+        for_viewer = await ask_all(viewer)
+        for url, (status, text) in for_viewer.items():
             assert status < 500, url
-            found = [secret for secret in SECRETS if re.search(secret, text) and not re.search(secret, url)]
-            assert not found and text != "North", f"{url} names {found}"
+            found = [secret for secret in SECRETS[other] if re.search(secret, text) and not re.search(secret, url)]
+            assert not found and text != other, f"{url} names {found}"
         seen = " ".join(text for _, text in for_admin.values())
-        assert all(re.search(secret, seen) for secret in SECRETS), "This test would not notice them"
-        assert any(text == "North" for _, text in for_admin.values())  # an image
-        assert "Film from South" in for_ben["/item/s2-43"][1] and for_ben["/api/img/s2-43"][1] == "South"
-        assert "/item/s2-43" in for_ben["/api/recently-added"][1]
-        assert "Movies South" in for_ben["/libraries"][1] and "Movies South" in for_ben["/unwatched"][1]
+        assert all(re.search(secret, seen) for secret in SECRETS[other]), "This test would not notice them"
+        assert any(text == other for _, text in for_admin.values())  # an image
+        assert f"Film from {own}" in for_viewer[f"/item/{item}"][1] and for_viewer[f"/api/img/{item}"][1] == own
+        assert f"/item/{item}" in for_viewer["/api/recently-added"][1]
+        assert all(f"Movies {own}" in for_viewer[url][1] for url in ("/libraries", "/unwatched"))
 
 
 @pytest.mark.parametrize("is_down", [False, True])
@@ -237,3 +245,18 @@ async def test_browsers_are_only_told_about_activity_on_their_server(embys, two)
         assert sockets[1].received == []
         for socket in sockets:
             socket.is_closed.set()
+
+
+async def test_libraries_of_an_earlier_server_without_a_prefix(db):
+    """From before the update, when IDs did not tell servers apart. Their number does."""
+    await db.execute("INSERT INTO servers (id, emby_id, id_prefix) VALUES (1, 'old', ''), (2, 'now', '')")
+    await db.execute("INSERT INTO users (emby_user_id, server_id) VALUES ('ann', 'now'), ('new', NULL)")
+    await db.execute(
+        "INSERT INTO libraries (emby_library_id, name, server_id) VALUES ('1', 'Old', 1), ('2', 'Now', 2), ('3', 'Unknown', NULL)")
+
+    async def names(scope):
+        return [library["name"] for library in await libraries_db.get_all_libraries(db, scope)]
+
+    assert await names(EVERYONE) == ["Now", "Old", "Unknown"]
+    assert await names(PlayScope("ann")) == ["Now", "Unknown"]
+    assert await names(PlayScope("s2-ben")) == []

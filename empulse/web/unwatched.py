@@ -134,6 +134,7 @@ async def fetch_unwatched_items(
     normalized_sort = _normalize_sort(sort)
     normalized_library_id = _normalize_library_id(library_id)
 
+    # Not before, because the ID is stripped above
     if normalized_library_id and not scope.may_see(normalized_library_id):
         raise HTTPException(status_code=403)
 

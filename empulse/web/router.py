@@ -448,6 +448,7 @@ async def login_submit(
         return RedirectResponse("/login?error=rejected", status_code=302)
 
     emby_client = client_for_login(request, server)
+    is_first_server = emby_client is getattr(request.app.state, "emby_client", None)
     if not emby_client or not has_several_servers(request):
         server = ""
 
@@ -455,8 +456,9 @@ async def login_submit(
         return RedirectResponse(f"/login?error={error}" + (f"&server={server}" if server else ""), status_code=302)
 
     def refuse_attempt() -> RedirectResponse:
-        login_limiter.record(client_ip, username, server)
         is_undecided = username and not server and has_several_servers(request)
+        if settings.auth_password or not is_undecided:  # else nobody checked the password
+            login_limiter.record(client_ip, username, server)
         return refuse("no_server" if is_undecided else "invalid")
 
     if login_limiter.is_limited(client_ip, username, server):
@@ -480,8 +482,7 @@ async def login_submit(
                 user_id = result["user_id"]
                 server_id = result.get("server_id")
                 display_name = result["username"]
-                is_first = emby_client is request.app.state.emby_client
-                role = "admin" if result["is_admin"] and is_first else "viewer"
+                role = "admin" if result["is_admin"] and is_first_server else "viewer"
             else:
                 # Bad credentials via Emby
                 return refuse_attempt()
@@ -538,6 +539,7 @@ async def login_submit(
             "thumb_url": None,
             "last_seen": now.isoformat(),
             "server_id": server_id,
+            "is_first_server": is_first_server,
         })
         # Emby admins are auto-enabled
         if role == "admin":

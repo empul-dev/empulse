@@ -177,3 +177,27 @@ async def test_guesses_of_the_fallback_password_count_on_an_unknown_server(embys
         for _ in range(5):
             assert "unknown_server" in await sign_in(browser, "South", "ben", "guess")
         assert "rate_limited" in await sign_in(browser, "South", "ben", "admin")
+
+
+async def test_admin_whose_server_is_no_longer_the_first_has_to_be_enabled(embys, start):  # noqa: F811
+    async with start("North", "South") as admin, another_browser(admin.app) as browser:
+        await synced("ann", "sam", "s2-ben")
+        assert await sign_in(browser, "North", "ann", "North-ann") == "/"
+        await enable(admin, "sam")
+    async with start("South", "North") as admin, another_browser(admin.app) as browser:
+        assert "disabled" in await sign_in(browser, "North", "ann", "North-ann")
+        await enable(admin, "ann")
+        assert await sign_in(browser, "North", "ann", "North-ann") == "/"
+        assert (await browser.get("/settings")).status_code == 403
+        assert await sign_in(browser, "North", "sam", "North-sam") == "/"  # an admin enabled this one
+
+
+async def test_forgotten_choice_is_no_guess_without_a_fallback_password(embys, start, monkeypatch):  # noqa: F811
+    from empulse.config import settings
+
+    async with start("North", "South") as admin, another_browser(admin.app) as browser:
+        monkeypatch.setattr(settings, "auth_password", "")
+        await synced("ann", "s2-ben")
+        for _ in range(6):
+            assert await sign_in(browser, "", "ann", "North-ann") == "/login?error=no_server"
+        assert await sign_in(browser, "North", "ann", "North-ann") == "/"

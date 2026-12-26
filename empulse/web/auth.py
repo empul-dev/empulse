@@ -68,7 +68,7 @@ def verify_session_token(token: str, secret: str) -> SessionUser | None:
         return None
 
 
-Account = tuple[str, str]  # the chosen server, empty if there is only one, and the lower-case name
+LoginTarget = tuple[str, str]  # the chosen server, empty if there is only one, and the lower-case name
 
 
 class LoginRateLimiter:
@@ -94,11 +94,11 @@ class LoginRateLimiter:
         self.window = window_seconds
         self.max_account_attempts = max_account_attempts
         self.account_window = account_window_seconds
-        self._attempts: dict[str | Account, list[float]] = defaultdict(list)
-        self._account_lockouts: dict[Account, float] = {}
-        self._account_strikes: dict[Account, int] = defaultdict(int)
+        self._attempts: dict[str | LoginTarget, list[float]] = defaultdict(list)
+        self._account_lockouts: dict[LoginTarget, float] = {}
+        self._account_strikes: dict[LoginTarget, int] = defaultdict(int)
 
-    def _key_limited(self, key: str | Account, max_att: int, window: int) -> bool:
+    def _key_limited(self, key: str | LoginTarget, max_att: int, window: int) -> bool:
         now = time.time()
         self._attempts[key] = [t for t in self._attempts[key] if now - t < window]
         return len(self._attempts[key]) >= max_att

@@ -105,6 +105,7 @@ class SessionPoller:
                     "thumb_url": self.client.get_user_image_url(u.id) if u.primary_image_tag else None,
                     "last_seen": None,
                     "server_id": u.server_id,
+                    "is_first_server": self.first,
                 })
 
             if self._after_user_sync:

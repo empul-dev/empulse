@@ -76,10 +76,13 @@ async def with_visible_links(db: aiosqlite.Connection, scope: PlayScope, rows: I
     need the movie_key, and the ID that was played as played_id: that one is always on the user's own server.
     """
     result = [dict(r) for r in rows]
+    visible: dict[str, str | None] = {}  # by movie key, because a year can have many plays of one movie
     for row in result:
         if not scope.may_see(row[link]):
-            versions = await get_version_ids(db, row["movie_key"])
-            row[link] = next(filter(scope.may_see, versions), row["played_id"])
+            key = row["movie_key"]
+            if key not in visible:
+                visible[key] = next(filter(scope.may_see, await get_version_ids(db, key)), None)
+            row[link] = visible[key] or row["played_id"]
     return result
 
 
