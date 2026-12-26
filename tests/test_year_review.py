@@ -9,7 +9,7 @@ from empulse.db import review as review_db
 from empulse.db.review import _daypart, _hourly, _longest_streak, movie_highlights
 from empulse.emby.client import EmbyClient
 from empulse.emby.server import EmbyServer
-from empulse.play_scope import EVERYONE
+from empulse.play_scope import EVERYONE, PlayScope
 from empulse.web.review import _default_review_year, _movie_ratings
 
 NOW = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -223,14 +223,14 @@ async def test_banner_posters_are_the_most_played_titles_that_are_not_hidden(db)
     await _play(db, "2025-03-02T20:00:00+00:00", 3000, item="m2", name="Dune", user="u2")
     assert await review_db.hide_title(db, "u1", await _play_id(db, "a2"))
 
-    assert await review_db.get_top_posters(db, 2025, None, "UTC", NOW) == ["s1", "m1", "m2"]
-    assert await review_db.get_top_posters(db, 2025, "u2", "UTC", NOW) == ["m2"]
+    assert await review_db.get_top_posters(db, EVERYONE, 2025, "UTC", NOW) == ["s1", "m1", "m2"]
+    assert await review_db.get_top_posters(db, PlayScope("u2"), 2025, "UTC", NOW) == ["m2"]
 
 
 async def test_banner_and_video_show_the_same_poster(db):
     await _series_play(db, 2025, "a1", "Top", "s1")
     await _play(db, "2025-01-02T20:00:00+00:00", item_type="Episode", item="a2", series="Top", episode=2)  # no series ID
-    assert await review_db.get_top_posters(db, 2025, None, "UTC", NOW) == ["s1"]
+    assert await review_db.get_top_posters(db, EVERYONE, 2025, "UTC", NOW) == ["s1"]
     assert (await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW))["series"][0]["poster_id"] == "s1"
 
 

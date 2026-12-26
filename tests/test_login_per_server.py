@@ -192,12 +192,15 @@ async def test_admin_whose_server_is_no_longer_the_first_has_to_be_enabled(embys
         assert await sign_in(browser, "North", "sam", "North-sam") == "/"  # an admin enabled this one
 
 
-async def test_forgotten_choice_is_no_guess_without_a_fallback_password(embys, start, monkeypatch):  # noqa: F811
+async def test_nothing_counts_as_a_guess_that_nobody_checked(embys, start, monkeypatch):  # noqa: F811
+    """Without a fallback password, neither a forgotten choice nor another server at the address does."""
     from empulse.config import settings
 
     async with start("North", "South") as admin, another_browser(admin.app) as browser:
         monkeypatch.setattr(settings, "auth_password", "")
         await synced("ann", "s2-ben")
+        embys["South"].id = "Other"
         for _ in range(6):
             assert await sign_in(browser, "", "ann", "North-ann") == "/login?error=no_server"
+            assert "unknown_server" in await sign_in(browser, "South", "ben", "South-ben")
         assert await sign_in(browser, "North", "ann", "North-ann") == "/"

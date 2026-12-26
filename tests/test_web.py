@@ -183,7 +183,7 @@ class TestPageRoutes:
         db = client._test_db
         await users_db.upsert_user(
             db,
-            {
+            {"is_first_server": True,
                 "emby_user_id": "u1",
                 "username": "Alice",
                 "is_admin": 0,
@@ -246,7 +246,7 @@ async def _create_viewer_session(db, user_id: str, username: str) -> str:
 
     await users_db.upsert_user(
         db,
-        {
+        {"is_first_server": True,
             "emby_user_id": user_id,
             "username": username,
             "is_admin": 0,
@@ -277,11 +277,11 @@ class TestUserScopedHistoryAccess:
 
         await users_db.upsert_user(
             db,
-            {"emby_user_id": "u1", "username": "Alice", "is_admin": 0, "thumb_url": None, "last_seen": None},
+            {"is_first_server": True, "emby_user_id": "u1", "username": "Alice", "is_admin": 0, "thumb_url": None, "last_seen": None},
         )
         await users_db.upsert_user(
             db,
-            {"emby_user_id": "u2", "username": "Bob", "is_admin": 0, "thumb_url": None, "last_seen": None},
+            {"is_first_server": True, "emby_user_id": "u2", "username": "Bob", "is_admin": 0, "thumb_url": None, "last_seen": None},
         )
         await history_db.insert_history(
             db,
@@ -493,7 +493,7 @@ class TestApiRateLimit:
 
         await users_db.upsert_user(
             client._test_db,
-            {"emby_user_id": "u1", "username": "Alice", "is_admin": 0, "thumb_url": None, "last_seen": None},
+            {"is_first_server": True, "emby_user_id": "u1", "username": "Alice", "is_admin": 0, "thumb_url": None, "last_seen": None},
         )
         await users_db.set_user_enabled(client._test_db, "u1", True)
         viewer_token = await _create_viewer_session(client._test_db, "u1", "Alice")

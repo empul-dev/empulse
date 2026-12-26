@@ -56,11 +56,11 @@ async def review_banner(request: Request, db: aiosqlite.Connection) -> dict | No
 
 
 @router.get("/api/review-banner/posters")
-async def banner_posters(request: Request) -> list[str]:
+async def banner_posters(request: Request, scope: PlayScope = Depends(get_scope)) -> list[str]:
     """Loaded by the banner itself, so a closed one costs nothing."""
     tz = display_tz(request)
     year = _banner_year(tz)
-    return await review_db.get_top_posters(get_db(), year, _banner_user(request), tz) if year is not None else []
+    return await review_db.get_top_posters(get_db(), scope, year, tz) if year is not None else []
 
 
 async def _movie_ratings(request: Request, scope: PlayScope, movies: list[dict]) -> dict[str, float]:

@@ -179,7 +179,7 @@ def start_stream(app, user: dict, title: dict) -> None:
 
 async def add_bob(client) -> None:  # noqa: F811
     db = client._test_db
-    await users_db.upsert_user(db, {
+    await users_db.upsert_user(db, {"is_first_server": True,
         "emby_user_id": "bob-id", "username": "Bob Secret", "is_admin": 0, "thumb_url": None, "last_seen": None,
     })
     # Later than Alice's, so that they would also decide the poster of a shared series

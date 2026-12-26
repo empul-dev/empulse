@@ -507,7 +507,8 @@ async def login_submit(
             return refuse_attempt()
 
     if user_id is None and unknown_server:
-        if server:  # maybe refused before Emby saw the password, so this can be a guess of the fallback
+        # Maybe refused before Emby saw the password, so this can be a guess of the fallback
+        if server and settings.auth_password:
             login_limiter.record(client_ip, username, server)
         # A single server accepted the password before, so there it is no failed attempt
         return refuse("unknown_server")

@@ -8,7 +8,7 @@ import aiosqlite
 from empulse.db.cached import cached
 from empulse.db.movies import with_visible_links
 from empulse.period import Period, _local, _zone
-from empulse.play_scope import EVERYONE, PlayScope
+from empulse.play_scope import PlayScope
 
 SERIES_SHOWN = 5
 WALL_SIZE = 12
@@ -57,24 +57,22 @@ async def has_review(
 
 @cached
 async def get_top_posters(
-    db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
+    db: aiosqlite.Connection, scope: PlayScope, year: int, tz: str = "UTC", now: datetime | None = None
 ) -> list[str]:
-    """Item IDs of the titles the user, or everyone, played longest in that year. Hidden titles stay out."""
+    """Item IDs of the titles that were played longest in that year. Hidden titles stay out."""
     cursor = await db.execute(
         f"""SELECT item_type, {_TITLE_KEY} as title_key,
                    CASE item_type WHEN 'Movie' THEN link_id ELSE COALESCE(NULLIF(series_id, ''), item_id) END as poster_id,
                    movie_key, item_id as played_id, SUM(duration_seconds) as seconds,
                    -- The poster is that of the latest play, for a series the latest one with a series ID.
                    MAX(CASE WHEN item_type = 'Movie' OR series_id <> '' THEN started_at END)
-            FROM counted_plays WHERE (? IS NULL OR user_id = ?) AND started_at >= ? AND started_at < ?
-                 AND item_type IN ('Movie', 'Episode')
+            FROM counted_plays WHERE started_at >= ? AND started_at < ?
+                 AND item_type IN ('Movie', 'Episode'){scope.sql}
             GROUP BY 1, 2 HAVING title_key IS NOT NULL ORDER BY seconds DESC""",
-        [user_id, user_id, *_review_year(year, tz, now).bounds],
+        [*_review_year(year, tz, now).bounds, *scope.params],
     )
-    hidden = await _hidden_titles(db, user_id)
+    hidden = await _hidden_titles(db, scope.user_id)
     rows = [r for r in await cursor.fetchall() if (r["item_type"], r["title_key"]) not in hidden]
-    # Admins get everyone's, someone else only their own
-    scope = EVERYONE if user_id is None else PlayScope(user_id)
     shown = await with_visible_links(db, scope, rows[:BANNER_POSTERS], "poster_id")
     return [r["poster_id"] for r in shown]
 

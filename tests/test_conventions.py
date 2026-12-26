@@ -25,3 +25,18 @@ def test_total_changes_is_only_read_in_sql():
         if isinstance(node, ast.Attribute) and node.attr == "total_changes"
     ]
     assert not found, f"Can deadlock with the SQL functions, see db/cached.py: {found}"
+
+
+def test_queries_only_give_links_the_user_may_see():
+    found = []
+    for path in SOURCE.glob("db/*.py"):
+        if path.name == "movies.py":  # stores the links
+            continue
+        text = path.read_text()
+        found += [
+            f"{path.relative_to(SOURCE)}:{node.name}"
+            for node in ast.parse(text).body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and "link_id" in (source := ast.get_source_segment(text, node)) and "with_visible_links(" not in source
+        ]
+    assert not found, f"link_id can lead to a server the user may not see, use with_visible_links(): {found}"

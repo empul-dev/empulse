@@ -69,7 +69,7 @@ async def two_servers(monkeypatch, sample_emby_session_data, request, tmp_path):
         monkeypatch.setattr(settings, "db_path", str(tmp_path / "history.db"))
         await init_db()
         try:
-            await users.upsert_user(get_db(), {
+            await users.upsert_user(get_db(), {"is_first_server": True,
                 "emby_user_id": "user1", "username": "North", "server_id": previous,
                 "is_admin": 0, "thumb_url": None, "last_seen": None,
             })

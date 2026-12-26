@@ -277,7 +277,7 @@ class TestHistoryCRUD:
 class TestUsersCRUD:
     @pytest.mark.asyncio
     async def test_upsert_and_get(self, db):
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1",
             "username": "Alice",
             "is_admin": 1,
@@ -292,11 +292,11 @@ class TestUsersCRUD:
 
     @pytest.mark.asyncio
     async def test_upsert_updates(self, db):
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1", "username": "Alice",
             "is_admin": 0, "thumb_url": None, "last_seen": None,
         })
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1", "username": "Alice Updated",
             "is_admin": 1, "thumb_url": None, "last_seen": None,
         })
@@ -308,7 +308,7 @@ class TestUsersCRUD:
     async def test_stats_derived_from_history(self, db):
         # Totals come from counted_plays (history rows >= MIN_PLAY_SECONDS),
         # not the drift-prone counter columns.
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1", "username": "Alice",
             "is_admin": 0, "thumb_url": None, "last_seen": None,
         })
@@ -328,7 +328,7 @@ class TestUsersCRUD:
     @pytest.mark.asyncio
     async def test_get_all_sorted_by_plays(self, db):
         for name, plays in [("Alice", 10), ("Bob", 20), ("Charlie", 5)]:
-            await users_db.upsert_user(db, {
+            await users_db.upsert_user(db, {"is_first_server": True,
                 "emby_user_id": name.lower(), "username": name,
                 "is_admin": 0, "thumb_url": None, "last_seen": None,
             })
@@ -353,7 +353,7 @@ class TestUsersCRUD:
             ("Alice", [7200], None),
             ("Charlie", [700] * 2, "2024-01-05"),
         ]:
-            await users_db.upsert_user(db, {
+            await users_db.upsert_user(db, {"is_first_server": True,
                 "emby_user_id": name.lower(), "username": name,
                 "is_admin": 0, "thumb_url": None, "last_seen": last_seen,
             })

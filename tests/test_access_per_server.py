@@ -186,7 +186,7 @@ async def test_links_lead_to_a_server_the_user_may_see(db):
             (await stats_db.get_recently_watched(db, scope))[0]["item_id"],
             (await stats_db.get_library_top_items(db, scope, "Movie", period))[0]["poster_id"],
             (await stats_db.get_user_most_watched(db, scope, "s2-ben", period))[0]["poster_id"],
-            *await review_db.get_top_posters(db, 2026, scope.user_id),
+            *await review_db.get_top_posters(db, scope, 2026),
             review["movies"][0]["poster_id"],
         }
 

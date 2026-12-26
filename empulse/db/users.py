@@ -15,6 +15,7 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
     # The server ID of a known user stays, see mark_and_log_out_removed_users. Only one who was taken
     # for a removed user of another server gets the one where they are.
     # Admins are enabled by signing in. If their server is not the first any more, that does not count.
+    # Nor does being enabled by an admin before that, because the two cannot be told apart.
     await db.execute(
         """INSERT INTO users (emby_user_id, username, is_admin, thumb_url, last_seen, server_id)
            VALUES (:emby_user_id, :username, :is_admin, :thumb_url, :last_seen, :server_id)
@@ -28,7 +29,7 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
              presence = 'present',
              was_removed = 0,
              last_seen = COALESCE(excluded.last_seen, users.last_seen)""",
-        {"server_id": None, "is_first_server": True, **data},
+        {"server_id": None, **data},
     )
     await db.commit()
 
