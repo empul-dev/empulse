@@ -42,14 +42,17 @@ class SeriesIdentitySync:
     def __init__(self, clients: list[EmbyClient], db_factory: Callable[[], aiosqlite.Connection]):
         self.clients = clients
         self.get_db = db_factory
+        self.is_complete = False  # whether every server answered the last sync
 
     async def run(self) -> None:
-        await run_hourly("Series", self.sync)
+        await run_hourly("Series", self.sync, lambda: self.is_complete)
 
     async def sync(self) -> int:
         """Returns the number of old names that were added, changed or removed."""
         # Each server on its own: it knows only its own IDs, and the names of one that is down stay
-        return sum(await gather_answers(self._sync_server(client) for client in self.clients))
+        answers = await gather_answers(self._sync_server(client) for client in self.clients)
+        self.is_complete = len(answers) == len(self.clients)
+        return sum(answers)
 
     async def _sync_server(self, client: EmbyClient) -> int:
         db = self.get_db()

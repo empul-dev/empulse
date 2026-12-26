@@ -129,27 +129,24 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
     return await cache.get_item(item_id), status
 
 
-async def _load_copy(
-    request: Request, item_id: str, status: EmbyStatus, find_copies: Callable[[EmbyClient], Awaitable[list[str]]]
+async def _load_under_other_id(
+    request: Request, item_id: str, status: EmbyStatus, find_ids: Callable[[EmbyClient], Awaitable[list[str]]]
 ) -> tuple[dict, str] | None:
-    """The same title under another ID, on its own server or a connected one, with that ID."""
+    """The same title from its own server or another connected one, with the ID it has there."""
     owner = client_for(request, item_id)
-    clients = sorted(clients_for(request), key=lambda client: client is not owner)
-    for client in clients:
+    for client in sorted(clients_for(request), key=lambda client: client is not owner):
         if client is owner and status is EmbyStatus.UNREACHABLE:
             continue
         try:
-            copies = await find_copies(client)
+            other_ids = [i for i in await find_ids(client) if i != item_id]
         except Exception as e:
-            logger.warning("Could not look for a copy of item %s: %s", item_id, type(e).__name__)
+            logger.warning("Could not look for item %s under another ID: %s", item_id, type(e).__name__)
             continue
-        for copy_id in copies:
-            if copy_id == item_id:
-                continue
-            item, copy_status = await _load_item(request, copy_id)
-            if copy_status is EmbyStatus.OK:
-                return item, copy_id
-            if copy_status is EmbyStatus.UNREACHABLE:
+        for other_id in other_ids:
+            item, other_status = await _load_item(request, other_id)
+            if other_status is EmbyStatus.OK:
+                return item, other_id
+            if other_status is EmbyStatus.UNREACHABLE:
                 break
     return None
 
@@ -228,18 +225,17 @@ async def item_detail(
         if as_series or item_data.get("Type") == "Series":
             title = name or item_data.get("SeriesName") or item_data.get("Name")
 
-            async def find_copies(client: EmbyClient) -> list[str]:
-                found = await client.find_series(title) if title else None
-                return [found] if found else []
+            async def find_ids(client: EmbyClient) -> list[str]:
+                return await client.find_series(title) if title else []
         else:
             movie_key, link_id = await movies_db.find_movie(db, scope, item_id)
-            copies = list(dict.fromkeys([link_id, *await movies_db.get_copies(db, movie_key)]))
+            version_ids = list(dict.fromkeys([link_id, *await movies_db.get_version_ids(db, movie_key)]))
 
-            async def find_copies(client: EmbyClient) -> list[str]:
-                return [copy_id for copy_id in copies if client.owns(copy_id)]
+            async def find_ids(client: EmbyClient) -> list[str]:
+                return [version_id for version_id in version_ids if client.owns(version_id)]
 
-        if copy := await _load_copy(request, item_id, status, find_copies):
-            (item_data, item_id), status = copy, EmbyStatus.OK
+        if found := await _load_under_other_id(request, item_id, status, find_ids):
+            (item_data, item_id), status = found, EmbyStatus.OK
 
     # Without an API key Emby refuses every request, which says nothing about the item
     notice = _ITEM_NOTICES.get(status) if settings.emby_api_key else None

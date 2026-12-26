@@ -71,12 +71,13 @@ def _as_item(row: MovieIdentity) -> dict:
 
 def resolve_identities(
     played: list[dict], library: list[dict], known: dict[tuple[str, str, int], MovieIdentity],
-    is_gone: Callable[[str], bool] = lambda item_id: True,
+    is_gone: Callable[[str], bool],
 ) -> list[MovieIdentity]:
     """All identities, given everything Emby has right now and what was stored before.
 
     *is_gone* tells whether an ID that is not in *library* no longer exists. Otherwise its server
-    could not be asked, and it counts as what it was. Only links prefer what is in *library*.
+    could not be asked, and it counts as what it was: it keeps its match, but gets no new one by
+    title. Only links prefer what is in *library*.
 
     Provider IDs seen once are remembered, because the version that had them may
     be deleted, and so is that two movies were played under one ID. Everything
@@ -147,7 +148,12 @@ def resolve_identities(
                 found[pk] = replace(now, title=pk[1], year=pk[2], source="file", current=False)
         elif pk not in found:
             keys = keys_by_title.get((_normal(pk[1]), pk[2]), ())
-            if len(keys) == 1:
+            if not item and not is_gone(item_id):
+                # Its server will tell. Until then, it follows only the movie it is already matched to
+                if old := known.get(pk):
+                    is_clear = old.source == "title" and len(keys) == 1
+                    found[pk] = replace(old, movie_key=next(iter(keys)) if is_clear else unify(old.movie_key))
+            elif len(keys) == 1:
                 found[pk] = MovieIdentity(*pk, next(iter(keys)), item_id, "title")
             elif item or (pk in known and known[pk].source == "none"):
                 # Must not be added to the other movie that has or had this ID
@@ -173,9 +179,10 @@ class MovieIdentitySync:
     def __init__(self, clients: list[EmbyClient], db_factory: Callable[[], aiosqlite.Connection]):
         self.clients = clients
         self.get_db = db_factory
+        self.is_complete = False  # whether every server answered the last sync
 
     async def run(self) -> None:
-        await run_hourly("Movie", self.sync)
+        await run_hourly("Movie", self.sync, lambda: self.is_complete)
 
     async def _load_library(self, client: EmbyClient) -> tuple[EmbyClient, list[dict]]:
         library = await client.get_all_movies()
@@ -191,6 +198,7 @@ class MovieIdentitySync:
         """Returns the number of identities that were added, changed or removed."""
         db = self.get_db()
         answers = await gather_answers(self._load_library(client) for client in self.clients)
+        self.is_complete = len(answers) == len(self.clients)
         # Without any movie, a server has no movie library or is still starting
         answered = [client for client, library in answers if library]
         if not answered:

@@ -21,7 +21,7 @@ class MovieIdentity:
     # movie has or had this ID.
     source: str
     imdb_key: str = ""
-    current: bool = False  # this is what Emby has under item_id now
+    current: bool = False  # this is what Emby has under item_id, or had when its server last answered
 
     @property
     def pk(self) -> tuple[str, str, int]:
@@ -60,8 +60,8 @@ async def update_identities(
     await db.commit()
 
 
-async def get_copies(db: aiosqlite.Connection, movie_key: str) -> list[str]:
-    """The IDs under which any server has this movie, as of the last sync."""
+async def get_version_ids(db: aiosqlite.Connection, movie_key: str) -> list[str]:
+    """The IDs of its versions on every server, as of when that server last answered."""
     rows = await db.execute_fetchall(
         "SELECT item_id FROM movie_identity WHERE movie_key = ? AND current = 1 ORDER BY item_id", [movie_key]
     )
