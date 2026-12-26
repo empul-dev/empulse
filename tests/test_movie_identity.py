@@ -276,7 +276,7 @@ async def test_alternate_version_missing_from_the_listing_is_looked_up(db):
     emby = FakeEmby([movie("1", Tmdb="5")], unlisted=[movie("2", Tmdb="5")])
     await MovieIdentitySync(emby, lambda: db).sync()
     assert emby.asked == ["2"]
-    assert await movies_db.find_movie(db, "2") == ("tmdb:5", "2")
+    assert await movies_db.find_movie(db, EVERYONE, "2") == ("tmdb:5", "2")
 
 
 @pytest.mark.parametrize("library", [None, []])

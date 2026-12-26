@@ -41,6 +41,12 @@ SHARED_TITLES = [
     {"item_id": "movie", "item_name": "Heat", "item_type": "Movie", "year": 1995},
     {"item_id": "episode", "item_name": "Pilot", "item_type": "Episode", "series_name": "Andor", "series_id": ""},
 ]
+# Emby gave the ID of the movie Alice watched to another one, which Bob watched
+REUSED_ID = [
+    {"item_id": "reused", "item_name": title, "item_type": "Movie", "year": 2000} for title in ("Old", "Secret New")
+]
+# Only Bob's plays have the ID under which this series was renamed
+RENAMED = {"item_id": "renamed", "item_name": "Pilot", "item_type": "Episode", "series_name": "Lost", "series_id": ""}
 # In Emby, watched by Bob only
 UNSEEN = [
     {"item_id": "unseen", "item_name": "Dune", "item_type": "Movie", "year": 2021},
@@ -50,7 +56,7 @@ UNSEEN = [
 
 PATH_VALUES = {
     "user_id": ["bob-id", "alice-id"],
-    "item_id": ["secret-movie", "secret-series", "secret-episode", "movie", "episode", "unseen"],
+    "item_id": ["secret-movie", "secret-series", "secret-episode", "movie", "episode", "unseen", "reused", "renamed"],
     "history_id": ["1", "101", "102"],
     "item_type": ["Movie", "Episode"],
     "session_key": ["bob-session"],
@@ -60,7 +66,7 @@ PATH_VALUES = {
 # The first value is what the request has without the parameter. Each other one is asked for once.
 QUERY_VALUES = {
     "user_id": [None, "bob-id"],
-    "name": [None, "Secret Show", "Andor"],
+    "name": [None, "Secret Show", "Andor", "Lost"],
     "type": [None, "series"],
     "days": ["30", "365"],
     "year": [str(NOW.year)],
@@ -68,10 +74,16 @@ QUERY_VALUES = {
     "search": [None, "Secret", "a"],
     "format": [None, "json"],
     "sort_by": [None, "user"],
-    **dict.fromkeys(
-        ("page", "page_size", "limit", "w", "item_type", "play_method", "sort", "sort_order", "library_id", "error"),
-        [None],
-    ),
+    "sort_order": [None, "asc"],
+    "sort": [None, "year_desc"],
+    "item_type": [None, "Movie"],
+    "play_method": [None, "Transcode"],
+    "library_id": [None, "lib"],
+    "page": [None, "2"],
+    "page_size": [None, "1"],
+    "limit": [None, "1"],
+    "w": [None, "300"],
+    "error": [None, "invalid"],
 }
 # Not from a router of Empulse: static files, the API description, and the WebSocket, which only says "refresh"
 OTHER_ROUTES = {"/static", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"}
@@ -108,7 +120,7 @@ def urls(app) -> list[str]:
         usual = {name: QUERY_VALUES[name][0] for name in names}
         queries = [usual] + [usual | {name: value} for name in names for value in QUERY_VALUES[name][1:]]
         if {"type", "name"} <= usual.keys():
-            queries += [usual | {"type": "series", "name": name} for name in ("Secret Show", "Andor")]
+            queries += [usual | {"type": "series", "name": name} for name in QUERY_VALUES["name"][1:]]
         for path, query in product(paths(route), queries):
             text = urlencode({name: value for name, value in query.items() if value is not None})
             found.append(f"{path}?{text}" if text else path)
@@ -166,7 +178,7 @@ async def add_bob(client) -> None:  # noqa: F811
     })
     # Later than Alice's, so that they would also decide the poster of a shared series
     shared = [{**title, "series_id": "secret-series"} if "series_id" in title else title for title in SHARED_TITLES]
-    await add_plays(db, 101, BOB, [*BOBS_TITLES, *shared, *UNSEEN], hours_ago=1)
+    await add_plays(db, 101, BOB, [*BOBS_TITLES, *shared, *UNSEEN, REUSED_ID[1], {**RENAMED, "series_id": "renamed-series"}], hours_ago=1)
     # In the period before the last 30 days, and more than one page of the history
     await add_plays(db, 201, BOB, SHARED_TITLES[:1] * 60, hours_ago=40 * 24)
     start_stream(client._test_app, BOB, BOBS_TITLES[0])
@@ -182,7 +194,11 @@ async def alice(client, monkeypatch):  # noqa: F811
     await libraries_db.upsert_library(
         db, {"emby_library_id": "lib", "name": "Movies", "library_type": "movies", "item_count": 2})
     token = await _create_viewer_session(db, "alice-id", "Alice")
-    await add_plays(db, 1, ALICE, SHARED_TITLES, hours_ago=20)
+    await db.executemany(
+        "INSERT INTO movie_identity VALUES ('reused', ?, 2000, ?, 'reused', 'none', '', 0)",
+        [("Old", "title:old"), ("Secret New", "title:new")])
+    await db.execute("INSERT INTO series_identity VALUES ('renamed-series', 'Lost', 'Lost (2004)')")
+    await add_plays(db, 1, ALICE, [*SHARED_TITLES, REUSED_ID[0], RENAMED], hours_ago=20)
     start_stream(app, ALICE, SHARED_TITLES[0])
     return token
 
@@ -212,7 +228,7 @@ async def test_no_route_tells_a_normal_user_about_others(client, alice):  # noqa
         found = [secret for secret in SECRETS if secret in text and quote(secret) not in url
                  and urlencode({"": secret})[1:] not in url]
         assert not found, f"{url} names {found}"
-        assert status == 403 or (status, text) == alone[url], f"{url} depends on the plays of others"
+        assert (status, text) == alone[url], f"{url} depends on the plays of others"
     seen = " ".join(text for _, text in everyone.values())
     assert all(secret in seen for secret in SECRETS), "This test would not notice them"
 

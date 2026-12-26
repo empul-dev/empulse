@@ -343,7 +343,7 @@ async def get_item_stats(
         db,
         scope,
         "counted_plays",
-        *_in_movie((await find_movie(db, item_id))[0]),
+        *_in_movie((await find_movie(db, scope, item_id))[0]),
         tz,
         ("last_24h", "last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration",
@@ -353,7 +353,7 @@ async def get_item_stats(
 @cached
 async def get_item_user_stats(db: aiosqlite.Connection, scope: PlayScope, item_id: str) -> list[dict]:
     """Get per-user play stats for an item, in all versions of a movie."""
-    where, params = _in_movie((await find_movie(db, item_id))[0])
+    where, params = _in_movie((await find_movie(db, scope, item_id))[0])
     cursor = await db.execute(
         f"""SELECT user_id, user_name, COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration

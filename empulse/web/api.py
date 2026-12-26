@@ -338,10 +338,11 @@ async def history_table(
 async def history_detail(request: Request, history_id: int):
     db = get_db()
     row = await history_db.get_history_by_id(db, history_id)
+    # Asked first, so that a missing play and one of someone else get the same answer
+    if (forbidden := require_self_or_admin(request, (row or {}).get("user_id") or "")) is not None:
+        return forbidden
     if not row:
         return '<p class="empty-state">Record not found</p>'
-    if (forbidden := require_self_or_admin(request, row.get("user_id") or "")) is not None:
-        return forbidden
 
     record = HistoryRecord(**row)
     try:
@@ -453,11 +454,11 @@ def _warn_image_failed(item_id: str, error: EmbyImageError) -> None:
     )
 
 
-def _image_response(content: bytes, content_type: str, max_age: int = 86400) -> Response:
+def _image_response(content: bytes, content_type: str, max_age: int = 86400, kept_by: str = "public") -> Response:
     return Response(
         content=content,
         media_type=content_type,
-        headers={"Cache-Control": f"public, max-age={max_age}"},
+        headers={"Cache-Control": f"{kept_by}, max-age={max_age}"},
     )
 
 
@@ -523,8 +524,6 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
         return Response(content=b"", status_code=400)
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
         return forbidden
-    # Not for a shared cache, which would hand it to everyone
-    headers = {"Cache-Control": "private, max-age=86400"}
     try:
         image = await emby_cache.remember_for(
             request.app, ("avatar", user_id), AVATAR_SECONDS,
@@ -535,13 +534,9 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
         _warn_image_failed(user_id, e)
         image = None
     if image:
-        return Response(image[0], media_type=image[1], headers=headers)
+        return _image_response(*image, kept_by="private")
     initial = name[:1] if name else "?"
-    return Response(
-        content=_generate_user_avatar(user_id, initial),
-        media_type="image/svg+xml",
-        headers=headers,
-    )
+    return _image_response(_generate_user_avatar(user_id, initial), "image/svg+xml", kept_by="private")
 
 
 @router.get("/charts/daily-plays")

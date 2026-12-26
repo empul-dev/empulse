@@ -170,7 +170,7 @@ async def item_detail(
     as_series = type == "series"
     if name:
         # The link can be older than the name the series has now
-        name = await series_db.get_current_name(db, item_id, name)
+        name = await series_db.get_current_name(db, scope, item_id, name)
 
     item_data, status = await _load_item(request, item_id)
     from_history = not item_data
@@ -194,7 +194,7 @@ async def item_detail(
 
     elif status is EmbyStatus.MISSING:
         # The movie may still be there under another ID
-        _, link_id = await movies_db.find_movie(db, item_id)
+        _, link_id = await movies_db.find_movie(db, scope, item_id)
         if link_id != item_id:
             current, link_status = await _load_item(request, link_id)
             if link_status is EmbyStatus.OK:

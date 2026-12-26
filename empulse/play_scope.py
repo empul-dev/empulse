@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 class PlayScope:
     """The plays a query may read. Part of the key of every cached result, so it must stay hashable.
 
-    A query puts *sql* behind its other conditions, and *params* in the same place among the
+    A query puts *sql* behind a condition of its own, and *params* in the same place among the
     parameters. Another limit, such as the servers someone may see, belongs in here.
     """
 
