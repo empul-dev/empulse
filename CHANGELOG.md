@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.27
 
 - **Empulse can watch several Emby servers.** Add `EMBY_URL_2` and `EMBY_API_KEY_2`, then `_3` and so on. A selector in the navigation switches the dashboard, history, graphs, users, libraries and "Unwatched" between all servers and a single one, and is remembered in the browser. The pages of a single user or title and the year in review always show everything. With one server, there is no selector.
 - A movie or series that is on several servers counts as one title when all servers are shown, and "Unwatched" then lists what nobody has watched on any of them.

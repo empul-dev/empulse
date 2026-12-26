@@ -77,7 +77,8 @@ async def test_no_route_tells_about_another_server(embys, two, monkeypatch, own,
             for url in own_data.urls(admin.app):
                 if not url.startswith((*PUBLIC, "/login", "/logout")):
                     answer = await browser.get(url)
-                    answers[url] = answer.status_code, answer.text
+                    # The nonce is random, so it can contain "s2-"
+                    answers[url] = answer.status_code, re.sub(r'nonce="[^"]*"', "", answer.text)
             return answers
 
         for_admin = await ask_all(admin)  # fills every cache

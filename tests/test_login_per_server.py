@@ -432,8 +432,14 @@ async def test_admin_who_is_none_any_more_is_logged_out(embys, start):  # noqa: 
         assert await sign_in(browser, "ann", "North-ann") == "/"
         assert await sign_in(other, "sam", "North-sam") == "/"
         assert (await browser.get("/users")).status_code == 200
+        poller = admin.app.state.poller
+
+        async def is_sync_over():
+            return poller._is_metadata_synced
+
+        await until(is_sync_over)  # its end sets the time of the next one
         embys["North"].admins = ()
-        admin.app.state.poller._next_metadata_sync = 0
+        poller._next_metadata_sync = 0
 
         async def is_logged_out():
             return (await browser.get("/users")).headers.get("location") == "/login"
