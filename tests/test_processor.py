@@ -122,8 +122,8 @@ class TestActivityProcessor:
         assert info["transcode"]["reasons"] == ["ContainerNotSupported"]
 
 
-def _sighting(data, method, is_transcoding):
-    details = {"VideoCodec": "h264", "AudioCodec": "aac", "Container": "ts", "IsVideoDirect": False, "IsAudioDirect": False}
+def _sighting(data, method, is_transcoding, codec="h264"):
+    details = {"VideoCodec": codec, "AudioCodec": "aac", "Container": "ts", "IsVideoDirect": False, "IsAudioDirect": False}
     return EmbySessionInfo(**{
         **data, "PlayState": {**data["PlayState"], "PlayMethod": method},
         "TranscodingInfo": details if is_transcoding else None,
@@ -182,3 +182,35 @@ async def test_live_view_shows_how_it_plays_now(db, sample_emby_session_data):
     for sighting in (("Transcode", True), ("DirectPlay", False)):
         await processor.process_sessions([_sighting(sample_emby_session_data, *sighting)])
     assert tracker.get_all_sessions()[0]["play_method"] == "DirectPlay"
+
+
+async def test_transcode_on_one_of_two_devices_stays_one(db, sample_emby_session_data):
+    """Both write to the same play."""
+    processor = ActivityProcessor(SessionStateTracker(), lambda: db)
+    direct = _sighting(sample_emby_session_data, "DirectPlay", False)
+    transcoding = _sighting({**sample_emby_session_data, "DeviceId": "dev2"}, "Transcode", True)
+    for sessions in ([direct], [direct, transcoding], [direct, transcoding], [direct], []):
+        await processor.process_sessions(sessions)
+    [play] = await history_db.get_history(db, EVERYONE)
+    assert (play["play_method"], play["transcode_video_codec"], play["video_decision"]) == ("Transcode", "h264", "Transcode")
+
+
+async def test_resumed_transcode_takes_the_newer_details(db, sample_emby_session_data):
+    processor = ActivityProcessor(SessionStateTracker(), lambda: db)
+    await processor.process_sessions([_sighting(sample_emby_session_data, "Transcode", True)])
+    await processor.process_sessions([])
+    await processor.process_sessions([_sighting(sample_emby_session_data, "DirectPlay", True, "hevc")])
+    await processor.process_sessions([_sighting(sample_emby_session_data, "Transcode", False)])
+    [play] = await history_db.get_history(db, EVERYONE)
+    assert (play["play_method"], play["transcode_video_codec"]) == ("Transcode", "hevc")
+
+
+async def test_changing_frame_rate_is_not_written_with_every_poll(db, sample_emby_session_data):
+    processor = ActivityProcessor(SessionStateTracker(), lambda: db)
+    await processor.process_sessions([_sighting(sample_emby_session_data, "Transcode", True)])
+    before = db.total_changes
+    for rate in range(20, 30):
+        session = _sighting(sample_emby_session_data, "Transcode", True)
+        session.transcoding_info.framerate = rate
+        await processor.process_sessions([session])
+    assert db.total_changes == before

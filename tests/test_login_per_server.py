@@ -154,7 +154,7 @@ async def test_choice_is_limited_to_what_the_password_opened(embys, equal_passwo
         await synced("sam", "s2-sam")
         await enable(admin, "sam")
         await enable(admin, "s2-sam")
-        for changed in ({"server": "7"}, {"server": ""}, {"choice": "guessed"}):
+        for changed in ({"server": "7"}, {"server": ""}, {"server": "x"}, {"choice": "guessed"}):
             servers, hidden = await ask_sam(browser)
             answer = await browser.post("/login", data={**hidden, "server": servers["Cinema South"], **changed})
             assert answer.headers["location"] == "/login?error=expired"
@@ -286,6 +286,79 @@ async def test_password_is_not_sent_where_the_user_was_missing(embys, start):  #
         assert (embys["North"].passwords, embys["South"].passwords) == (["wrong"], [])
 
 
+async def test_every_server_that_accepted_forgets_the_typos(embys, equal_passwords, two_sams):
+    async with two_sams() as browser:
+        for _ in range(4):
+            await sign_in(browser, "sam", "wrong")
+        servers, hidden = await ask_sam(browser)
+        await browser.post("/login", data={**hidden, "server": servers["Cinema North"]})
+        await sign_in(browser, "sam", "wrong")
+        assert list((await ask_sam(browser))[0]) == ["Cinema North", "Cinema South"]
+
+
+@pytest.mark.parametrize("username", ["sam", "ben", "nobody"])
+async def test_a_hanging_server_is_waited_for_once(embys, start, monkeypatch, username):  # noqa: F811
+    """Or the time would tell who exists there."""
+    async with start("North", "South") as admin, another_browser(admin.app) as browser:
+        await synced("sam", "s2-sam", "s2-ben")
+        waited = []
+
+        async def hang(*args):
+            waited.append(username)
+            raise httpx.ReadTimeout("hangs")
+
+        south = admin.app.state.connections.clients[1]
+        monkeypatch.setattr(south, "authenticate_user", hang)
+        monkeypatch.setattr(south, "get_users", hang)
+        assert await sign_in(browser, username, "wrong") == "/login?error=partly_down"
+        assert len(waited) == 1
+
+
+async def test_a_forbidden_login_looks_like_a_wrong_password(embys, start):  # noqa: F811
+    async with start("North", "South") as admin, another_browser(admin.app) as browser:
+        await synced("ann", "s2-ben")
+        answer = embys["North"].answer
+        embys["North"].answer = lambda request: (
+            httpx.Response(403) if request.url.path == "/Users/AuthenticateByName" else answer(request))
+        assert await sign_in(browser, "ann", "North-ann") == "/login?error=invalid"
+
+
+async def test_an_outage_does_not_lock_who_could_not_be_checked(embys, two_sams, monkeypatch):
+    from empulse.config import settings
+
+    async with two_sams() as browser:
+        await synced("s2-ben")
+        await get_db().execute("UPDATE users SET enabled = 1")
+        await get_db().commit()
+        monkeypatch.setattr(settings, "auth_password", "")
+        embys["South"].is_down = True
+        for _ in range(6):
+            assert await sign_in(browser, "ben", "South-ben") in ("/login?error=partly_down", "/login?error=emby_down")
+        embys["South"].is_down = False
+        assert await sign_in(browser, "ben", "South-ben") == "/"
+
+
+async def test_fallback_password_forgets_the_typos_of_the_name(embys, start):  # noqa: F811
+    async with start("North") as admin, another_browser(admin.app) as browser:
+        embys["North"].is_down = True
+        for _ in range(4):
+            await sign_in(browser, "me", "wrong")
+        assert await sign_in(browser, "me", "admin") == "/"
+        await sign_in(browser, "me", "wrong")
+        assert await sign_in(browser, "me", "admin") == "/"
+
+
+@pytest.mark.parametrize("has_fallback", [True, False])
+async def test_outage_mentions_the_local_password_only_if_there_is_one(embys, start, monkeypatch, has_fallback):  # noqa: F811
+    from empulse.config import settings
+
+    async with start("North") as admin, another_browser(admin.app) as browser:
+        monkeypatch.setattr(settings, "auth_password", "admin" if has_fallback else "")
+        page = (await browser.get("/login?error=emby_down")).text
+        assert "Emby is unavailable" in page
+        assert page.count("local admin password") == has_fallback
+
+
 def test_spellings_of_a_name_share_one_lock():
     limiter = LoginRateLimiter(max_attempts=100)
     for name in ("Strauß", "STRAUSS", "strauss ", "strauß", "Strauss"):
@@ -298,7 +371,7 @@ def test_waiting_sign_ins_are_limited(monkeypatch):
     waiting = WaitingSignIns()
     sam = SignIn(0, "sam", "Sam", is_admin=False, server_id="North")
     first, second = waiting.add([sam]), waiting.add([sam])
-    assert (waiting.take(first, "0"), waiting.take(second, "0")) == (None, sam)
+    assert (waiting.take(first, 0), waiting.take(second, 0)) == (None, sam)
 
 
 async def test_nothing_counts_as_a_guess_that_nobody_checked(embys, start, monkeypatch):  # noqa: F811

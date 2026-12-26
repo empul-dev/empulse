@@ -21,7 +21,7 @@ from empulse.db import persons as persons_db, users as users_db, libraries as li
 from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
-from empulse.sign_in import Answers, SignIn, ask, ask_several, waiting_sign_ins
+from empulse.sign_in import Answers, SignIn, ask_only_server, ask_several, waiting_sign_ins
 from empulse.web.auth import (
     check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, SESSION_MAX_AGE,
 )
@@ -418,7 +418,7 @@ _LOGIN_ERRORS = {
     "rate_limited": "Too many attempts. Please try again later.",
     "rejected": "Request rejected.",
     "expired": "Please sign in again.",
-    "emby_down": "Emby is unavailable right now. Try again later, or use the local admin password.",
+    "emby_down": "Emby is unavailable right now. Try again later.",
     # For every name, also one that is on no server
     "partly_down": "Sign-in failed. Check your username and password, or try again later: Emby is not fully available.",
     "unknown_server": "Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY.",
@@ -459,44 +459,48 @@ async def login_submit(
     if not check_origin(request):
         return _refuse_login("rejected")
     if choice:
-        chosen = waiting_sign_ins.take(choice, server)
+        chosen = waiting_sign_ins.take(choice, int(server) if server.isdecimal() and len(server) < 5 else None)
         return await _open_session(request, chosen) if chosen else _refuse_login("expired")
 
     username = username.strip()  # or spaces would get around the lock of an account
     ip = _client_ip(request)
     servers = clients_for_login(request)
-    keys = [str(position) for position in servers] or [""]
-    open_keys = [key for key in keys if not login_limiter.is_limited(ip, username, key)]
-    if not open_keys:
+    unlocked = [position for position in servers or [None] if not login_limiter.is_limited(ip, username, position)]
+    if not unlocked:
         return _refuse_login("rate_limited")
     if not password:
         return _refuse_login("invalid")
 
-    are_several = has_several_servers(request)
-    answers = Answers()
-    if username and are_several:
-        unlocked = {position: client for position, client in servers.items() if str(position) in open_keys}
-        answers = await ask_several(get_db(), unlocked, username, password)
-    elif username and servers:
-        answers = await ask(servers[0], username, password)
+    if not username or not servers:
+        answers = Answers()
+    elif has_several_servers(request):
+        answers = await ask_several(get_db(), {position: servers[position] for position in unlocked}, username, password)
+    else:
+        answers = await ask_only_server(servers[0], username, password)
     if answers.accepted:
-        login_limiter.record_accepted_elsewhere(username, password, map(str, answers.refused))
+        login_limiter.reset_account(username, answers.accepted)
+        login_limiter.record_accepted_elsewhere(username, password, answers.refused)
         return await _sign_in(request, answers.accepted)
 
     # Emby has the say about a user while it answers. As bytes, because it refuses strings with umlauts
     if (settings.auth_password and (not username or not servers or answers.problems)
             and hmac.compare_digest(password.encode(), settings.auth_password.encode())):
+        login_limiter.reset_account(username, unlocked)
         return await _open_session(request, None, username)
 
-    is_unknown = not are_several and any(isinstance(problem, UnknownServerError) for problem in answers.problems)
-    # A single unknown server accepted the password before, so there it is no failed attempt
-    if not is_unknown and (answers.refused or not answers.problems or settings.auth_password):
-        login_limiter.record(ip, username, open_keys)
-    if is_unknown:
-        return _refuse_login("unknown_server")
-    if answers.problems:
-        return _refuse_login("partly_down" if are_several else "emby_down")
-    return _refuse_login("invalid")
+    error = _login_error(answers, has_several_servers(request))
+    checked = [position for position in unlocked if settings.auth_password or position not in answers.problems]
+    if checked and error != "unknown_server":  # which accepted the password before, so there it is no failed attempt
+        login_limiter.record(ip, username, checked)
+    return _refuse_login(error)
+
+
+def _login_error(answers: Answers, are_several: bool) -> str:
+    if not answers.problems:
+        return "invalid"
+    if are_several:
+        return "partly_down"
+    return "unknown_server" if isinstance(answers.problems[0], UnknownServerError) else "emby_down"
 
 
 async def _sign_in(request: Request, accepted: dict[int, SignIn]) -> Response:
@@ -536,7 +540,8 @@ async def _store_and_check(sign_in: SignIn, last_seen: str | None = None) -> boo
 async def _open_session(request: Request, sign_in: SignIn | None, fallback_name: str = "") -> Response:
     """Without *sign_in*, for the local admin password."""
     now = datetime.now(timezone.utc)
-    # Before any session is written (E-6). Again after a choice, because an admin may have disabled them meanwhile
+    # Before any session is written (E-6). The second time stores when they were last seen, and after a choice an
+    # admin may have disabled them meanwhile
     if sign_in and not await _store_and_check(sign_in, now.isoformat()):
         return _refuse_login("disabled")
 
@@ -561,10 +566,7 @@ async def _open_session(request: Request, sign_in: SignIn | None, fallback_name:
     )
     await db.commit()
 
-    if sign_in:
-        login_limiter.reset(ip, sign_in.username, str(sign_in.position))
-    else:
-        login_limiter.reset(ip)
+    login_limiter.reset(ip)
     response = RedirectResponse("/", status_code=302)
     response.set_cookie(
         COOKIE_NAME, token,

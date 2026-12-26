@@ -1,7 +1,8 @@
 """Which Emby servers accept a name and password, without anyone having to say where they belong.
 
-A server only gets passwords of names it has a user for. Nothing here tells the outside which servers exist: only
-someone whose password several of them accepted is asked to choose, and only between those.
+With several servers, one only gets passwords of names it had a user for when it last listed them, or lists now.
+Nothing here tells the outside which servers exist: only someone whose password several of them accepted is asked to
+choose, and only between those.
 """
 
 import asyncio
@@ -43,11 +44,11 @@ class SignIn:
 class Answers:
     accepted: dict[int, SignIn] = field(default_factory=dict)
     refused: set[int] = field(default_factory=set)  # also those without a user of this name
-    problems: list[Exception] = field(default_factory=list)  # of servers that could not be asked
+    problems: dict[int, Exception] = field(default_factory=dict)  # of servers that could not be asked
 
 
-async def ask(client: EmbyClient, username: str, password: str) -> Answers:
-    """The only server there is. It has the say about every name."""
+async def ask_only_server(client: EmbyClient, username: str, password: str) -> Answers:
+    """It has the say about every name."""
     answers = Answers()
     await _collect(answers, {0: client.authenticate_user(username, password)})
     return answers
@@ -55,9 +56,17 @@ async def ask(client: EmbyClient, username: str, password: str) -> Answers:
 
 async def ask_several(db: aiosqlite.Connection, servers: Servers, username: str, password: str) -> Answers:
     """First those known to have this user, then those that turn out to have one that is new."""
-    async def ask_if_listed(client: EmbyClient) -> dict | None:
+    async def check(client: EmbyClient) -> dict | None:
+        try:
+            return await client.authenticate_user(username, password)
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 403:  # disabled in Emby, which must look like a wrong password
+                return None
+            raise
+
+    async def check_if_listed(client: EmbyClient) -> dict | None:
         names = {users_db.name_key(user.name) for user in await client.get_users()}
-        return await client.authenticate_user(username, password) if users_db.name_key(username) in names else None
+        return await check(client) if users_db.name_key(username) in names else None
 
     async def only_list(client: EmbyClient) -> None:
         await client.get_users()
@@ -65,11 +74,14 @@ async def ask_several(db: aiosqlite.Connection, servers: Servers, username: str,
     answers = Answers()
     known = await users_db.get_servers_with_name(db, username)
     likely = {position for position, client in servers.items() if client.server_id in known}
-    await _collect(answers, {p: servers[p].authenticate_user(username, password) for p in likely})
+    await _collect(answers, {p: check(servers[p]) for p in likely})
     if not answers.accepted:
         # Every server lists its users, also where that is hopeless. Otherwise an outage or a wrong API key
-        # would show in the answer for some names only.
-        await _collect(answers, {p: (only_list if p in likely else ask_if_listed)(c) for p, c in servers.items()})
+        # would show in the answer for some names only. Nobody waits for the same server twice, for the same reason.
+        await _collect(answers, {
+            p: (only_list if p in likely else check_if_listed)(client)
+            for p, client in servers.items() if p not in answers.problems
+        })
     return answers
 
 
@@ -107,7 +119,7 @@ def _note(answers: Answers, position: int, task: asyncio.Future) -> None:
             logger.error("Login refused: %s", error)
         else:
             logger.warning("Emby unavailable for auth: %s", type(error).__name__)
-        answers.problems.append(error)
+        answers.problems[position] = error
     else:
         if login:
             answers.accepted[position] = SignIn(
@@ -134,11 +146,11 @@ class WaitingSignIns:
         self._waiting[key] = now + CHOICE_SECONDS, sign_ins
         return key
 
-    def take(self, key: str, position: str) -> SignIn | None:
+    def take(self, key: str, position: int | None) -> SignIn | None:
         expires, sign_ins = self._waiting.pop(key, (0.0, []))
         if expires <= time.monotonic():
             return None
-        return next((sign_in for sign_in in sign_ins if str(sign_in.position) == position), None)
+        return next((sign_in for sign_in in sign_ins if sign_in.position == position), None)
 
 
 waiting_sign_ins = WaitingSignIns()

@@ -14,13 +14,14 @@ FIRST_YEAR = 2018
 OWN_PLAY = f"started_at >= '{FIRST_YEAR}' AND id NOT IN (SELECT history_id FROM play_origins)"
 
 
+TRANSCODING_COLUMNS = ("transcode_video_codec", "transcode_audio_codec", "video_decision", "audio_decision", "stream_info")
+STREAM_COLUMNS = ("play_method", *TRANSCODING_COLUMNS)
 HISTORY_COLUMNS = frozenset({
+    *STREAM_COLUMNS,
     "session_key", "user_id", "user_name", "client", "device_name",
     "ip_address", "item_id", "item_name", "item_type", "series_name",
     "series_id", "season_number", "episode_number", "year",
-    "runtime_ticks", "progress_ticks", "play_method",
-    "transcode_video_codec", "transcode_audio_codec",
-    "video_decision", "audio_decision", "stream_info",
+    "runtime_ticks", "progress_ticks",
     "started_at", "stopped_at", "duration_seconds", "paused_seconds",
     "pause_events", "percent_complete", "watched", "server_id",
 })
@@ -47,21 +48,19 @@ async def insert_history_returning_id(db: aiosqlite.Connection, data: dict) -> i
     return cursor.lastrowid
 
 
-TRANSCODING_COLUMNS = ("transcode_video_codec", "transcode_audio_codec", "video_decision", "audio_decision", "stream_info")
-STREAM_COLUMNS = ("play_method", *TRANSCODING_COLUMNS)
-_PROGRESS_COLUMNS = (
-    "stopped_at", "duration_seconds", "paused_seconds", "pause_events", "percent_complete", "watched", "progress_ticks",
-    *STREAM_COLUMNS,
-)
+_PROGRESS = ", ".join([
+    *(f"{column} = :{column}" for column in (
+        "stopped_at", "duration_seconds", "paused_seconds", "pause_events", "percent_complete", "watched", "progress_ticks")),
+    # Two devices can write to the same play, and the first sightings after a break say less than the record
+    *(f"{column} = CASE WHEN play_method = 'Transcode' AND :play_method IS NOT 'Transcode' THEN {column} ELSE :{column} END"
+      for column in STREAM_COLUMNS),
+])
 
 
 async def write_progress(db: aiosqlite.Connection, history_id: int, data: dict):
-    """Update an in-progress history record. Also how it is played, which Emby corrects after the start.
-    Does not commit."""
-    await db.execute(
-        f"UPDATE history SET {', '.join(f'{column} = :{column}' for column in _PROGRESS_COLUMNS)} WHERE id = :id",
-        {"id": history_id, **data},
-    )
+    """Update an in-progress history record. Also how it is played, which Emby corrects after the start:
+    a play that was transcoded for a part of it stays a transcode. Does not commit."""
+    await db.execute(f"UPDATE history SET {_PROGRESS} WHERE id = :id", {"id": history_id, **data})
 
 
 async def update_active_history(db: aiosqlite.Connection, history_id: int, data: dict):

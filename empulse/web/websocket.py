@@ -18,21 +18,21 @@ class BrowserWSManager:
 
     def __init__(self):
         self.connections: dict[WebSocket, SessionUser | None] = {}
+        self._opening: list[SessionUser | None] = []  # count too, or several tabs at once would all be the last one
 
     async def connect(self, ws: WebSocket, user: SessionUser | None) -> bool:
         """False if there are too many, then it is closed."""
         user_id = user and user.user_id
-        of_user = sum((other and other.user_id) == user_id for other in self.connections.values())
-        if len(self.connections) >= self.MAX_CONNECTIONS or of_user >= self.MAX_PER_USER:
+        taken = [other and other.user_id for other in (*self.connections.values(), *self._opening)]
+        if len(taken) >= self.MAX_CONNECTIONS or taken.count(user_id) >= self.MAX_PER_USER:
             await ws.close(code=1013)  # Try Again Later
             return False
-        # Before anything is awaited, or several tabs at once would all count as the last one
-        self.connections[ws] = user
+        self._opening.append(user)
         try:
             await ws.accept()
-        except BaseException:
-            self.disconnect(ws)
-            raise
+        finally:
+            self._opening.remove(user)
+        self.connections[ws] = user
         logger.debug(f"Browser WS connected ({len(self.connections)} total)")
         return True
 

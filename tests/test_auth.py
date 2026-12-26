@@ -130,14 +130,14 @@ class TestLoginRateLimiter:
                 limiter.record(f"192.168.0.{i}", "carol")
 
         _lock_account()
-        first_until = limiter._account_lockouts["", "carol"]
+        first_until = limiter._account_lockouts[None, "carol"]
         first_duration = first_until - time.time()
         assert 14 * 60 < first_duration <= 15 * 60
 
         # Force the lock to have expired, then trigger a second lockout
-        limiter._account_lockouts["", "carol"] = time.time() - 1
+        limiter._account_lockouts[None, "carol"] = time.time() - 1
         _lock_account()
-        second_until = limiter._account_lockouts["", "carol"]
+        second_until = limiter._account_lockouts[None, "carol"]
         second_duration = second_until - time.time()
         assert 59 * 60 < second_duration <= 60 * 60
         assert second_duration > first_duration

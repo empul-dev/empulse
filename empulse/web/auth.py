@@ -71,7 +71,7 @@ def verify_session_token(token: str, secret: str) -> SessionUser | None:
         return None
 
 
-LoginTarget = tuple[str, str]  # the position of the server in the config, empty without any, and the name_key of the user
+LoginTarget = tuple[int | None, str]  # the position of the server in the config, None without any, and the name_key
 
 
 class LoginRateLimiter:
@@ -81,6 +81,7 @@ class LoginRateLimiter:
     `max_account_attempts` failures within `account_window_seconds` for a
     given username on a server — regardless of source IP — the account is locked for an
     escalating duration (`LOCK_DURATIONS`, indexed by repeat-offense count).
+    A password that another server accepted is a failure as well, see `record_accepted_elsewhere`.
     """
 
     MAX_TRACKED_KEYS = 10_000
@@ -101,14 +102,14 @@ class LoginRateLimiter:
         self._account_lockouts: dict[LoginTarget, float] = {}
         self._account_strikes: dict[LoginTarget, int] = defaultdict(int)
         self._key = secrets.token_bytes(32)  # passwords are kept as hashes that mean nothing after a restart
-        self._accepted_elsewhere: set[tuple[str, bytes]] = set()
+        self._accepted_elsewhere: set[tuple[int, bytes]] = set()
 
     def _key_limited(self, key: str | LoginTarget, max_att: int, window: int) -> bool:
         now = time.time()
         self._attempts[key] = [t for t in self._attempts[key] if now - t < window]
         return len(self._attempts[key]) >= max_att
 
-    def is_limited(self, ip: str, username: str = "", server: str = "") -> bool:
+    def is_limited(self, ip: str, username: str = "", server: int | None = None) -> bool:
         now = time.time()
         if len(self._attempts) > self.MAX_TRACKED_KEYS:
             self._cleanup(now)
@@ -120,13 +121,12 @@ class LoginRateLimiter:
                 return True
         return False
 
-    def record(self, ip: str, username: str = "", servers: Iterable[str] = ("",)):
-        """One failed attempt. *servers* are all that are not locked, also those that were not asked: a lock
-        must not tell where the name exists."""
+    def record(self, ip: str, username: str = "", servers: Iterable[int | None] = (None,)):
+        """One failed attempt. *servers* also has those without this name: a lock must not tell where it exists."""
         self._attempts[f"ip:{ip}"].append(time.time())
         self._record_account(username, servers)
 
-    def record_accepted_elsewhere(self, username: str, password: str, servers: Iterable[str]):
+    def record_accepted_elsewhere(self, username: str, password: str, servers: Iterable[int]):
         """One attempt on the servers that did not accept a password another one did.
 
         Otherwise someone could guess the password of an equal name by changing their own. The same
@@ -138,7 +138,7 @@ class LoginRateLimiter:
         self._accepted_elsewhere.update((server, tried) for server in new)
         self._record_account(username, new)
 
-    def _record_account(self, username: str, servers: Iterable[str]):
+    def _record_account(self, username: str, servers: Iterable[int | None]):
         now = time.time()
         for server in servers if username else ():
             account = server, name_key(username)
@@ -150,9 +150,12 @@ class LoginRateLimiter:
                 self._account_strikes[account] = strike + 1
                 self._attempts[account] = []
 
-    def reset(self, ip: str, username: str = "", server: str = ""):
+    def reset(self, ip: str, username: str = "", server: int | None = None):
         self._attempts.pop(f"ip:{ip}", None)
-        if username:
+        self.reset_account(username, [server])
+
+    def reset_account(self, username: str, servers: Iterable[int | None]):
+        for server in servers if username else ():
             account = server, name_key(username)
             self._attempts.pop(account, None)
             self._account_lockouts.pop(account, None)

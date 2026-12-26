@@ -18,6 +18,10 @@ WATCHED_PERCENT = 80
 MAX_RUNTIMES = 1.5  # longest play time of one play
 
 
+def _transcoding(data: dict) -> dict:
+    return {column: data[column] for column in history_db.TRANSCODING_COLUMNS}
+
+
 class ActivityProcessor:
     def __init__(self, state_tracker: SessionStateTracker, db_factory: Callable):
         self.state = state_tracker
@@ -183,12 +187,12 @@ class ActivityProcessor:
             data = self._build_session_data(emby_session)
             earlier = self.state.get_session(key)
             self._settle_transcoding(data, earlier, is_reported=emby_session.transcoding_info is not None)
-            is_corrected = bool(earlier) and earlier["recorded_stream"] != data["recorded_stream"]
+            is_corrected = bool(earlier) and earlier["play_method"] != data["play_method"]
             transition = self.state.update_session(key, data)
             if transition == "new":
                 await self._start_history(key, data)
 
-            # Queue in-progress history updates (state changes flush immediately)
+            # Queue in-progress history updates (state changes and a corrected play method flush immediately)
             if transition in ("updated", "paused", "resumed"):
                 self._queue_history_update(key, force=is_corrected or transition != "updated")
 
@@ -197,29 +201,24 @@ class ActivityProcessor:
 
     @staticmethod
     def _settle_transcoding(data: dict, earlier: dict | None, *, is_reported: bool) -> None:
-        """Fill in what Emby leaves out of a sighting, and decide what to record of the stream.
+        """Fill in what Emby leaves out of a sighting.
 
-        Emby calls a transcode "DirectPlay" until the player first reports its progress, and sends the
-        details of the transcode only now and then. A play that was transcoded for a part of it is recorded
-        as a transcode, while the live view shows how it plays now."""
+        It calls a transcode "DirectPlay" until the player first reports its progress, and sends the
+        details of the transcode only now and then."""
         earlier = earlier or {}
         data["play_method"] = data["play_method"] or earlier.get("play_method")
-        details = {key: data[key] for key in history_db.TRANSCODING_COLUMNS} if is_reported else earlier.get("last_transcoding")
-        data["last_transcoding"] = details
-        if details and data["play_method"] == "Transcode":
-            data.update(details)
-        recorded = earlier.get("recorded_stream")
-        is_kept = recorded and recorded["play_method"] == "Transcode" != data["play_method"]
-        data["recorded_stream"] = recorded if is_kept else {key: data[key] for key in history_db.STREAM_COLUMNS}
+        data["last_transcoding"] = _transcoding(data) if is_reported else earlier.get("last_transcoding")
+        if data["last_transcoding"] and data["play_method"] == "Transcode":
+            data.update(data["last_transcoding"])
 
     @staticmethod
-    def _take_over_transcode(session: dict, record: dict) -> None:
-        """When a play goes on, the first sightings say less than what is recorded."""
-        if record["play_method"] != "Transcode" or (session["play_method"] == "Transcode" and session["last_transcoding"]):
+    def _take_over_transcoding(session: dict, record: dict) -> None:
+        """When a play goes on and Emby has not sent the details of its transcode again yet."""
+        if session["last_transcoding"] or '"transcode"' not in (record["stream_info"] or ""):
             return
-        session["recorded_stream"] = {key: record[key] for key in history_db.STREAM_COLUMNS}
-        if '"transcode"' in (record["stream_info"] or ""):
-            session["last_transcoding"] = {key: record[key] for key in history_db.TRANSCODING_COLUMNS}
+        session["last_transcoding"] = _transcoding(record)
+        if session["play_method"] == "Transcode":
+            session.update(session["last_transcoding"])
 
     def _calc_progress(self, session: dict) -> dict:
         """Calculate duration/progress stats from a session dict.
@@ -261,7 +260,7 @@ class ActivityProcessor:
             "percent_complete": percent,
             "watched": 1 if watched else 0,
             "progress_ticks": progress,
-            **session["recorded_stream"],
+            **{column: session.get(column) for column in history_db.STREAM_COLUMNS},
             "_session_duration": session_duration,  # just this session's portion
         }
 
@@ -286,7 +285,7 @@ class ActivityProcessor:
             "year": session.get("year"),
             "runtime_ticks": session.get("runtime_ticks", 0),
             "progress_ticks": stats["progress_ticks"],
-            **session["recorded_stream"],
+            **{column: stats[column] for column in history_db.STREAM_COLUMNS},
             "started_at": session.get("started_at"),
             "stopped_at": stats["stopped_at"],
             "duration_seconds": stats["duration_seconds"],
@@ -323,7 +322,7 @@ class ActivityProcessor:
 
         if existing:
             history_id = existing["id"]
-            self._take_over_transcode(session, existing)
+            self._take_over_transcoding(session, existing)
             base_duration = existing.get("duration_seconds", 0)
             base_paused = existing.get("paused_seconds", 0)
             # Load existing pause events so they're not lost on merge
@@ -357,7 +356,7 @@ class ActivityProcessor:
             self.state._sessions[session_key]["last_db_write"] = datetime.now(timezone.utc).isoformat()
 
     # How often (seconds) to write routine progress updates per session.
-    # State changes (pause/resume/stop) always write immediately.
+    # State changes (pause/resume/stop) and a corrected play method always write immediately.
     DB_WRITE_INTERVAL = 30
 
     def _queue_history_update(self, session_key: str, force: bool = False):
