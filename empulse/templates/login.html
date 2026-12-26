@@ -30,6 +30,15 @@
                 <div class="error-msg">{{ error }}</div>
                 {% endif %}
                 <form method="post" action="/login">
+                    {%- if servers %}
+                    <label for="server">Server</label>
+                    <select id="server" name="server">
+                        <option value="">Choose a server</option>
+                        {% for key, name in servers.items() %}
+                        <option value="{{ key }}"{% if key == chosen %} selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                    {%- endif %}
                     <label for="username">Username</label>
                     <input type="text" id="username" name="username"
                            placeholder="Emby username" autofocus>

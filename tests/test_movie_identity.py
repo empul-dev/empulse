@@ -546,7 +546,7 @@ async def test_rankings_count_a_movie_once(grouped, period):
     assert [(m["item_id"], m["users"], m["plays"]) for m in popular] == [("2", 2, 3), ("30", 1, 2)]
     top = await stats_db.get_library_top_items(grouped, EVERYONE, "Movie", period)
     assert [(m["poster_id"], m["plays"]) for m in top] == [("2", 3), ("30", 2)]
-    mine = await stats_db.get_user_most_watched(grouped, "u1", period)
+    mine = await stats_db.get_user_most_watched(grouped, EVERYONE, "u1", period)
     assert {(m["title"], m["poster_id"], m["plays"]) for m in mine} == {("Film", "1", 2), ("Other", "30", 2)}
     assert (await stats_db.get_period_comparison(grouped, EVERYONE, period))["current"]["unique_items"] == 2
 
@@ -575,7 +575,7 @@ async def test_series_and_music_are_not_affected(db, period):
     await add_play(db, "e2", item_type="Episode", item_name="Two", series_name="Show", series_id="s1")
     await add_play(db, "a1", item_type="Audio", item_name="Song")
     await add_play(db, "a2", item_type="Audio", item_name="Song")
-    mine = await stats_db.get_user_most_watched(db, "u1", period)
+    mine = await stats_db.get_user_most_watched(db, EVERYONE, "u1", period)
     assert {(m["title"], m["plays"]) for m in mine} == {("Show", 2), ("Song", 2)}
     assert next(m for m in mine if m["title"] == "Show")["poster_id"] == "s1"
 

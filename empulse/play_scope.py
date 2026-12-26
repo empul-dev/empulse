@@ -1,6 +1,8 @@
-"""Whose plays a page, chart or export may read."""
+"""Whose plays a page, chart or export may read, and what of which servers."""
 
 from dataclasses import dataclass, replace
+
+from empulse.emby.server import is_same_server
 
 
 @dataclass(frozen=True)
@@ -8,7 +10,8 @@ class PlayScope:
     """The plays a query may read. Part of the key of every cached result, so it must stay hashable.
 
     A query puts *sql* behind a condition of its own, and *params* in the same place among the
-    parameters. Another limit, such as the servers someone may see, belongs in here.
+    parameters. It needs no condition for the servers, because all plays of a user are on theirs.
+    Another limit, such as a server someone chose, belongs in here.
     """
 
     user_id: str | None = None  # None means everyone's
@@ -24,6 +27,11 @@ class PlayScope:
     @property
     def params(self) -> list[str]:
         return [] if self.is_everyone else [self.user_id]
+
+    def may_see(self, owner_id: str | None) -> bool:
+        """Whether an item, library or user is on a server they have a user on. The IDs tell, also
+        while that server is down or disconnected."""
+        return self.is_everyone or is_same_server(owner_id or "", self.user_id)
 
     def includes(self, user_id: str | None) -> bool:
         return self.is_everyone or user_id == self.user_id

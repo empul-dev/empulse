@@ -96,7 +96,7 @@ async def test_saved_image_is_served_when_emby_cannot(app_client, emby, cache_di
     emby.requests.clear()
     r = await app_client.get(path)
     assert (r.content, r.headers["content-type"]) == (b"poster", "image/jpeg")
-    assert r.headers["cache-control"] == "public, max-age=300"
+    assert r.headers["cache-control"] == "private, max-age=300"
     assert len(emby.requests) == 1
     assert emby.requests[0].extensions["timeout"]["connect"] == 3
 

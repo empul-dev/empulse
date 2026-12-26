@@ -7,6 +7,7 @@ minutes if its earlier plays could not be taken over.
 
 import asyncio
 import logging
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -75,6 +76,8 @@ class Connections:
         self._takeover_failed: dict[int, tuple[float, str]] = {}  # when to try again, and why it failed
         self._names: dict[int, str] = {}  # of every known server
         self._lock = asyncio.Lock()
+        # New with each start, so that a login page from before it cannot lead to another server
+        self._login_keys = [secrets.token_urlsafe(9) for _ in configs]
 
     @property
     def are_several(self) -> bool:
@@ -203,6 +206,17 @@ class Connections:
     def client_of(self, emby_id: str | None) -> EmbyClient | None:
         """The connected server with this ID."""
         return next((self.clients[p] for p, (known_id, _) in self._recognised.items() if known_id == emby_id), None)
+
+    def login_servers(self) -> dict[str, str]:
+        """The names of the servers someone can sign in to, by the key that the login page sends back."""
+        names = [client.server_name or f"Server {n}" for n, client in enumerate(self.clients, 1)]
+        return {
+            key: name if names.count(name) == 1 else f"{name} ({position + 1})"
+            for position, (key, name) in enumerate(zip(self._login_keys, names)) if position not in self._refused
+        }
+
+    def client_for_login(self, key: str) -> EmbyClient | None:
+        return self.clients[self._login_keys.index(key)] if key in self._login_keys else None
 
     @property
     def names(self) -> dict[int, str]:

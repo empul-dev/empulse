@@ -45,7 +45,7 @@ class SessionPoller:
             try:
                 await self._poll()
                 is_working = True
-                await self.ws_manager.broadcast("now-playing")
+                await self.ws_manager.broadcast("now-playing", self.client)
             except Exception as e:
                 logger.error(f"Poll error: {e}")
 
@@ -96,7 +96,8 @@ class SessionPoller:
                 may_be_copy=is_pinned and self.client.may_be_copy(),
             )
             for u in emby_users:
-                is_admin = u.policy.is_administrator if u.policy else False
+                # Admins of any other server are normal users here
+                is_admin = self.first and u.policy is not None and u.policy.is_administrator
                 await users_db.upsert_user(db, {
                     "emby_user_id": u.id,
                     "username": u.name,

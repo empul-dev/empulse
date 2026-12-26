@@ -2609,15 +2609,17 @@ html[data-theme="light"] .login-card {
 }
 
 html[data-theme="light"] .login-card input[type="text"],
-html[data-theme="light"] .login-card input[type="password"] {
-    background: rgba(0, 0, 0, 0.04);
+html[data-theme="light"] .login-card input[type="password"],
+html[data-theme="light"] .login-card select {
+    background-color: rgba(0, 0, 0, 0.04);
     border-color: rgba(0, 0, 0, 0.12);
     color: #1a1a1a;
 }
 
 html[data-theme="light"] .login-card input[type="text"]:focus,
-html[data-theme="light"] .login-card input[type="password"]:focus {
-    background: rgba(0, 0, 0, 0.02);
+html[data-theme="light"] .login-card input[type="password"]:focus,
+html[data-theme="light"] .login-card select:focus {
+    background-color: rgba(0, 0, 0, 0.02);
 }
 
 html[data-theme="light"] .login-card label {
@@ -2696,8 +2698,9 @@ html[data-theme="light"] .login-poster-wall {
 }
 
 .login-card input[type="text"],
-.login-card input[type="password"] {
-    background: rgba(255, 255, 255, 0.05);
+.login-card input[type="password"],
+.login-card select {
+    background-color: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 10px;
     color: var(--text-primary);
@@ -2708,11 +2711,21 @@ html[data-theme="light"] .login-poster-wall {
 }
 
 .login-card input[type="text"]:focus,
-.login-card input[type="password"]:focus {
-    background: rgba(255, 255, 255, 0.08);
+.login-card input[type="password"]:focus,
+.login-card select:focus {
+    background-color: rgba(255, 255, 255, 0.08);
     border-color: var(--accent);
     outline: none;
     box-shadow: 0 0 0 3px var(--accent-dim);
+}
+
+.login-card select {
+    padding-inline-end: 2.5rem; /* for the arrow */
+}
+
+.login-card select option {
+    background-color: var(--bg-secondary);
+    color: var(--text-primary);
 }
 
 .login-card button[type="submit"] {

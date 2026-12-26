@@ -6,7 +6,9 @@ from datetime import date, datetime, timedelta, timezone
 import aiosqlite
 
 from empulse.db.cached import cached
+from empulse.db.movies import with_visible_links
 from empulse.period import Period, _local, _zone
+from empulse.play_scope import EVERYONE, PlayScope
 
 SERIES_SHOWN = 5
 WALL_SIZE = 12
@@ -61,7 +63,7 @@ async def get_top_posters(
     cursor = await db.execute(
         f"""SELECT item_type, {_TITLE_KEY} as title_key,
                    CASE item_type WHEN 'Movie' THEN link_id ELSE COALESCE(NULLIF(series_id, ''), item_id) END as poster_id,
-                   SUM(duration_seconds) as seconds,
+                   movie_key, item_id as played_id, SUM(duration_seconds) as seconds,
                    -- The poster is that of the latest play, for a series the latest one with a series ID.
                    MAX(CASE WHEN item_type = 'Movie' OR series_id <> '' THEN started_at END)
             FROM counted_plays WHERE (? IS NULL OR user_id = ?) AND started_at >= ? AND started_at < ?
@@ -71,7 +73,10 @@ async def get_top_posters(
     )
     hidden = await _hidden_titles(db, user_id)
     rows = [r for r in await cursor.fetchall() if (r["item_type"], r["title_key"]) not in hidden]
-    return [r["poster_id"] for r in rows[:BANNER_POSTERS]]
+    # Admins get everyone's, someone else only their own
+    scope = EVERYONE if user_id is None else PlayScope(user_id)
+    shown = await with_visible_links(db, scope, rows[:BANNER_POSTERS], "poster_id")
+    return [r["poster_id"] for r in shown]
 
 
 @cached
@@ -229,17 +234,17 @@ async def _series(db: aiosqlite.Connection, user_id: str, review_year: Period, h
     return {"series": series, "record": record, "hidden": list(left_out.values())}
 
 
-async def _movies(db: aiosqlite.Connection, user_id: str, review_year: Period) -> dict[str, dict]:
+async def _movies(db: aiosqlite.Connection, scope: PlayScope, user_id: str, review_year: Period) -> dict[str, dict]:
     """Every movie of the year by movie key, most recently played last."""
     cursor = await db.execute(
-        f"""SELECT id, movie_key, item_name, link_id, duration_seconds, watched,
+        f"""SELECT id, movie_key, item_name, link_id, item_id as played_id, duration_seconds, watched,
                    COALESCE(runtime_ticks, 0) / 10000000 as runtime
             {_IN_YEAR} AND item_type = 'Movie' ORDER BY started_at""",
         [user_id, *review_year.bounds],
     )
     movies: dict[str, dict] = {}
     pending: dict[str, int] = {}  # seconds played since the last viewing was complete
-    for row in await cursor.fetchall():
+    for row in await with_visible_links(db, scope, await cursor.fetchall(), "link_id"):
         key = row["movie_key"]
         viewings = movies.pop(key, {"viewings": 0})["viewings"]
         pending[key] = pending.get(key, 0) + row["duration_seconds"]
@@ -285,12 +290,15 @@ def movie_highlights(movies: list[dict], ratings: dict[str, float]) -> dict:
 @cached
 async def get_year_review(
     db: aiosqlite.Connection,
+    scope: PlayScope,
     user_id: str,
     year: int,
     tz: str = "UTC",
     now: datetime | None = None,
 ) -> dict:
-    """A user's review year. Hidden titles are only listed under "hidden", but still count in the totals."""
+    """A user's review year. Hidden titles are only listed under "hidden", but still count in the totals.
+
+    *scope* is that of whoever looks at it, for the servers the posters may be from."""
     review_year = _review_year(year, tz, now)
     bounds = [user_id, *review_year.bounds]
 
@@ -313,7 +321,7 @@ async def get_year_review(
     hourly = _hourly(await cursor.fetchall(), tz)
 
     hidden = await _hidden_titles(db, user_id)
-    movies = await _movies(db, user_id, review_year)
+    movies = await _movies(db, scope, user_id, review_year)
     series = await _series(db, user_id, review_year, hidden)
     named = [movie for key, movie in reversed(movies.items()) if ("Movie", key) not in hidden]
     left_out = [movie for key, movie in movies.items() if ("Movie", key) in hidden]

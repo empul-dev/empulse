@@ -9,6 +9,7 @@ from empulse.db import review as review_db
 from empulse.db.review import _daypart, _hourly, _longest_streak, movie_highlights
 from empulse.emby.client import EmbyClient
 from empulse.emby.server import EmbyServer
+from empulse.play_scope import EVERYONE
 from empulse.web.review import _default_review_year, _movie_ratings
 
 NOW = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -61,18 +62,18 @@ async def test_year_uses_display_timezone(db):
 
     assert await review_db.get_review_years(db, "u1", "Europe/Berlin") == [2026, 2025]
 
-    review = await review_db.get_year_review(db, "u1", 2025, "Europe/Berlin", NOW)
+    review = await review_db.get_year_review(db, EVERYONE, "u1", 2025, "Europe/Berlin", NOW)
     assert (len(review["movies"]), review["episodes"], review["seconds"]) == (0, 1, 3600)
     assert len(review["daily"]) == 365
     assert review["hourly"][22] == 3600
 
-    running = await review_db.get_year_review(db, "u1", 2026, "Europe/Berlin", NOW)
+    running = await review_db.get_year_review(db, EVERYONE, "u1", 2026, "Europe/Berlin", NOW)
     assert len(running["movies"]) == 1
     assert len(running["daily"]) == 305  # Jan 1 to Nov 1
 
 
 async def test_empty_year_is_all_zero(db):
-    review = await review_db.get_year_review(db, "nobody", 2025, "UTC", NOW)
+    review = await review_db.get_year_review(db, EVERYONE, "nobody", 2025, "UTC", NOW)
     assert review["episodes"] == review["seconds"] == review["longest_streak"] == 0
     assert review["series"] == review["movies"] == []
 
@@ -84,7 +85,7 @@ async def test_series_rank_by_play_time_without_movies(db):
     for day, item, episode in (("01-15", "e1", 1), ("03-15", "e2", 2), ("03-15", "e3", 3), ("03-16", "e9", 2)):
         await _play(db, f"2025-{day}T20:00:00+00:00", 4000, "Episode", item=item, series="Severance", episode=episode)
 
-    review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
+    review = await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW)
     assert [(t["title"], t["episodes"], t["seconds"]) for t in review["series"]] == [
         ("Severance", 3, 16000), ("Dark", 1, 9000)
     ]
@@ -99,20 +100,20 @@ async def test_record_can_belong_to_a_series_with_less_play_time(db):
         await _play(db, f"2025-02-01T1{episode}:00:00+00:00", 1200, "Episode", item=f"b{episode}", series="Binge",
                     episode=episode)
 
-    review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
+    review = await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW)
     assert review["series"][0]["title"] == "Top"
     assert _record(review) == {"episodes": 9, "title": "Binge"}
 
     for episode in range(10, 19):
         await _play(db, f"2025-03-01T{episode}:00:00+00:00", 1200, "Episode", item=f"c{episode}", series="Top",
                     episode=episode)
-    review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
+    review = await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW)
     assert _record(review) == {"episodes": 9, "title": "Top"}  # a tie goes to more play time
 
 
 async def test_audio_is_not_watching(db):
     await _play(db, "2025-01-01T20:00:00+00:00", 7200, "Audio")
-    review = await review_db.get_year_review(db, "u1", 2025, "UTC", NOW)
+    review = await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW)
     assert (review["seconds"], review["days_active"]) == (0, 0)
     assert await review_db.get_review_years(db, "u1") == []
 
@@ -120,7 +121,7 @@ async def test_audio_is_not_watching(db):
 async def test_skipping_the_credits_every_time_still_counts_every_viewing(db):
     for month in range(1, 10):
         await _play(db, f"2025-0{month}-01T20:00:00+00:00", 5904, name="Heat", minutes=120)  # 82 %
-    movies = (await review_db.get_year_review(db, "u1", 2025, "UTC", NOW))["movies"]
+    movies = (await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW))["movies"]
     assert [m["viewings"] for m in movies] == [9]
 
 
@@ -132,12 +133,12 @@ async def test_movie_over_two_evenings_is_one_viewing(db):
         await _play(db, f"2025-0{month}-01T20:00:00+00:00", 5400, item="m2", name="Heat", minutes=90)
     await _play(db, "2025-05-01T20:00:00+00:00", 700, item="m3", name="Tenet", minutes=150, watched=0)
 
-    movies = (await review_db.get_year_review(db, "u1", 2025, "UTC", NOW))["movies"]
+    movies = (await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW))["movies"]
     assert [(m["title"], m["viewings"]) for m in movies] == [("Tenet", 0), ("Heat", 2), ("Dune", 1)]
 
 
 async def _names(db, year=2025):
-    review = await review_db.get_year_review(db, "u1", year, "UTC", NOW)
+    review = await review_db.get_year_review(db, EVERYONE, "u1", year, "UTC", NOW)
     return [t["title"] for t in review["series"]], [m["title"] for m in review["movies"]], review
 
 
@@ -230,7 +231,7 @@ async def test_banner_and_video_show_the_same_poster(db):
     await _series_play(db, 2025, "a1", "Top", "s1")
     await _play(db, "2025-01-02T20:00:00+00:00", item_type="Episode", item="a2", series="Top", episode=2)  # no series ID
     assert await review_db.get_top_posters(db, 2025, None, "UTC", NOW) == ["s1"]
-    assert (await review_db.get_year_review(db, "u1", 2025, "UTC", NOW))["series"][0]["poster_id"] == "s1"
+    assert (await review_db.get_year_review(db, EVERYONE, "u1", 2025, "UTC", NOW))["series"][0]["poster_id"] == "s1"
 
 
 async def test_review_users_of_a_year(db):
@@ -269,7 +270,7 @@ def test_movie_fact_prefers_rewatched_then_rated_then_longest():
 
 
 async def test_leap_year_has_366_days(db):
-    assert len((await review_db.get_year_review(db, "u1", 2024, "UTC", NOW))["daily"]) == 366
+    assert len((await review_db.get_year_review(db, EVERYONE, "u1", 2024, "UTC", NOW))["daily"]) == 366
 
 
 def test_default_year_skips_a_year_that_has_just_begun():
@@ -303,8 +304,8 @@ async def test_ratings_come_from_emby_and_are_optional():
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(emby_client=client)))
     movies = [_movie("7"), _movie("8"), _movie("9")]
 
-    assert await _movie_ratings(request, movies) == {"7": 8.8}
+    assert await _movie_ratings(request, EVERYONE, movies) == {"7": 8.8}
     assert (asked[0]["Ids"], asked[0]["Fields"]) == ("7,8,9", "CommunityRating")
-    assert await _movie_ratings(request, movies) == {}
-    assert await _movie_ratings(request, []) == {}
+    assert await _movie_ratings(request, EVERYONE, movies) == {}
+    assert await _movie_ratings(request, EVERYONE, []) == {}
     await client.close()

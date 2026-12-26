@@ -7,6 +7,7 @@ from empulse.database import get_db
 from empulse.formatting import DEFAULT_DISPLAY
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
+from empulse.web.auth import SessionUser
 
 
 def get_database():
@@ -66,6 +67,16 @@ async def admin_only(request: Request) -> None:
         raise HTTPException(status_code=403)
 
 
+def require_visible(request: Request, scope: PlayScope, owner_id: str) -> Response | None:
+    """Return a 403 response unless the ID is from a server they may see, else None. Before any
+    cache is asked, and without a word on whether the ID exists."""
+    return None if scope.may_see(owner_id) else forbidden_response(request)
+
+
+def scope_of(user: SessionUser) -> PlayScope:
+    return EVERYONE if user.role == "admin" else PlayScope(user.user_id)
+
+
 async def get_scope(request: Request) -> PlayScope:
     """Route dependency: admins read everyone's plays, everyone else only their own.
 
@@ -74,4 +85,4 @@ async def get_scope(request: Request) -> PlayScope:
     user = getattr(request.state, "user", None)
     if not user:
         raise HTTPException(status_code=403)
-    return EVERYONE if user.role == "admin" else PlayScope(user.user_id)
+    return scope_of(user)

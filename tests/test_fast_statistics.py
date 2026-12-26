@@ -27,7 +27,7 @@ async def posters(db):
     watched = await stats_db.get_most_watched_shows(db, EVERYONE, JANUARY)
     popular = await stats_db.get_most_popular_shows(db, EVERYONE, JANUARY)
     library = await stats_db.get_library_top_items(db, EVERYONE, "Episode", JANUARY)
-    user = await stats_db.get_user_most_watched(db, "u1", JANUARY)
+    user = await stats_db.get_user_most_watched(db, EVERYONE, "u1", JANUARY)
     found = [{r["series_name"]: r["poster_id"] for r in rows} for rows in (watched, popular)]
     found += [{r["title"]: r["poster_id"] for r in rows} for rows in (library, user)]
     assert all(f == found[0] for f in found)

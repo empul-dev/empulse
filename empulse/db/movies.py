@@ -1,5 +1,6 @@
 """Which versions are the same movie. History keeps the item ID that was played."""
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 
 import aiosqlite
@@ -66,6 +67,20 @@ async def get_version_ids(db: aiosqlite.Connection, movie_key: str) -> list[str]
         "SELECT item_id FROM movie_identity WHERE movie_key = ? AND current = 1 ORDER BY item_id", [movie_key]
     )
     return [row[0] for row in rows]
+
+
+async def with_visible_links(db: aiosqlite.Connection, scope: PlayScope, rows: Iterable, link: str) -> list[dict]:
+    """The rows, each with an ID in the column *link* that *scope* may see.
+
+    link_id is the same for everyone and can lead to another server, such as after an outage. The rows
+    need the movie_key, and the ID that was played as played_id: that one is always on the user's own server.
+    """
+    result = [dict(r) for r in rows]
+    for row in result:
+        if not scope.may_see(row[link]):
+            versions = await get_version_ids(db, row["movie_key"])
+            row[link] = next(filter(scope.may_see, versions), row["played_id"])
+    return result
 
 
 async def find_movie(db: aiosqlite.Connection, scope: PlayScope, item_id: str) -> tuple[str, str]:

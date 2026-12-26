@@ -3,6 +3,10 @@ import logging
 from collections import defaultdict
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from empulse.emby.client import EmbyClient
+from empulse.play_scope import EVERYONE, PlayScope
+from empulse.web.servers import may_see_server
+
 logger = logging.getLogger("empulse.ws")
 router = APIRouter()
 
@@ -12,14 +16,14 @@ class BrowserWSManager:
     MAX_PER_IP = 5
 
     def __init__(self):
-        self.connections: list[WebSocket] = []
+        self.connections: dict[WebSocket, PlayScope] = {}
         self._ip_counts: dict[str, int] = defaultdict(int)
 
     def _get_ip(self, ws: WebSocket) -> str:
         client = ws.client
         return client.host if client else "unknown"
 
-    async def connect(self, ws: WebSocket):
+    async def connect(self, ws: WebSocket, scope: PlayScope):
         if len(self.connections) >= self.MAX_CONNECTIONS:
             await ws.close(code=1013)  # Try Again Later
             return
@@ -28,32 +32,29 @@ class BrowserWSManager:
             await ws.close(code=1013)
             return
         await ws.accept()
-        self.connections.append(ws)
+        self.connections[ws] = scope
         self._ip_counts[ip] += 1
         logger.debug(f"Browser WS connected ({len(self.connections)} total, {self._ip_counts[ip]} from {ip})")
 
     def disconnect(self, ws: WebSocket):
-        self.connections.remove(ws)
+        if self.connections.pop(ws, None) is None:
+            return
         ip = self._get_ip(ws)
         self._ip_counts[ip] -= 1
         if self._ip_counts[ip] <= 0:
             del self._ip_counts[ip]
         logger.debug(f"Browser WS disconnected ({len(self.connections)} total)")
 
-    async def broadcast(self, target: str):
+    async def broadcast(self, target: str, server: EmbyClient):
+        """Tell the browsers of everyone who may see this server that something changed there."""
         msg = json.dumps({"type": "refresh", "target": target})
-        dead = []
-        for ws in self.connections:
+        for ws, scope in list(self.connections.items()):
+            if not may_see_server(scope, server):
+                continue
             try:
                 await ws.send_text(msg)
             except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.connections.remove(ws)
-            ip = self._get_ip(ws)
-            self._ip_counts[ip] -= 1
-            if self._ip_counts[ip] <= 0:
-                del self._ip_counts[ip]
+                self.disconnect(ws)
 
 
 manager = BrowserWSManager()
@@ -63,12 +64,15 @@ manager = BrowserWSManager()
 async def websocket_endpoint(ws: WebSocket):
     # Authenticate WebSocket connections when auth is enabled
     from empulse.config import settings
+    scope = EVERYONE  # without any login, there is nothing to see
     if settings.auth_password or settings.emby_api_key:
         from empulse.web.auth import verify_session_token, hash_token, COOKIE_NAME
+        from empulse.web.deps import scope_of
         from empulse.database import get_db
 
         token = ws.cookies.get(COOKIE_NAME)
-        if not token or verify_session_token(token, settings.secret_key) is None:
+        user = verify_session_token(token, settings.secret_key) if token else None
+        if user is None:
             await ws.close(code=1008)
             return
 
@@ -84,7 +88,9 @@ async def websocket_endpoint(ws: WebSocket):
             await ws.close(code=1008)
             return
 
-    await manager.connect(ws)
+        scope = scope_of(user)
+
+    await manager.connect(ws, scope)
     try:
         while True:
             await ws.receive_text()

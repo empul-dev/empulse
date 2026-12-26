@@ -1,5 +1,7 @@
 import aiosqlite
 
+from empulse.play_scope import PlayScope
+
 
 async def upsert_library(db: aiosqlite.Connection, data: dict):
     data = {"child_count": None, "server_id": None, **data}
@@ -17,10 +19,11 @@ async def upsert_library(db: aiosqlite.Connection, data: dict):
     await db.commit()
 
 
-async def get_all_libraries(db: aiosqlite.Connection) -> list[dict]:
+async def get_all_libraries(db: aiosqlite.Connection, scope: PlayScope) -> list[dict]:
+    """Those on the servers someone may see."""
     cursor = await db.execute("SELECT * FROM libraries ORDER BY name")
     rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return [dict(r) for r in rows if scope.may_see(r["emby_library_id"])]
 
 
 async def upsert_server_info(db: aiosqlite.Connection, data: dict):

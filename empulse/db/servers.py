@@ -156,6 +156,13 @@ async def get_all(db: aiosqlite.Connection) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+async def get_name_of_user(db: aiosqlite.Connection, user_id: str) -> str | None:
+    """The name of the server this user is on."""
+    rows = await db.execute_fetchall(
+        "SELECT s.name FROM users u JOIN servers s ON s.emby_id = u.server_id WHERE u.emby_user_id = ?", [user_id])
+    return next((row[0] for row in rows), None)
+
+
 async def save_details(db: aiosqlite.Connection, emby_id: str, name: str, version: str, address: str) -> None:
     await db.execute(
         "UPDATE servers SET name = ?, version = ?, address = ? WHERE emby_id = ?", [name, version, address, emby_id]

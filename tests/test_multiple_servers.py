@@ -90,7 +90,7 @@ async def test_independent_streams_and_history(two_servers):
 
     app, streams, _, _ = two_servers
     db = get_db()
-    assert {lib["emby_library_id"] for lib in await libraries.get_all_libraries(db)} == {"3", "s2-3"}
+    assert {lib["emby_library_id"] for lib in await libraries.get_all_libraries(db, EVERYONE)} == {"3", "s2-3"}
     for user in ("user1", "s2-user1"):
         assert (await users.get_user(db, user))["presence"] == "present"
     streams.update(North=False, South=None)

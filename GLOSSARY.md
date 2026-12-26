@@ -9,7 +9,7 @@ One Emby installation that Empulse watches. Users, item IDs and libraries belong
 _Avoid_: instance (ambiguous with an Empulse installation), source
 
 **First server**:
-The server whose Emby admins are also the admins of Empulse. Admins of any other server are ordinary viewers.
+The server whose Emby admins are also the admins of Empulse. Admins of any other server are ordinary viewers, who need to be enabled like one.
 _Avoid_: main server, primary server
 
 **Disconnected server**:
@@ -79,7 +79,7 @@ A user whose server is disconnected: it was taken out of the config, or its addr
 _Avoid_: removed user
 
 **Play scope**:
-Whose plays someone may see: everyone's for admins, only their own for everyone else. It covers every number, title and active stream, but not the libraries and their titles, which everyone sees.
+Whose plays someone may see: everyone's for admins, only their own for everyone else. It covers every number, title and active stream. Libraries and their titles are visible to everyone who has a user on their server, and to admins.
 _Avoid_: user filter (a choice of admins in the history, which can only narrow the scope)
 
 ## Movies
