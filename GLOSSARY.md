@@ -21,7 +21,7 @@ The view that adds up the plays of every server. A movie or series that is on se
 _Avoid_: global, combined, merged
 
 **Chosen server**:
-The single server that someone limited the pages to in the navigation. It narrows what they may see and never widens it. The pages of a single user or title and the year in review ignore it.
+The single server that someone limited the pages to in the navigation. It narrows what they may see and never widens it. The pages of a single user or title and the year in review ignore it, but the dashboard banner that leads there shows titles of that server.
 _Avoid_: active server, current server
 
 ## Time

@@ -9,9 +9,7 @@ from empulse.formatting import DEFAULT_DISPLAY
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
 from empulse.web.auth import SessionUser
-from empulse.web.servers import choosable_servers
-
-SERVER_COOKIE = "empulse_server"
+from empulse.web.servers import SERVER_COOKIE, choosable_servers
 
 
 def get_database():

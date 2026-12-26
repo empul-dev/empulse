@@ -17,7 +17,7 @@ from empulse.database import init_db, get_db, close_db
 from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
-from empulse.web.servers import shown_server_names
+from empulse.web.servers import SERVER_COOKIE, SERVER_COOKIE_SECONDS, shown_server_names
 from empulse.formatting import (
     format_date,
     format_time,
@@ -72,12 +72,19 @@ class EmpulseTemplates(Jinja2Templates):
                 context["display"] = getattr(
                     request.app.state, "display_settings", DEFAULT_DISPLAY
                 )
-        return super().TemplateResponse(request, name, context, **kwargs)
+        response = super().TemplateResponse(request, name, context, **kwargs)
+        # Safari keeps a cookie that a script has set for a week only. Not with htmx requests: one that
+        # is under way while someone chooses another server would bring the earlier choice back.
+        if request and context["chosen_server"] is not None and not request.headers.get("hx-request"):
+            response.set_cookie(
+                SERVER_COOKIE, str(context["chosen_server"]), max_age=SERVER_COOKIE_SECONDS, samesite="lax")
+        return response
 
 
 templates = EmpulseTemplates(directory=str(BASE_DIR / "templates"))
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
+templates.env.globals["server_cookie"] = SERVER_COOKIE
 
 templates.env.filters["fmt_date"] = format_date
 templates.env.filters["fmt_time"] = format_time

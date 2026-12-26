@@ -124,7 +124,7 @@ async def now_playing(request: Request, scope: PlayScope = Depends(get_scope)):
     state_tracker = getattr(request.app.state, "state_tracker", None)
     if state_tracker:
         sessions = [
-            SessionInfo(**s) for s in state_tracker.get_all_sessions() 
+            SessionInfo(**s) for s in state_tracker.get_all_sessions()
             if scope.includes(s.get("user_id"), s.get("server_id"))
         ]
     return templates.TemplateResponse(

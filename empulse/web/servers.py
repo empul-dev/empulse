@@ -1,10 +1,13 @@
-"""Route an opaque item, library or user ID to the Emby that issued it."""
+"""Which Emby servers a request is about: the one that issued an ID, those someone may see or chose, and their names."""
 
 from fastapi import Request
 
 from empulse.connections import Connections
 from empulse.emby.client import EmbyClient
 from empulse.play_scope import PlayScope
+
+SERVER_COOKIE = "empulse_server"  # the number of the chosen server, set by app.js
+SERVER_COOKIE_SECONDS = 365 * 24 * 3600
 
 
 def connections_of(request: Request) -> Connections | None:

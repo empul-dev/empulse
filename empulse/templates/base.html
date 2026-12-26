@@ -19,7 +19,7 @@
             <li><strong><a href="/" class="nav-brand">Empulse</a></strong></li>
             {% if choosable_servers %}
             <li class="nav-server">
-                <select name="empulse_server" class="filter-select" aria-label="Server" autocomplete="off">
+                <select name="{{ server_cookie }}" class="filter-select" aria-label="Server" autocomplete="off">
                     <option value=""{% if chosen_server is none %} selected{% endif %}>All servers</option>
                     {% for number, name in choosable_servers.items() %}
                     <option value="{{ number }}"{% if number == chosen_server %} selected{% endif %}>{{ name }}</option>

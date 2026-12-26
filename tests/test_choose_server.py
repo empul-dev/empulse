@@ -204,9 +204,36 @@ async def test_unwatched_means_nowhere_or_not_on_the_chosen_server(embys, two): 
         assert await titles() == ["Film", "New", "Only seen North"]
 
 
-async def test_servers_with_equal_names_can_be_told_apart(embys, start):  # noqa: F811
-    async with start("North", "South") as admin:
-        await synced("ann", "s2-ben")
+async def test_music_heard_on_one_server_is_not_unwatched_for_all(embys, two):  # noqa: F811
+    for name, item_id in (("North", "80"), ("South", "81")):
+        embys[name].items = [{"Id": item_id, "Name": "Song", "Type": "Audio", "ProductionYear": 2020}]
+    async with two() as (admin, _):
+        await test_same_title.add_play("80", "ann", 1, item_type="Audio", item_name="Song")
+        await servers_db.assign_plays(get_db())
+        assert (await admin.get("/api/unwatched")).json()["items"] == []
+        await choose(admin, "Cinema South")
+        assert [item["item_id"] for item in (await admin.get("/api/unwatched")).json()["items"]] == ["s2-81"]
+
+
+async def test_pages_renew_the_cookie(two):  # noqa: F811
+    """Safari keeps one that a script has set for a week only."""
+    async with two() as (admin, _):
+        assert "set-cookie" not in (await admin.get("/")).headers
+        await choose(admin, "Cinema South")
+        assert "Max-Age=31536000" in (await admin.get("/")).headers["set-cookie"]
+        # One that is under way while someone chooses must not bring the earlier choice back
+        assert "set-cookie" not in (await admin.get("/api/now-playing", headers={"HX-Request": "true"})).headers
+
+
+@pytest.mark.parametrize("is_down", [False, True])
+async def test_servers_with_equal_names_can_be_told_apart(embys, start, is_down):  # noqa: F811
     embys["South"].name = "North"
     async with start("North", "South") as admin:
-        assert list(choices((await admin.get("/")).text)) == ["All servers", "Cinema North (1)", "Cinema North (2)"]
+        await synced("ann", "s2-ben")
+        await libraries_synced()
+    embys["South"].is_down = is_down
+    async with start("North", "South") as admin:
+        both = ["Cinema North (1)", "Cinema North (2)"]
+        assert list(choices((await admin.get("/")).text)) == ["All servers", *both]
+        assert re.findall(r"<h3[^>]*>([^<]+)</h3>", (await admin.get("/libraries")).text) == both
+        assert "<td>Cinema North (2)</td>" in (await admin.get("/users")).text

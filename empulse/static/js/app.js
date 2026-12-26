@@ -483,8 +483,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
     function load() { location.replace(location.pathname + location.search); }
 
     select.addEventListener("change", function() {
-        document.cookie = select.name + "=" + select.value + "; path=/; max-age=31536000; samesite=lax" +
-            (location.protocol === "https:" ? "; secure" : "");
+        document.cookie = select.name + "=" + select.value + "; path=/; max-age=31536000; samesite=lax";
         load();
     });
 
@@ -493,10 +492,15 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         var cookie = document.cookie.split("; ").find(function(c) { return c.indexOf(select.name + "=") === 0; });
         var chosen = cookie ? cookie.slice(select.name.length + 1) : "";
         var isOffered = Array.from(select.options).some(function(o) { return o.value === chosen; });
-        if (isOffered && chosen !== shown) load();
+        if (!isOffered || chosen === shown) return false;
+        load();
+        return true;
     }
     window.addEventListener("pageshow", follow);
     window.addEventListener("focus", follow);
+    document.body.addEventListener("htmx:beforeRequest", function(e) {  // a window beside the active one
+        if (follow()) e.preventDefault();
+    });
 })();
 
 // Close nav user dropdown when clicking outside
