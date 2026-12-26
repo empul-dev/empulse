@@ -6,8 +6,7 @@ from empulse.connections import Connections
 from empulse.emby.client import EmbyClient
 from empulse.play_scope import PlayScope
 
-SERVER_COOKIE = "empulse_server"  # the number of the chosen server, set by app.js
-SERVER_COOKIE_SECONDS = 365 * 24 * 3600
+SERVER_COOKIE = "empulse_server"  # the number of the chosen server
 
 
 def connections_of(request: Request) -> Connections | None:
@@ -72,6 +71,8 @@ def by_server(request: Request, libraries: list[dict]) -> list[tuple[str, list[d
     groups: dict[int | None, list[dict]] = {}
     for library in libraries:
         groups.setdefault(library["server_id"], []).append(library)
+    if len(groups) == 1:
+        return [("", libraries)]
     return [
         (names.get(number) or "Unknown server", groups[number])
         for number in sorted(groups, key=lambda number: (number is None, number))

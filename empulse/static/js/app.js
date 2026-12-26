@@ -473,6 +473,9 @@ document.body.addEventListener("htmx:responseError", function(evt) {
     }, 100);
 })();
 
+// Loads the page again if another server was chosen since, and tells whether it does
+var followChosenServer = function() { return false; };
+
 // The server chosen in the navigation is kept in a cookie, so every request sends it along
 (function() {
     var select = document.querySelector(".nav-server select");
@@ -483,23 +486,22 @@ document.body.addEventListener("htmx:responseError", function(evt) {
     function load() { location.replace(location.pathname + location.search); }
 
     select.addEventListener("change", function() {
-        document.cookie = select.name + "=" + select.value + "; path=/; max-age=31536000; samesite=lax";
-        load();
+        fetch("/api/chosen-server" + (select.value ? "?server=" + select.value : ""), {method: "PUT"}).finally(load);
     });
 
     // Another tab, or the page someone returns from, can have changed it. The next request would follow it.
-    function follow() {
+    followChosenServer = function() {
         var cookie = document.cookie.split("; ").find(function(c) { return c.indexOf(select.name + "=") === 0; });
         var chosen = cookie ? cookie.slice(select.name.length + 1) : "";
         var isOffered = Array.from(select.options).some(function(o) { return o.value === chosen; });
         if (!isOffered || chosen === shown) return false;
         load();
         return true;
-    }
-    window.addEventListener("pageshow", follow);
-    window.addEventListener("focus", follow);
+    };
+    window.addEventListener("pageshow", followChosenServer);
+    window.addEventListener("focus", followChosenServer);
     document.body.addEventListener("htmx:beforeRequest", function(e) {  // a window beside the active one
-        if (follow()) e.preventDefault();
+        if (followChosenServer()) e.preventDefault();
     });
 })();
 

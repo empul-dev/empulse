@@ -238,14 +238,14 @@ async def get_watched_series_keys(db: aiosqlite.Connection, scope: PlayScope) ->
 @cached
 async def get_watched_item_keys(
     db: aiosqlite.Connection, scope: PlayScope, item_type: str
-) -> dict[str, set[str]]:
+) -> dict[str, set]:
     """Return watched identifiers for a given history item type."""
     if item_type == "Episode":
         return await get_watched_series_keys(db, scope)
 
     cursor = await db.execute(
         f"""SELECT DISTINCT NULLIF(TRIM(item_id), '') as item_id,
-                  NULLIF(TRIM(item_name), '') as item_name
+                  NULLIF(TRIM(item_name), '') as item_name, year
            FROM history
            WHERE item_type = ?
              AND (NULLIF(TRIM(item_id), '') IS NOT NULL
@@ -255,7 +255,9 @@ async def get_watched_item_keys(
     rows = await cursor.fetchall()
     item_ids = {row["item_id"] for row in rows if row["item_id"]}
     item_names = {row["item_name"] for row in rows if row["item_name"]}
-    if item_type == "Movie":  # the other versions too, which can be on another server
+    # The other versions too, which can be on another server. Not from counted_plays, which has their
+    # movie_key already: a movie someone stopped after a few minutes does not count as unwatched either.
+    if item_type == "Movie":
         item_ids |= {row[0] for row in await db.execute_fetchall(
             f"""SELECT item_id FROM movie_identity WHERE current = 1 AND movie_key IN (
                    SELECT m.movie_key FROM history h JOIN movie_identity m ON m.item_id = h.item_id
@@ -263,7 +265,11 @@ async def get_watched_item_keys(
                    WHERE h.item_type = 'Movie'{scope.sql})""",
             scope.params,
         )}
-    return {"series_ids": item_ids, "series_names": item_names}
+    return {
+        "series_ids": item_ids,
+        "series_names": item_names,
+        "names_with_year": {(row["item_name"], row["year"]) for row in rows if row["item_name"] and row["year"]},
+    }
 
 
 @cached

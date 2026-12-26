@@ -163,16 +163,20 @@ async def fetch_unwatched_items(
     library_scope = await _load_library_scope(db, scope, normalized_library_id)
 
     watched_ids: set[str] = set()
-    watched_names: set[str] = set()
-    if library_scope["history_item_type"]:
-        watched = await stats_db.get_watched_item_keys(db, scope, library_scope["history_item_type"])
-        watched_ids = watched["series_ids"]
-        watched_names = {_canonical_name(name) for name in watched["series_names"]}
-    else:
-        for history_item_type in {"Movie", "Episode", "Audio"}:
-            watched = await stats_db.get_watched_item_keys(db, scope, history_item_type)
-            watched_ids.update(watched["series_ids"])
-            watched_names.update(_canonical_name(name) for name in watched["series_names"])
+    watched_names: set[tuple] = set()  # with the type, and across catalogs songs also with their year
+    several_servers = has_several_servers(request)
+    for catalog_type, history_item_type in (("Movie", "Movie"), ("Series", "Episode"), ("Audio", "Audio")):
+        if library_scope["history_item_type"] not in ("", history_item_type):
+            continue
+        watched = await stats_db.get_watched_item_keys(db, scope, history_item_type)
+        watched_ids.update(watched["series_ids"])
+        if not several_servers or catalog_type == "Series":
+            watched_names.update((catalog_type, _canonical_name(name)) for name in watched["series_names"])
+        elif catalog_type == "Audio":
+            watched_names.update(
+                (catalog_type, _canonical_name(name), year) for name, year in watched["names_with_year"]
+                if _canonical_name(name)
+            )
 
     matched_by_key: dict[tuple[str, object, str, str], dict] = {}
 
@@ -194,10 +198,10 @@ async def fetch_unwatched_items(
             signature = _item_signature(name, item.get("ProductionYear"), premiere_date, catalog_type)
             if item_id and item_id in watched_ids:
                 continue
-            # Across catalogs a name alone is not evidence that two movies are the same. Their other
-            # versions are among the IDs, while series and music have nothing but the name.
-            match_name = not has_several_servers(request) or catalog_type != "Movie"
-            if match_name and name and _canonical_name(name) in watched_names:
+            # Across catalogs a name alone is not evidence that two movies or songs are the same. The other
+            # versions of a movie are among the IDs, while series have nothing but the name.
+            key = catalog_type, _canonical_name(name)
+            if name and (key in watched_names or (*key, item.get("ProductionYear")) in watched_names):
                 continue
 
             candidate = {

@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
-from empulse.web.servers import client_for, client_for_server, clients_for, connections_of
+from empulse.web.servers import SERVER_COOKIE, client_for, client_for_server, clients_for, connections_of
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
@@ -1053,6 +1053,20 @@ async def test_connection(request: Request, position: int):
     return templates.TemplateResponse(
         request, "partials/servers.html", {"servers": await connections.status(), "tested": position}
     )
+
+
+@router.put("/chosen-server", dependencies=[Depends(admin_only)])
+async def choose_server(server: int | None = None):
+    """Remember the choice of the navigation, or forget it. A number that does not exist means all servers.
+
+    Only this sets the cookie: Safari keeps one from a script for a week only, and a page that is
+    under way while someone chooses would bring the earlier choice back. Scripts read it, see app.js."""
+    response = JSONResponse({"status": "ok"})
+    if server is None:
+        response.delete_cookie(SERVER_COOKIE, samesite="lax")
+    else:
+        response.set_cookie(SERVER_COOKIE, str(server), max_age=365 * 24 * 3600, samesite="lax")
+    return response
 
 
 @router.delete("/users/{user_id}", dependencies=[Depends(admin_only)])

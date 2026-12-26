@@ -42,8 +42,9 @@ def chosen(page: str) -> str:
 
 
 async def choose(browser, name: str) -> None:
-    page = (await browser.get("/")).text
-    browser.cookies.set(SELECTOR.search(page)[1], choices(page)[name])
+    number = choices((await browser.get("/")).text)[name]
+    answer = await browser.put("/api/chosen-server", params={"server": number} if number else None)
+    assert answer.status_code == 200
 
 
 async def test_the_choice_is_remembered_and_shown_on_every_page(two):  # noqa: F811
@@ -215,14 +216,52 @@ async def test_music_heard_on_one_server_is_not_unwatched_for_all(embys, two):  
         assert [item["item_id"] for item in (await admin.get("/api/unwatched")).json()["items"]] == ["s2-81"]
 
 
-async def test_pages_renew_the_cookie(two):  # noqa: F811
-    """Safari keeps one that a script has set for a week only."""
+async def test_music_is_the_same_only_with_its_year(embys, two):  # noqa: F811
+    """A title alone says little about a song, and nothing about a movie."""
+    embys["North"].items = [{"Id": "80", "Name": "Intro", "Type": "Audio", "ProductionYear": 2020}]
+    embys["South"].items = [
+        {"Id": "81", "Name": "Intro", "Type": "Audio", "ProductionYear": 1999},
+        {"Id": "82", "Name": "Intro", "Type": "Audio"},
+        {"Id": "83", "Name": "Film", "Type": "Audio", "ProductionYear": 2020},
+        {"Id": "84", "Name": "Show", "Type": "Audio", "ProductionYear": 2020},
+    ]
     async with two() as (admin, _):
-        assert "set-cookie" not in (await admin.get("/")).headers
-        await choose(admin, "Cinema South")
-        assert "Max-Age=31536000" in (await admin.get("/")).headers["set-cookie"]
-        # One that is under way while someone chooses must not bring the earlier choice back
-        assert "set-cookie" not in (await admin.get("/api/now-playing", headers={"HX-Request": "true"})).headers
+        await add_plays()
+        await test_same_title.add_play("80", "ann", 5, item_type="Audio", item_name="Intro")
+        await servers_db.assign_plays(get_db())
+        items = (await admin.get("/api/unwatched")).json()["items"]
+        assert {item["item_id"] for item in items} == {"s2-81", "s2-82", "s2-83", "s2-84"}
+
+
+async def test_with_one_server_a_song_is_not_watched_because_a_movie_was(embys, start):  # noqa: F811
+    embys["North"].items = [{"Id": "83", "Name": "Film", "Type": "Audio", "ProductionYear": 2020}]
+    async with start("North") as admin:
+        await synced("ann")
+        await test_same_title.add_play("42", "ann", 1)
+        assert [item["item_id"] for item in (await admin.get("/api/unwatched")).json()["items"]] == ["83"]
+
+
+async def test_only_choosing_sets_the_cookie(two):  # noqa: F811
+    """A page that was under way meanwhile must not bring the earlier choice back."""
+    async with two() as (admin, ben):
+        south = choices((await admin.get("/")).text)["Cinema South"]
+        cookie = (await admin.put(f"/api/chosen-server?server={south}")).headers["set-cookie"]
+        assert f"empulse_server={south};" in cookie and "Max-Age=31536000" in cookie
+        assert "httponly" not in cookie.lower()  # app.js compares it with what the page shows
+        for page in PAGES:
+            assert "set-cookie" not in (await admin.get(page)).headers, page
+        assert "Max-Age=0" in (await admin.put("/api/chosen-server")).headers["set-cookie"]
+        assert chosen((await admin.get("/")).text) == "All servers"
+        assert (await ben.put(f"/api/chosen-server?server={south}")).status_code == 403
+
+
+async def test_a_normal_user_sees_no_server_headings(two):  # noqa: F811
+    async with two() as (_, ben):
+        await libraries_synced()
+        page = (await ben.get("/libraries")).text
+        assert "Movies South" in page and "<h3" not in page
+        page = (await ben.get("/unwatched")).text
+        assert "Movies South" in page and "<optgroup" not in page
 
 
 @pytest.mark.parametrize("is_down", [False, True])
@@ -237,3 +276,15 @@ async def test_servers_with_equal_names_can_be_told_apart(embys, start, is_down)
         assert list(choices((await admin.get("/")).text)) == ["All servers", *both]
         assert re.findall(r"<h3[^>]*>([^<]+)</h3>", (await admin.get("/libraries")).text) == both
         assert "<td>Cinema North (2)</td>" in (await admin.get("/users")).text
+
+
+async def test_equal_names_have_the_same_number_everywhere(embys, start):  # noqa: F811
+    embys["South"].name = "North"
+    async with start("North", "South"):
+        await synced("ann", "s2-ben")
+    async with start("South", "North") as admin, another_browser(admin.app) as browser:  # another order in the config
+        await synced("ann", "s2-ben")
+        settings = (await admin.get("/settings")).text
+        assert re.findall(r"<td>(Cinema[^<]*)</td>", settings) == ["Cinema North (2)", "Cinema North (1)"]
+        offered = re.findall(r"<option[^>]*>(Cinema[^<]*)</option>", (await browser.get("/login")).text)
+        assert offered == ["Cinema North (2)", "Cinema North (1)"]

@@ -84,6 +84,7 @@
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
 function exportHistory(format) {
+    if (followChosenServer()) return;  // the file would not have what the page shows
     var params = new URLSearchParams();
     params.set('format', format);
     var user = document.querySelector('#history-filters select[name="user_id"]');

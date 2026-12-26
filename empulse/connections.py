@@ -209,7 +209,12 @@ class Connections:
 
     def login_servers(self) -> dict[str, str]:
         """The names of the servers someone can sign in to, by the key that the login page sends back."""
-        names = [client.server_name or f"Server {n}" for n, client in enumerate(self.clients, 1)]
+        known = self.names
+        names = [
+            known[self._recognised[position][1].number] if position in self._recognised
+            else client.server_name or f"Server {position + 1}"
+            for position, client in enumerate(self.clients)
+        ]
         return {
             key: name if names.count(name) == 1 else f"{name} ({position + 1})"
             for position, (key, name) in enumerate(zip(self._login_keys, names)) if position not in self._refused
@@ -245,6 +250,7 @@ class Connections:
     async def status(self) -> list[ServerStatus]:
         """The configured servers in their order, then those that are only known."""
         known = {s["id"]: s for s in await servers_db.get_all(self._get_db())}
+        names = self.names
         found = []
         for position, client in enumerate(self.clients):
             recognised = self._recognised.get(position)
@@ -257,12 +263,13 @@ class Connections:
             if position in self._refused:
                 state = "refused"
             found.append(ServerStatus(
-                state, details.get("name") or client.server_name, self._configs[position].base_url,
+                state, names.get(number) or client.server_name, self._configs[position].base_url,
                 details.get("version") or "", problem, position,
             ))
         rest: ServerState = "disconnected" if self._is_complete else "unmatched"
         found += [
-            ServerStatus(rest, s["name"] or s["emby_id"], s["address"] or "", s["version"] or "") for s in known.values()
+            ServerStatus(rest, names.get(s["id"]) or s["emby_id"], s["address"] or "", s["version"] or "")
+            for s in known.values()
         ]
         return found
 
