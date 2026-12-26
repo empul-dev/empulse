@@ -36,10 +36,10 @@ def _link(db: sqlite3.Connection, sessions: list[dict], user_ids: set[str]) -> s
         raise ChangeError("One of these users does not exist any more.")
     if any(row["person_id"] for row in found):
         raise ChangeError("One of these users is linked already.")
-    person_id = min(user_ids)
-    db.executemany("UPDATE users SET person_id = ? WHERE emby_user_id = ?", [(person_id, i) for i in user_ids])
+    any_id = min(user_ids)  # only marks who belongs together, until the main user is chosen
+    db.executemany("UPDATE users SET person_id = ? WHERE emby_user_id = ?", [(any_id, i) for i in user_ids])
     _settle(db)
-    return db.execute("SELECT person_id FROM users WHERE emby_user_id = ?", [person_id]).fetchone()[0]
+    return db.execute("SELECT person_id FROM users WHERE emby_user_id = ?", [any_id]).fetchone()[0]
 
 
 def _unlink(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> None:

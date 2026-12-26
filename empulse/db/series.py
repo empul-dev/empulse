@@ -41,7 +41,7 @@ async def get_current_name(db: aiosqlite.Connection, scope: PlayScope, item_id: 
     cursor = await db.execute(
         f"""SELECT current_name FROM series_identity
            WHERE series_name = ? AND series_id IN (
-               ?, (SELECT series_id FROM history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC LIMIT 1)
+               ?, (SELECT series_id FROM history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC, id DESC LIMIT 1)
            )""",
         [name, item_id, item_id, *scope.params],
     )

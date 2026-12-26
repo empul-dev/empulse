@@ -17,7 +17,7 @@ from empulse.web.servers import SERVER_COOKIE, choosable_servers, client_for, cl
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
-from empulse.db import history as history_db, persons as persons_db, stats as stats_db, users as users_db
+from empulse.db import history as history_db, stats as stats_db, users as users_db
 from empulse.db.cached import remember
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
@@ -30,6 +30,7 @@ from empulse.web.deps import (
     admin_only,
     get_full_scope,
     get_period,
+    get_filtered_scope,
     get_scope,
     require_self_or_admin,
     require_visible,
@@ -280,15 +281,13 @@ async def history_table(
     play_method: str = "",
     sort_by: str = "date",
     sort_order: str = "desc",
-    scope: PlayScope = Depends(get_scope),
+    scope: PlayScope = Depends(get_filtered_scope),
 ):
     db = get_db()
     page = max(1, page)
     search = search[:256]
     per_page = 50
     offset = (page - 1) * per_page
-    if user_id:
-        scope = scope.narrowed_to(await persons_db.get_user_ids(db, user_id))
 
     rows = await history_db.get_history(
         db,
@@ -396,16 +395,13 @@ EXPORT_MAX_ROWS = 10_000
 async def export_history(
     request: Request,
     format: str = "csv",
-    user_id: str = "",
     item_type: str = "",
     play_method: str = "",
     search: str = "",
-    scope: PlayScope = Depends(get_scope),
+    scope: PlayScope = Depends(get_filtered_scope),
 ):
     db = get_db()
     search = search[:256]
-    if user_id:
-        scope = scope.narrowed_to(await persons_db.get_user_ids(db, user_id))
     rows = await history_db.get_history(
         db,
         scope,

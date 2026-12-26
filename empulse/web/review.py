@@ -77,7 +77,7 @@ async def _movie_ratings(request: Request, scope: PlayScope, movies: list[dict])
     return ratings
 
 
-async def _server_name(request: Request, db: aiosqlite.Connection, user_id: str) -> str | None:
+async def _server_names(request: Request, db: aiosqlite.Connection, user_id: str) -> str | None:
     """The names of the servers the person is on."""
     if has_several_servers(request):
         numbers = set((await servers_db.get_numbers_of_users(db, await persons_db.get_user_ids(db, user_id))).values())
@@ -128,7 +128,7 @@ async def review_data(request: Request, user_id: str, year: int, scope: PlayScop
     return review | {
         **review_db.movie_highlights(movies, await _movie_ratings(request, scope, movies)),
         "username": (user or {}).get("username") or "Unknown",
-        "server_name": await _server_name(request, db, user_id),
+        "server_name": await _server_names(request, db, user_id),
     }
 
 

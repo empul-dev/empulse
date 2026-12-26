@@ -3,7 +3,7 @@ from datetime import timedelta
 import aiosqlite
 
 from empulse.db.cached import cached
-from empulse.db.persons import get_scope_of
+from empulse.db.persons import get_person_scope
 from empulse.play_scope import PlayScope
 
 # Playback of the same item by the same user is one play while the breaks are shorter
@@ -231,7 +231,7 @@ async def get_latest_play_of_item(
     db: aiosqlite.Connection, scope: PlayScope, item_id: str
 ) -> dict | None:
     cursor = await db.execute(
-        f"SELECT * FROM current_history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC LIMIT 1",
+        f"SELECT * FROM current_history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC, id DESC LIMIT 1",
         [item_id, *scope.params],
     )
     row = await cursor.fetchone()
@@ -242,7 +242,7 @@ async def get_latest_play_of_series(
     db: aiosqlite.Connection, scope: PlayScope, series_name: str
 ) -> dict | None:
     cursor = await db.execute(
-        f"SELECT * FROM current_history WHERE series_name = ?{scope.sql} ORDER BY started_at DESC LIMIT 1",
+        f"SELECT * FROM current_history WHERE series_name = ?{scope.sql} ORDER BY started_at DESC, id DESC LIMIT 1",
         [series_name, *scope.params],
     )
     row = await cursor.fetchone()
@@ -251,10 +251,10 @@ async def get_latest_play_of_series(
 
 async def get_history_for_user(db: aiosqlite.Connection, user_id: str, limit: int = 50) -> list[dict]:
     """The latest plays of the person this user is."""
-    person = await get_scope_of(db, user_id)
+    person_scope = await get_person_scope(db, user_id)
     cursor = await db.execute(
-        f"SELECT * FROM current_history WHERE TRUE{person.sql} ORDER BY started_at DESC, id DESC LIMIT ?",
-        [*person.params, limit],
+        f"SELECT * FROM current_history WHERE TRUE{person_scope.sql} ORDER BY started_at DESC, id DESC LIMIT ?",
+        [*person_scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]

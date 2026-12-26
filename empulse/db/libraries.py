@@ -30,7 +30,7 @@ async def get_all_libraries(db: aiosqlite.Connection, scope: PlayScope) -> list[
         [scope.server, scope.server],
     )
     rows = await cursor.fetchall()
-    if scope.present_ids is None:
+    if scope.is_everyone:
         return [dict(r) for r in rows]
     numbers = await get_numbers_of_users(db, scope.present_ids)
     return [dict(r) for r in rows if any(

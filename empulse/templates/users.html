@@ -62,22 +62,22 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
         </tr>
     </thead>
     <tbody>
-        {% for user in users %}
+        {% for person in users %}{% set only = person.users[0] if person.users | length == 1 else none %}
         <tr>
-            <td><a href="/users/{{ user.emby_user_id }}">{{ user.username or "Unknown" }}</a>
-                {%- if user.users | length == 1 and user.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
-            {% if server_names %}<td>{% if user.users | length == 1 %}{{ server_names.get(user.server_number, "") }}{% else %}
-                {% for u in user.users %}<div class="linked-user">{{ server_names.get(u.server_number, "") }}
-                    {%- if u.username != user.username %} ({{ u.username }}){% endif %}</div>{% endfor %}
+            <td><a href="/users/{{ person.emby_user_id }}">{{ person.username or "Unknown" }}</a>
+                {%- if only and only.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
+            {% if server_names %}<td>{% if only %}{{ server_names.get(only.server_number, "") }}{% else %}
+                {% for u in person.users %}<div class="linked-user">{{ server_names.get(u.server_number, "") }}
+                    {%- if u.username != person.username %} ({{ u.username }}){% endif %}</div>{% endfor %}
             {% endif %}</td>{% endif %}
-            <td>{{ user.total_plays }}</td>
-            <td>{{ user.total_duration_display }}</td>
-            <td>{{ user.last_seen | fmt_last_seen(display) if user.last_seen else "Never" }}</td>
+            <td>{{ person.total_plays }}</td>
+            <td>{{ person.total_duration_display }}</td>
+            <td>{{ person.last_seen | fmt_last_seen(display) if person.last_seen else "Never" }}</td>
             <td>
-                {% if user.users | length == 1 %}
-                    {{ login(user.users[0]) }}
+                {% if only %}
+                    {{ login(only) }}
                 {% else %}
-                    {% for u in user.users %}
+                    {% for u in person.users %}
                     <div class="linked-user">
                         {{ login(u) }}
                         {% if not server_names %}<small>{{ u.username or "Unknown" }}</small>{% endif %}

@@ -50,9 +50,9 @@ class PlayScope:
     def includes(self, user_id: str | None, server: int | None) -> bool:
         return self.is_own(user_id) and self.server in (None, server)
 
-    def narrowed_to(self, user_ids: tuple[str, ...]) -> "PlayScope":
-        """Only the plays of these users. Someone limited to their own keeps those."""
-        return replace(self, user_ids=user_ids) if self.is_everyone else self
+    def narrowed_to(self, person: "PlayScope") -> "PlayScope":
+        """Only the plays of this person. Someone limited to their own keeps those."""
+        return replace(person, server=self.server) if self.is_everyone else self
 
 
 EVERYONE = PlayScope()

@@ -7,6 +7,7 @@ statistics can group by it. The views have both as "person", which is the user_i
 
 import aiosqlite
 
+from empulse.db.servers import REMOVED
 from empulse.play_scope import PlayScope
 
 # The main user is the one on the first of the servers, who was there first. Someone left alone is no longer linked.
@@ -24,16 +25,16 @@ _SYNC_PLAYS = """UPDATE history SET person_id = u.person_id FROM users u
 SETTLE = (_CHOOSE_MAIN_USERS, _SYNC_PLAYS)
 
 
-async def get_scope_of(db: aiosqlite.Connection, user_id: str) -> PlayScope:
+async def get_person_scope(db: aiosqlite.Connection, user_id: str) -> PlayScope:
     """The plays of the person this user is. The main user comes first.
 
     A user who is not in Emby opens no server, also if that is not certain: they were gone before their server was
     disconnected, or it could be a copy of one that is down."""
     rows = await db.execute_fetchall(
-        """SELECT emby_user_id, presence = 'removed' OR was_removed OR is_missing AS is_gone FROM users
-           WHERE person_id = (SELECT person_id FROM users WHERE emby_user_id = ?)
+        f"""SELECT emby_user_id, {REMOVED} OR is_missing AS is_gone FROM users
+           WHERE emby_user_id = ? OR person_id = (SELECT person_id FROM users WHERE emby_user_id = ?)
            ORDER BY emby_user_id <> person_id, emby_user_id""",
-        [user_id],
+        [user_id, user_id],
     )
     return PlayScope(
         tuple(row["emby_user_id"] for row in rows) or (user_id,),
@@ -43,7 +44,7 @@ async def get_scope_of(db: aiosqlite.Connection, user_id: str) -> PlayScope:
 
 async def get_user_ids(db: aiosqlite.Connection, user_id: str) -> tuple[str, ...]:
     """All users of the person this user is, the main one first. Only the given one without a link."""
-    return (await get_scope_of(db, user_id)).user_ids
+    return (await get_person_scope(db, user_id)).user_ids
 
 
 async def with_person_names(db: aiosqlite.Connection, rows: list[dict]) -> list[dict]:

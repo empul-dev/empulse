@@ -9,7 +9,7 @@ from empulse import database
 from empulse.app import templates
 from empulse.db import users as users_db
 from empulse.linked_users import LinkedUsers
-from empulse.models import UserInfo
+from empulse.models import PersonInfo, UserInfo
 from empulse.play_scope import EVERYONE
 from empulse.safe_write import ChangeError
 from empulse.web.deps import admin_only
@@ -33,8 +33,8 @@ def _with_equal_names(users: list[UserInfo]) -> list[list[UserInfo]]:
 
 
 async def _show(request: Request, error: str = "") -> Response:
-    found = [UserInfo(**row) for row in await users_db.get_all_users(database.get_db(), EVERYONE, "user", "asc")]
-    single = [person for person in found if len(person.users) == 1]
+    found = [PersonInfo(**row) for row in await users_db.get_all_users(database.get_db(), EVERYONE, "user", "asc")]
+    single = [person.users[0] for person in found if len(person.users) == 1]
     return templates.TemplateResponse(request, "partials/linked_users.html", {
         "persons": [person for person in found if len(person.users) > 1],
         "suggestions": _with_equal_names(single), "users": single, "error": error,

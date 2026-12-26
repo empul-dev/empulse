@@ -19,7 +19,7 @@ from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
-from empulse.models import UserInfo, HistoryRecord
+from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
 from empulse.web.auth import (
@@ -46,7 +46,7 @@ async def dashboard(request: Request, scope: PlayScope = Depends(get_scope)):
 async def history_page(request: Request, scope: PlayScope = Depends(get_scope)):
     # For the filter, which someone who only sees their own plays does not get
     all_users = await users_db.get_all_users(get_db(), scope) if scope.is_everyone else []
-    user_list = [UserInfo(**u) for u in all_users]
+    user_list = [PersonInfo(**u) for u in all_users]
     return templates.TemplateResponse(request, "history.html", {
         "active": "history", "users": user_list,
     })
@@ -62,7 +62,7 @@ async def users_page(
         sort_order = "desc"
     db = get_db()
     all_users = await users_db.get_all_users(db, scope, sort_by, sort_order)
-    user_list = [UserInfo(**u) for u in all_users]
+    user_list = [PersonInfo(**u) for u in all_users]
     every_user = [user for person in all_users for user in person["users"]]
     # After a return to the earlier server, users of the other one stay, but they came later.
     first = {u["presence"]: u["id"] for u in sorted(every_user, key=lambda u: u["id"], reverse=True)}
@@ -83,7 +83,7 @@ async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends
     user_data = await users_db.get_person(db, user_id)
     if not user_data:
         user_data = {"emby_user_id": user_id, "username": "Unknown", "total_plays": 0, "total_duration": 0}
-    user = UserInfo(**user_data)
+    user = PersonInfo(**user_data)
     user_stats = await stats_db.get_user_stats(db, user_id)
     most_watched = await stats_db.get_user_most_watched(
         db, scope, user_id, Period.last(30, display_tz(request)), limit=10

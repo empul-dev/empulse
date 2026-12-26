@@ -72,9 +72,9 @@ def require_visible(request: Request, scope: PlayScope, owner_id: str) -> Respon
     return None if scope.may_see(owner_id) else forbidden_response(request)
 
 
-async def scope_of(user: SessionUser) -> PlayScope:
+async def get_viewer_scope(user: SessionUser) -> PlayScope:
     """Asked for with every request and message, because an admin can link or unlink them any time."""
-    return EVERYONE if user.role == "admin" else await persons_db.get_scope_of(database.get_db(), user.user_id)
+    return EVERYONE if user.role == "admin" else await persons_db.get_person_scope(database.get_db(), user.user_id)
 
 
 async def get_full_scope(request: Request) -> PlayScope:
@@ -83,7 +83,7 @@ async def get_full_scope(request: Request) -> PlayScope:
     user = getattr(request.state, "user", None)
     if not user:
         raise HTTPException(status_code=403)
-    request.state.scope = await scope_of(user)  # also for the links, see EmpulseTemplates
+    request.state.scope = await get_viewer_scope(user)  # also for the links, see EmpulseTemplates
     return request.state.scope
 
 
@@ -95,3 +95,8 @@ async def get_scope(request: Request, scope: PlayScope = Depends(get_full_scope)
     chosen = next((number for number in servers if str(number) == wanted), None)
     request.state.choosable_servers, request.state.chosen_server = servers, chosen
     return replace(scope, server=chosen)
+
+
+async def get_filtered_scope(user_id: str = "", scope: PlayScope = Depends(get_scope)) -> PlayScope:
+    """Route dependency: the same, but only the person an admin chose with ``?user_id=``."""
+    return scope.narrowed_to(await persons_db.get_person_scope(database.get_db(), user_id)) if user_id else scope

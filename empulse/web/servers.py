@@ -48,16 +48,16 @@ def client_for_server(request: Request, number: int | None) -> EmbyClient | None
 
 
 def may_see_server(scope: PlayScope, client: EmbyClient) -> bool:
-    return scope.present_ids is None or any(client.owns(user_id) for user_id in scope.present_ids)
+    return scope.is_everyone or any(client.owns(user_id) for user_id in scope.present_ids)
 
 
 async def choosable_servers(request: Request, scope: PlayScope) -> dict[int, str]:
     """The names of the servers someone can choose from, by number. Empty if there is no choice."""
     # Everyone who is no admin has a user on one server only, unless they are linked
-    if not has_several_servers(request) or (scope.present_ids is not None and len(scope.present_ids) == 1):
+    if not has_several_servers(request) or (not scope.is_everyone and len(scope.present_ids) == 1):
         return {}
     servers = connections_of(request).choices()
-    if scope.present_ids is not None:
+    if not scope.is_everyone:
         own = set((await servers_db.get_numbers_of_users(database.get_db(), scope.present_ids)).values())
         servers = {number: name for number, name in servers.items() if number in own}
     return servers if len(servers) > 1 else {}

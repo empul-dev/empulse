@@ -6,7 +6,7 @@ import aiosqlite
 
 from empulse.db.cached import cached
 from empulse.db.persons import get_user_ids
-from empulse.db.servers import UNCLAIMED
+from empulse.db.servers import REMOVED, UNCLAIMED
 from empulse.emby.models import EmbyUser
 from empulse.models import Presence
 from empulse.play_scope import PlayScope
@@ -20,14 +20,14 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
     # Admins are enabled by signing in. If their server is not the first any more, that does not count.
     # Nor does being enabled by an admin before that, because the two cannot be told apart.
     await db.execute(
-        """INSERT INTO users (emby_user_id, username, is_admin, thumb_url, last_seen, server_id)
+        f"""INSERT INTO users (emby_user_id, username, is_admin, thumb_url, last_seen, server_id)
            VALUES (:emby_user_id, :username, :is_admin, :thumb_url, :last_seen, :server_id)
            ON CONFLICT(emby_user_id) DO UPDATE SET
              username = excluded.username,
              enabled = users.enabled AND (:is_first_server OR NOT users.is_admin),
              is_admin = excluded.is_admin,
              thumb_url = excluded.thumb_url,
-             server_id = CASE WHEN users.presence = 'removed' OR users.was_removed
+             server_id = CASE WHEN {REMOVED}
                          THEN COALESCE(excluded.server_id, users.server_id) ELSE users.server_id END,
              presence = 'present',
              was_removed = 0,
@@ -188,7 +188,6 @@ USER_SORT_COLUMNS = {
 
 async def _get_persons(db: aiosqlite.Connection, plays: str, where: str, params: list, order: str) -> list[dict]:
     """Each person under the ID and name of their main user, with the totals of the users *where* finds, and these as "users".
-    What belongs to a single user, such as their login, is that of the first of these.
 
     *plays*, *where* and *order* are SQL from this module."""
     rows = await db.execute_fetchall(
@@ -207,7 +206,7 @@ async def _get_persons(db: aiosqlite.Connection, plays: str, where: str, params:
         users = [dict(row) for row in group]
         first = users[0]
         persons.append({
-            **first, "emby_user_id": person_id, "username": first["person_name"],
+            "emby_user_id": person_id, "username": first["person_name"],
             "total_plays": first["person_plays"], "total_duration": first["person_duration"],
             "last_seen": first["last_seen"] if len(users) == 1 else first["person_last_seen"],
             "users": users,

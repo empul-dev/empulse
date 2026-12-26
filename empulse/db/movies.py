@@ -75,7 +75,7 @@ async def with_visible_links(db: aiosqlite.Connection, scope: PlayScope, rows: I
 
     link_id is the same for everyone and can lead to another server, such as after an outage. The rows need the
     movie_key, and the ID that was played as played_id: that one is always on the server of the play. It stays
-    if nothing fits, also if that server is closed to them, see get_scope_of.
+    if nothing fits, also if that server is closed to them, see get_person_scope.
     """
     def fits(item_id: str, played_id: str) -> bool:
         return scope.may_see(item_id) and (scope.server is None or is_same_server(item_id or "", played_id or ""))
@@ -104,7 +104,7 @@ async def find_movie(db: aiosqlite.Connection, scope: PlayScope, item_id: str) -
                WHERE (item_id, title, year) = (
                    SELECT CASE WHEN item_type = 'Movie' THEN item_id END,
                           COALESCE(item_name, ''), COALESCE(year, 0)
-                   FROM history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC LIMIT 1
+                   FROM history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC, id DESC LIMIT 1
                )""",
             [item_id, *scope.params],
         )

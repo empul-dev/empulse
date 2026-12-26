@@ -11,7 +11,7 @@ import aiosqlite
 
 from empulse.db.cached import cached
 from empulse.db.movies import with_visible_links
-from empulse.db.persons import get_scope_of, get_user_ids
+from empulse.db.persons import get_person_scope
 from empulse.period import Period, _local, _zone
 from empulse.play_scope import EVERYONE, PlayScope
 
@@ -36,14 +36,14 @@ _IN_YEAR = f"FROM counted_plays {_TIME}"
 _RECORDED_IN_YEAR = f"FROM recorded_plays {_TIME}"
 
 
-async def _plays_of(db: aiosqlite.Connection, user_id: str | None) -> PlayScope:
-    return EVERYONE if user_id is None else await get_scope_of(db, user_id)
+async def _person_or_everyone(db: aiosqlite.Connection, user_id: str | None) -> PlayScope:
+    return EVERYONE if user_id is None else await get_person_scope(db, user_id)
 
 
 @cached
 async def get_review_years(db: aiosqlite.Connection, user_id: str | None = None, tz: str = "UTC") -> list[int]:
     """Local calendar years with counted plays of the user, or of anyone, newest first."""
-    scope = await _plays_of(db, user_id)
+    scope = await _person_or_everyone(db, user_id)
     cursor = await db.execute(
         f"""SELECT DISTINCT CAST(substr(local_date(started_at, ?), 1, 4) AS INTEGER)
             FROM recorded_plays WHERE {_WATCHED}{scope.sql} ORDER BY 1 DESC""",
@@ -57,7 +57,7 @@ async def has_review(
     db: aiosqlite.Connection, year: int, user_id: str | None = None, tz: str = "UTC", now: datetime | None = None
 ) -> bool:
     """Whether the user, or anyone, has something to review in that year."""
-    scope = await _plays_of(db, user_id)
+    scope = await _person_or_everyone(db, user_id)
     cursor = await db.execute(
         f"SELECT 1 {_RECORDED_IN_YEAR}{scope.sql} LIMIT 1", [*_review_year(year, tz, now).bounds, *scope.params],
     )
@@ -77,7 +77,7 @@ async def get_top_posters(
                    MAX(CASE WHEN item_type = 'Movie' OR series_id <> '' THEN started_at END)
             FROM counted_plays WHERE started_at >= ? AND started_at < ?
                  AND item_type IN ('Movie', 'Episode'){scope.sql}
-            GROUP BY 1, 2 HAVING title_key IS NOT NULL ORDER BY seconds DESC""",
+            GROUP BY 1, 2 HAVING title_key IS NOT NULL ORDER BY seconds DESC, 1, 2""",
         [*_review_year(year, tz, now).bounds, *scope.params],
     )
     hidden = await _hidden_titles(db, scope.user_ids)
@@ -95,7 +95,7 @@ async def get_review_users(
         f"""SELECT p.person as user_id, COALESCE(u.username, 'Unknown') as username, SUM(p.duration_seconds) as seconds
             FROM recorded_plays p LEFT JOIN users u ON u.emby_user_id = p.person
             WHERE p.user_id IS NOT NULL AND p.started_at >= ? AND p.started_at < ? AND {_WATCHED}
-            GROUP BY 1 ORDER BY username COLLATE NOCASE""",
+            GROUP BY 1 ORDER BY username COLLATE NOCASE, p.person""",
         _review_year(year, tz, now).bounds,
     )
     return [dict(r) for r in await cursor.fetchall()]
@@ -105,16 +105,15 @@ async def hide_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bo
     """Keep the title of this play out of the user's reviews. False if the user has no such play.
 
     It is hidden for each user of a person, so that it stays hidden if one of them is deleted or unlinked."""
-    user_ids = await get_user_ids(db, user_id)
-    marks = ", ".join("?" * len(user_ids))
+    person_scope = await get_person_scope(db, user_id)
     cursor = await db.execute(
         f"""INSERT OR REPLACE INTO review_hidden
            SELECT u.value, item_type, CASE item_type WHEN 'Movie' THEN item_id ELSE COALESCE(series_id, '') END,
                   CASE item_type WHEN 'Movie' THEN COALESCE(item_name, '') ELSE series_name END,
                   CASE item_type WHEN 'Movie' THEN COALESCE(year, 0) ELSE 0 END
-           FROM history, json_each(?) u WHERE history.id = ? AND user_id IN ({marks})
+           FROM history, json_each(?) u WHERE history.id = ?{person_scope.sql}
                 AND (item_type = 'Movie' OR (item_type = 'Episode' AND series_name IS NOT NULL))""",
-        [json.dumps(user_ids), play_id, *user_ids],
+        [json.dumps(person_scope.user_ids), play_id, *person_scope.params],
     )
     await db.commit()
     return cursor.rowcount > 0
@@ -122,12 +121,12 @@ async def hide_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bo
 
 async def show_title(db: aiosqlite.Connection, user_id: str, play_id: int) -> bool:
     """Undo hide_title with any play of the title. False if the title was not hidden."""
-    person = await get_scope_of(db, user_id)
+    person_scope = await get_person_scope(db, user_id)
     cursor = await db.execute(
-        f"SELECT item_type, {_TITLE_KEY} FROM counted_plays WHERE id = ?{person.sql}", [play_id, *person.params],
+        f"SELECT item_type, {_TITLE_KEY} FROM counted_plays WHERE id = ?{person_scope.sql}", [play_id, *person_scope.params],
     )
     play = await cursor.fetchone()
-    rows = (await _hidden_titles(db, person.user_ids)).get(tuple(play), []) if play else []
+    rows = (await _hidden_titles(db, person_scope.user_ids)).get(tuple(play), []) if play else []
     await db.executemany("DELETE FROM review_hidden WHERE rowid = ?", [(rowid,) for rowid in rows])
     await db.commit()
     return bool(rows)
@@ -196,16 +195,16 @@ def _daypart(hourly: list[int]) -> dict:
 
 
 async def _series(
-    db: aiosqlite.Connection, scope: PlayScope, person: PlayScope, review_year: Period, hidden: Container
+    db: aiosqlite.Connection, scope: PlayScope, person_scope: PlayScope, review_year: Period, hidden: Container
 ) -> dict:
     """The series with the most play time, and the binge record."""
     cursor = await db.execute(
         f"""SELECT series_name, local_date(started_at, ?) as day, {_EPISODE_KEY} as episode,
                    NULLIF(series_id, '') as series_id, item_id, SUM(duration_seconds) as seconds,
                    MAX(id) as play_id
-            {_IN_YEAR}{person.sql} AND item_type = 'Episode' AND series_name IS NOT NULL
+            {_IN_YEAR}{person_scope.sql} AND item_type = 'Episode' AND series_name IS NOT NULL
             GROUP BY 1, 2, 3 ORDER BY MAX(started_at)""",
-        [review_year.tz, *review_year.bounds, *person.params],
+        [review_year.tz, *review_year.bounds, *person_scope.params],
     )
     found: dict[str, dict] = {}
     left_out: dict[str, dict] = {}
@@ -249,14 +248,14 @@ async def _series(
 
 
 async def _movies(
-    db: aiosqlite.Connection, scope: PlayScope, person: PlayScope, review_year: Period
+    db: aiosqlite.Connection, scope: PlayScope, person_scope: PlayScope, review_year: Period
 ) -> dict[str, dict]:
     """Every movie of the year by movie key, most recently played last."""
     cursor = await db.execute(
         f"""SELECT id, movie_key, item_name, link_id, item_id as played_id, duration_seconds, watched,
                    COALESCE(runtime_ticks, 0) / 10000000 as runtime
-            {_IN_YEAR}{person.sql} AND item_type = 'Movie' ORDER BY started_at""",
-        [*review_year.bounds, *person.params],
+            {_IN_YEAR}{person_scope.sql} AND item_type = 'Movie' ORDER BY started_at""",
+        [*review_year.bounds, *person_scope.params],
     )
     movies: dict[str, dict] = {}
     pending: dict[str, int] = {}  # seconds played since the last viewing was complete
@@ -316,30 +315,30 @@ async def get_year_review(
 
     *scope* is that of whoever looks at it, for the servers the posters may be from."""
     review_year = _review_year(year, tz, now)
-    person = await get_scope_of(db, user_id)
-    params = [*review_year.bounds, *person.params]
+    person_scope = await get_person_scope(db, user_id)
+    params = [*review_year.bounds, *person_scope.params]
 
     cursor = await db.execute(
         f"""SELECT COALESCE(SUM(duration_seconds), 0) as seconds,
                    COUNT(DISTINCT CASE WHEN item_type = 'Episode' THEN {_EPISODE_KEY} END) as episodes
-            {_IN_YEAR}{person.sql}""",
+            {_IN_YEAR}{person_scope.sql}""",
         params,
     )
     totals = dict(await cursor.fetchone())
 
     cursor = await db.execute(
-        f"SELECT local_date(started_at, ?) as date, SUM(duration_seconds) as seconds {_RECORDED_IN_YEAR}{person.sql} GROUP BY 1",
+        f"SELECT local_date(started_at, ?) as date, SUM(duration_seconds) as seconds {_RECORDED_IN_YEAR}{person_scope.sql} GROUP BY 1",
         [tz, *params],
     )
     rows = [dict(r) for r in await cursor.fetchall()]
     daily = [d["seconds"] for d in review_year.fill_days(rows, seconds=0)]
 
-    cursor = await db.execute(f"SELECT started_at, duration_seconds {_RECORDED_IN_YEAR}{person.sql}", params)
+    cursor = await db.execute(f"SELECT started_at, duration_seconds {_RECORDED_IN_YEAR}{person_scope.sql}", params)
     hourly = _hourly(await cursor.fetchall(), tz)
 
-    hidden = await _hidden_titles(db, person.user_ids)
-    movies = await _movies(db, scope, person, review_year)
-    series = await _series(db, scope, person, review_year, hidden)
+    hidden = await _hidden_titles(db, person_scope.user_ids)
+    movies = await _movies(db, scope, person_scope, review_year)
+    series = await _series(db, scope, person_scope, review_year, hidden)
     named = [movie for key, movie in reversed(movies.items()) if ("Movie", key) not in hidden]
     left_out = [movie for key, movie in movies.items() if ("Movie", key) in hidden]
     return {

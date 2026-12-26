@@ -24,9 +24,11 @@ class OtherServers:
     is_complete: bool = True  # all of them have answered
 
 
+# Also those who were removed before their server was disconnected
+REMOVED = "(presence = 'removed' OR was_removed)"
 # Nothing shows that these users were ever on the server stored for them: it is missing, or they were
 # only noticed as missing there. While one server is connected, users of another look the same.
-UNCLAIMED = "(server_id IS NULL OR presence = 'removed' OR was_removed)"
+UNCLAIMED = f"(server_id IS NULL OR {REMOVED})"
 
 GivePrefix = Callable[[str, list[str]], Awaitable[KnownServer]]
 
