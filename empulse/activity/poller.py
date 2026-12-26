@@ -19,6 +19,7 @@ class SessionPoller:
         self.ws_manager = ws_manager
         self._poll_event = asyncio.Event()
         self._last_metadata_sync = 0.0
+        self._server_checked = False
 
     async def trigger_poll(self):
         """Trigger an immediate poll (called from WebSocket listener)."""
@@ -54,8 +55,15 @@ class SessionPoller:
                 pass
 
     async def _poll(self):
-        sessions = await self.client.get_sessions()
-        await self.processor.process_sessions(sessions)
+        if not self._server_checked:
+            await self.client.recognise()
+            self._server_checked = True
+        try:
+            sessions = await self.client.get_sessions()
+        except Exception:
+            self._server_checked = False  # after an outage, another server can be at this address
+            raise
+        await self.processor.process_sessions(sessions, self.client.server_id)
 
     async def _sync_metadata(self):
         """Sync users and libraries from Emby on startup."""
@@ -64,6 +72,7 @@ class SessionPoller:
             from empulse.db import users as users_db, libraries as libraries_db
 
             db = get_db()
+            await self.client.recognise()
 
             # Sync server info
             info = await self.client.get_server_info()
@@ -107,6 +116,7 @@ class SessionPoller:
                     "library_type": lib.collection_type or "unknown",
                     "item_count": count,
                     "child_count": child_count,
+                    "server_id": self.client.server_id,
                 })
 
             logger.info(f"Metadata synced: {len(emby_users)} users, {len(libs)} libraries")

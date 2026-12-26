@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
 from empulse.app import templates
 from empulse.config import settings
+from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
@@ -429,7 +430,7 @@ async def login_submit(
         except (httpx.TimeoutException, httpx.ConnectError):
             logger.warning("Emby unavailable for auth, trying fallback")
             emby_down = True
-        except httpx.HTTPStatusError as e:
+        except (httpx.HTTPStatusError, UnknownServerError) as e:
             logger.error(f"Emby auth error: {e}")
             emby_down = True
 

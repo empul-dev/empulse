@@ -6,6 +6,7 @@ import tempfile
 
 from empulse.config import settings
 from empulse.backups import prepare_backup, prune_backups, read_release, run_io
+from empulse.db import servers as servers_db
 from empulse.period import register_sql_functions
 from empulse.version import get_version
 
@@ -29,7 +30,7 @@ SELECT h.id, h.session_key, h.user_id, h.user_name, h.client, h.device_name, h.i
        h.series_id, h.season_number, h.episode_number, h.year, h.runtime_ticks, h.progress_ticks,
        h.play_method, h.transcode_video_codec, h.transcode_audio_codec, h.video_decision,
        h.audio_decision, h.stream_info, h.started_at, h.stopped_at, h.duration_seconds,
-       h.paused_seconds, h.pause_events, h.percent_complete, h.watched
+       h.paused_seconds, h.pause_events, h.percent_complete, h.watched, h.server_id
 FROM history h
 LEFT JOIN series_identity s ON h.item_type = 'Episode' AND s.series_id = h.series_id
      AND s.series_name = h.series_name"""
@@ -55,16 +56,16 @@ SELECT * FROM history WHERE duration_seconds >= {MIN_PLAY_SECONDS}"""
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_time ON history(started_at, duration_seconds,
     item_type, user_id, user_name, client, play_method, percent_complete, stopped_at,
-    series_name, series_id, item_id, item_name, year);
+    series_name, series_id, item_id, item_name, year, server_id);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_user ON history(user_id, started_at,
-    duration_seconds, item_type, series_name, series_id, item_id, item_name, year);
+    duration_seconds, item_type, series_name, series_id, item_id, item_name, year, server_id);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_type ON history(item_type, started_at,
-    duration_seconds, user_id, user_name, series_name, series_id, item_id, item_name, year);
+    duration_seconds, user_id, user_name, series_name, series_id, item_id, item_name, year, server_id);
 CREATE INDEX IF NOT EXISTS idx_history_series_name ON history(series_name, started_at);
 CREATE INDEX IF NOT EXISTS idx_movie_identity_key ON movie_identity(movie_key);
 """
 
-SCHEMA = """
+_TABLES = """
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_key TEXT UNIQUE NOT NULL,
@@ -124,10 +125,18 @@ CREATE TABLE IF NOT EXISTS history (
     paused_seconds INTEGER DEFAULT 0,
     pause_events TEXT DEFAULT '[]',
     percent_complete REAL DEFAULT 0,
-    watched INTEGER DEFAULT 0
+    watched INTEGER DEFAULT 0,
+    server_id INTEGER  -- servers.id, NULL if unknown
 );
 
 CREATE INDEX IF NOT EXISTS idx_history_item_id ON history(item_id);
+
+-- Addresses and API keys stay out, because backups contain the database.
+CREATE TABLE IF NOT EXISTS servers (
+    id INTEGER PRIMARY KEY,
+    emby_id TEXT UNIQUE NOT NULL,
+    id_prefix TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -136,7 +145,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin INTEGER DEFAULT 0,
     enabled INTEGER DEFAULT 0,
     presence TEXT NOT NULL DEFAULT 'present',
-    server_id TEXT,
+    server_id TEXT,  -- servers.emby_id
     thumb_url TEXT,
     last_seen TEXT,
     total_plays INTEGER DEFAULT 0,
@@ -149,7 +158,8 @@ CREATE TABLE IF NOT EXISTS libraries (
     name TEXT,
     library_type TEXT,
     item_count INTEGER DEFAULT 0,
-    child_count INTEGER
+    child_count INTEGER,
+    server_id INTEGER  -- servers.id
 );
 
 CREATE TABLE IF NOT EXISTS server_info (
@@ -243,7 +253,15 @@ CREATE TABLE IF NOT EXISTS review_hidden (
     year INTEGER NOT NULL,
     PRIMARY KEY (user_id, item_type, item_id, title, year)
 );
-""" + f"CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};\nCREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};\n" + f"CREATE VIEW IF NOT EXISTS {_RECORDED_PLAYS};\n" + _INDEXES
+"""
+
+_VIEWS = f"""
+CREATE VIEW IF NOT EXISTS {_CURRENT_HISTORY};
+CREATE VIEW IF NOT EXISTS {_COUNTED_PLAYS};
+CREATE VIEW IF NOT EXISTS {_RECORDED_PLAYS};
+"""
+
+SCHEMA = _TABLES + _VIEWS + _INDEXES
 
 
 async def close_db() -> None:
@@ -255,7 +273,8 @@ async def close_db() -> None:
 
 async def _apply_schema(db: aiosqlite.Connection) -> None:
     # executescript commits an existing transaction, so BEGIN belongs inside.
-    await db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
+    # The indexes need columns that _migrate adds to an older database.
+    await db.executescript("BEGIN IMMEDIATE;\n" + _TABLES)
     await _migrate(db)
 
 
@@ -366,6 +385,15 @@ async def _migrate(db: aiosqlite.Connection):
         await db.execute("ALTER TABLE libraries ADD COLUMN child_count INTEGER")
         logger.info("Migration: added child_count column to libraries")
 
+    if "server_id" not in cols:
+        await db.execute("ALTER TABLE history ADD COLUMN server_id INTEGER")
+        logger.info("Migration: added server_id column to history")
+    if "server_id" not in lib_cols:
+        await db.execute("ALTER TABLE libraries ADD COLUMN server_id INTEGER")
+        logger.info("Migration: added server_id column to libraries")
+    await servers_db.add_earlier_servers(db)
+    await servers_db.assign_plays(db)
+
     # Ensure login_sessions table exists (for pre-existing DBs)
     await db.execute("""
         CREATE TABLE IF NOT EXISTS login_sessions (
@@ -388,6 +416,15 @@ async def _migrate(db: aiosqlite.Connection):
     # Each of these is the beginning of one of the _INDEXES, which serve the same queries.
     for name in ("user_id", "started_at", "item_type", "user_started"):
         await db.execute(f"DROP INDEX IF EXISTS idx_history_{name}")
+
+    for name in ("time", "user", "type"):
+        index = f"idx_history_plays_by_{name}"
+        columns = {row[2] for row in await db.execute_fetchall(f"PRAGMA index_info({index})")}
+        if "server_id" not in columns:
+            await db.execute(f"DROP INDEX IF EXISTS {index}")
+    # Not executescript, which would commit the migration halfway
+    for statement in filter(str.strip, _INDEXES.split(";")):
+        await db.execute(statement)
 
     # Ensure display_settings table exists (for pre-existing DBs)
     await db.execute("""

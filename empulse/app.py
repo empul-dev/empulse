@@ -2,6 +2,7 @@ import asyncio
 import logging
 import secrets
 from contextlib import asynccontextmanager
+from functools import partial
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -120,9 +121,10 @@ async def _lifespan(app: FastAPI):
     logger.info("All login sessions cleared on startup")
 
     # Create EmbyClient for auth even without api_key (needs emby_url)
+    from empulse.db.servers import recognise
     from empulse.emby.client import EmbyClient
 
-    auth_emby_client = EmbyClient(server)
+    auth_emby_client = EmbyClient(server, partial(recognise, db))
     app.state.emby_client = auth_emby_client
 
     from empulse.activity.session_state import SessionStateTracker

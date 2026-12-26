@@ -4,6 +4,7 @@ import logging
 import ipaddress
 import re
 import socket
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from typing import NamedTuple
 from urllib.parse import urlparse
@@ -14,7 +15,7 @@ from empulse.emby.models import (
     EmbyLibrary, EmbyNowPlayingItem, EmbyRatedItem, EmbySessionInfo, EmbyUser, PlaybackReportingAnswer,
     PlaybackReportingRow,
 )
-from empulse.emby.server import EmbyServer
+from empulse.emby.server import EmbyServer, KnownServer, UnknownServerError
 
 logger = logging.getLogger("empulse.emby")
 
@@ -103,8 +104,25 @@ class EmbyImageError(Exception):
     """Emby could not be asked for an image, as opposed to not having one."""
 
 
+# Given the ID of a server and a way to ask for the IDs of its users, see db/servers.py
+Recognise = Callable[[str, Callable[[], Awaitable[list[str]]]], Awaitable[KnownServer]]
+
+_ITEM_IDS = ("Id", "SeriesId", "SeasonId", "ParentId")
+
+
+def _own_item(known: KnownServer, item: dict) -> dict:
+    if not known.id_prefix:
+        return item
+    return item | {key: known.add_prefix(str(item[key])) for key in _ITEM_IDS if item.get(key)}
+
+
 class EmbyClient:
-    def __init__(self, server: EmbyServer):
+    """The only place that knows the IDs of Emby itself. Those it takes and returns carry their server."""
+
+    def __init__(self, server: EmbyServer, recognise: Recognise | None = None):
+        """Without *recognise*, the IDs stay as they are."""
+        self._recognise = recognise
+        self._known = None if recognise else KnownServer(None, "")
         self.base_url = server.base_url
         self.api_key = server.api_key
         self._client = httpx.AsyncClient(
@@ -123,33 +141,80 @@ class EmbyClient:
                 self.base_url,
             )
 
+    @property
+    def server_id(self) -> int | None:
+        """The number of the server in the database, None until Emby could be asked."""
+        return self._known.id if self._known else None
+
+    async def recognise(self, user_id: str = "", timeout: float | None = None) -> KnownServer:
+        """Ask Emby which server it is. *user_id* is a user it is known to have, in Emby's own form."""
+        if self._recognise is None:
+            return self._known
+        timeout = timeout or httpx.USE_CLIENT_DEFAULT
+
+        async def load_user_ids() -> list[str]:
+            if not self.api_key:  # Emby would refuse
+                return [user_id] if user_id else []
+            r = await self._client.get(f"{self.base_url}/Users", timeout=timeout)
+            r.raise_for_status()
+            return [u["Id"] for u in r.json()]
+
+        r = await self._client.get(f"{self.base_url}/System/Info/Public", timeout=timeout)
+        r.raise_for_status()
+        emby_id = r.json().get("Id")
+        if not emby_id:
+            raise UnknownServerError("Emby did not send the ID of its server")
+        self._known = await self._recognise(emby_id, load_user_ids)
+        return self._known
+
+    async def _known_server(self, timeout: float | None = None) -> KnownServer:
+        return self._known or await self.recognise(timeout=timeout)
+
     async def get_server_info(self) -> dict:
         r = await self._client.get(f"{self.base_url}/System/Info")
         r.raise_for_status()
         return r.json()
 
     async def get_sessions(self) -> list[EmbySessionInfo]:
+        known = await self._known_server()
         r = await self._client.get(f"{self.base_url}/Sessions")
         r.raise_for_status()
         data = r.json()
-        return [EmbySessionInfo(**s) for s in data]
+        sessions = [EmbySessionInfo(**s) for s in data]
+        for session in sessions:
+            session.user_id = session.user_id and known.add_prefix(session.user_id)
+            if item := session.now_playing_item:
+                item.id = known.add_prefix(item.id)
+                item.series_id = item.series_id and known.add_prefix(item.series_id)
+        return sessions
 
     async def get_users(self) -> list[EmbyUser]:
+        known = await self._known_server()
         r = await self._client.get(f"{self.base_url}/Users")
         r.raise_for_status()
         data = r.json()
-        return [EmbyUser(**u) for u in data]
+        users = [EmbyUser(**u) for u in data]
+        for user in users:
+            user.id = known.add_prefix(user.id)
+        return users
 
     async def get_libraries(self) -> list[EmbyLibrary]:
+        known = await self._known_server()
         r = await self._client.get(f"{self.base_url}/Library/VirtualFolders")
         r.raise_for_status()
         data = r.json()
-        return [EmbyLibrary(**lib) for lib in data]
+        libraries = [EmbyLibrary(**lib) for lib in data]
+        for library in libraries:
+            library.id = known.add_prefix(library.id)
+        return libraries
 
     async def get_library_item_count(self, library_id: str, item_types: str = "") -> int:
         """Count items in a library. Without item_types the recursive count includes
         seasons/extras/box-sets; pass e.g. "Movie" or "Series" for a real count."""
-        params = {"ParentId": library_id, "Recursive": "true", "Limit": 0}
+        parent_id = (await self._known_server()).strip_prefix(library_id)
+        if parent_id is None:
+            return 0
+        params = {"ParentId": parent_id, "Recursive": "true", "Limit": 0}
         if item_types:
             params["IncludeItemTypes"] = item_types
         r = await self._client.get(f"{self.base_url}/Items", params=params)
@@ -158,10 +223,14 @@ class EmbyClient:
 
     async def get_item(self, item_id: str) -> dict:
         """Fetch full item metadata. Uses /Items?Ids= which works without user context."""
+        known = await self._known_server()
+        emby_id = known.strip_prefix(item_id)
+        if emby_id is None:
+            return {}
         r = await self._client.get(
             f"{self.base_url}/Items",
             params={
-                "Ids": item_id,
+                "Ids": emby_id,
                 "Fields": "Overview,People,Genres,Studios,CommunityRating,CriticRating,"
                           "OfficialRating,ProductionYear,PremiereDate,ExternalUrls,"
                           "ProviderIds,MediaStreams,RunTimeTicks,Taglines,OriginalTitle,"
@@ -173,21 +242,34 @@ class EmbyClient:
         items = r.json().get("Items", [])
         if not items:
             return {}
-        return items[0]
+        return _own_item(known, items[0])
 
-    async def get_image(
-        self, path: str, width: int, *, retries: int = 1, timeout: float = 10
+    async def get_item_image(
+        self, item_id: str, kind: str, width: int, *, retries: int = 1, timeout: float = 10
     ) -> Image | None:
-        """Fetch an image. None if Emby has no such image.
+        """The image of this kind, such as Primary. None if Emby has none.
 
         Raises EmbyImageError, and nothing else, if every attempt failed."""
+        return await self._get_image("Items", item_id, kind, width, retries, timeout)
+
+    async def get_user_image(self, user_id: str, width: int) -> Image | None:
+        """The same for the picture of a user."""
+        return await self._get_image("Users", user_id, "Primary", width, retries=1, timeout=10)
+
+    async def _get_image(
+        self, owner: str, owner_id: str, kind: str, width: int, retries: int, timeout: float
+    ) -> Image | None:
         error = ""
         for attempt in range(1 + retries):
             if attempt:
                 await asyncio.sleep(1)
             try:
+                emby_id = (await self._known_server(timeout)).strip_prefix(owner_id)
+                if emby_id is None:
+                    return None
                 r = await self._client.get(
-                    f"{self.base_url}{path}", params={"maxWidth": str(width)}, timeout=timeout
+                    f"{self.base_url}/{owner}/{emby_id}/Images/{kind}",
+                    params={"maxWidth": str(width)}, timeout=timeout,
                 )
             except Exception as e:
                 error = type(e).__name__
@@ -205,6 +287,7 @@ class EmbyClient:
         raise EmbyImageError(error)
 
     async def get_recently_added(self, limit: int = 10, item_type: str = "") -> list[dict]:
+        known = await self._known_server()
         params = {
             "SortBy": "DateCreated",
             "SortOrder": "Descending",
@@ -219,12 +302,13 @@ class EmbyClient:
         }
         r = await self._client.get(f"{self.base_url}/Items", params=params)
         r.raise_for_status()
-        return r.json().get("Items", [])
+        return [_own_item(known, i) for i in r.json().get("Items", [])]
 
     _IDENTITY_FIELDS = "ProviderIds,ProductionYear,RunTimeTicks,SeriesId"
 
     async def get_all_movies(self, page_size: int = 1000) -> list[dict]:
         """Every movie in every library, with provider IDs."""
+        known = await self._known_server()
         movies: list[dict] = []
         while True:
             r = await self._client.get(
@@ -240,7 +324,7 @@ class EmbyClient:
             )
             r.raise_for_status()
             page = r.json().get("Items", [])
-            movies += page
+            movies += [_own_item(known, i) for i in page]
             if len(page) < page_size:
                 return movies
 
@@ -263,7 +347,11 @@ class EmbyClient:
         timeout: float | None = None,
     ) -> list[dict]:
         """Those of the given items that still exist and are of this type, or of any."""
-        ids = [i for i in item_ids if i.isdigit()]  # anything else is not an Emby ID
+        if not item_ids:
+            return []
+        known = await self._known_server(timeout)
+        stripped = [known.strip_prefix(i) for i in item_ids]
+        ids = [i for i in stripped if i and i.isdigit()]  # anything else is not an Emby ID
         items: list[dict] = []
         for start in range(0, len(ids), page_size):
             r = await self._client.get(
@@ -272,7 +360,9 @@ class EmbyClient:
                 timeout=timeout or httpx.USE_CLIENT_DEFAULT,
             )
             r.raise_for_status()
-            items += [i for i in r.json().get("Items", []) if item_type in (None, i.get("Type"))]
+            items += [
+                _own_item(known, i) for i in r.json().get("Items", []) if item_type in (None, i.get("Type"))
+            ]
         return items
 
     async def get_played_items(self, item_ids: list[str]) -> list[EmbyNowPlayingItem]:
@@ -286,6 +376,7 @@ class EmbyClient:
         limit = before.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         # Stored in the local time of the server, which only the server can convert
         started = "datetime(DateCreated, 'utc')"
+        known = await self._known_server()
         rows: list[PlaybackReportingRow] = []
         while True:
             last_id = rows[-1].row_id if rows else 0
@@ -295,7 +386,11 @@ class EmbyClient:
                 f"WHERE rowid > {last_id} AND ({started} <= '{limit}' OR {started} IS NULL) "
                 f"ORDER BY rowid LIMIT {PLAYBACK_REPORTING_PAGE}"
             )
-            rows += [PlaybackReportingRow.model_validate(r) for r in page]
+            for values in page:
+                row = PlaybackReportingRow.model_validate(values)
+                row.user_id = row.user_id and known.add_prefix(row.user_id)
+                row.item_id = row.item_id and known.add_prefix(row.item_id)
+                rows.append(row)
             if len(page) < PLAYBACK_REPORTING_PAGE:
                 return rows
 
@@ -321,6 +416,7 @@ class EmbyClient:
 
     async def get_random_poster_ids(self, limit: int) -> list[str]:
         """Random Movie/Series IDs that have a primary image (login poster wall)."""
+        known = await self._known_server()
         params = {
             "SortBy": "Random",
             "Recursive": "true",
@@ -331,7 +427,7 @@ class EmbyClient:
         }
         r = await self._client.get(f"{self.base_url}/Items", params=params)
         r.raise_for_status()
-        return [item["Id"] for item in r.json().get("Items", []) if item.get("Id")]
+        return [known.add_prefix(item["Id"]) for item in r.json().get("Items", []) if item.get("Id")]
 
     async def get_catalog_page(
         self,
@@ -341,6 +437,10 @@ class EmbyClient:
         parent_id: str = "",
         include_item_types: str = "Series",
     ) -> dict:
+        known = await self._known_server()
+        emby_parent_id = known.strip_prefix(parent_id) if parent_id else ""
+        if emby_parent_id is None:
+            return {"items": [], "total": 0}
         params = {
             "Recursive": "true",
             "IncludeItemTypes": include_item_types,
@@ -352,14 +452,14 @@ class EmbyClient:
         }
         if search:
             params["SearchTerm"] = search
-        if parent_id:
-            params["ParentId"] = parent_id
+        if emby_parent_id:
+            params["ParentId"] = emby_parent_id
         # A page can hold 1000 items with their descriptions
         r = await self._client.get(f"{self.base_url}/Items", params=params, timeout=60)
         r.raise_for_status()
         data = r.json()
         return {
-            "items": data.get("Items", []),
+            "items": [_own_item(known, i) for i in data.get("Items", [])],
             "total": data.get("TotalRecordCount", 0),
         }
 
@@ -398,8 +498,10 @@ class EmbyClient:
         r.raise_for_status()
         data = r.json()
         user = data["User"]
+        # Asked each time, because the account is stored under the ID with the prefix
+        known = await self.recognise(user["Id"])
         return {
-            "user_id": user["Id"],
+            "user_id": known.add_prefix(user["Id"]),
             "username": user["Name"],
             "is_admin": bool(user.get("Policy", {}).get("IsAdministrator", False)),
             "server_id": user.get("ServerId") or data.get("ServerId"),

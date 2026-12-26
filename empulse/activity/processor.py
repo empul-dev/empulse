@@ -105,7 +105,7 @@ class ActivityProcessor:
 
         return json.dumps(info) if info else "{}"
 
-    def _build_session_data(self, s: EmbySessionInfo) -> dict:
+    def _build_session_data(self, s: EmbySessionInfo, server_id: int | None) -> dict:
         item = s.now_playing_item
         ps = s.play_state
         tc = s.transcoding_info
@@ -128,6 +128,7 @@ class ActivityProcessor:
         return {
             "session_key": f"{s.user_id}_{s.device_id}_{item.id}" if item else s.id,
             "emby_session_id": s.id,
+            "server_id": server_id,
             "user_id": s.user_id,
             "user_name": s.user_name,
             "client": s.client,
@@ -153,12 +154,12 @@ class ActivityProcessor:
             "state": "paused" if (ps and ps.is_paused) else "playing",
         }
 
-    async def process_sessions(self, emby_sessions: list[EmbySessionInfo]):
-        """Process a fresh list of sessions from Emby. Detect new, updated, and stopped sessions."""
+    async def process_sessions(self, emby_sessions: list[EmbySessionInfo], server_id: int | None = None):
+        """Process a fresh list of sessions from this server. Detect new, updated, and stopped sessions."""
         async with self.state.lock:
-            await self._process_sessions(emby_sessions)
+            await self._process_sessions(emby_sessions, server_id)
 
-    async def _process_sessions(self, emby_sessions: list[EmbySessionInfo]):
+    async def _process_sessions(self, emby_sessions: list[EmbySessionInfo], server_id: int | None):
         # Filter to only sessions that are actually playing something
         active = {
             f"{s.user_id}_{s.device_id}_{s.now_playing_item.id}": s
@@ -179,7 +180,7 @@ class ActivityProcessor:
 
         # New or updated sessions
         for key, emby_session in active.items():
-            data = self._build_session_data(emby_session)
+            data = self._build_session_data(emby_session, server_id)
             transition = self.state.update_session(key, data)
             if transition == "new":
                 await self._start_history(key, data)
@@ -285,6 +286,7 @@ class ActivityProcessor:
         else:
             record = {
                 "session_key": session.get("session_key", ""),
+                "server_id": session.get("server_id"),
                 "user_id": user_id,
                 "user_name": session.get("user_name"),
                 "client": session.get("client"),
@@ -414,6 +416,7 @@ class ActivityProcessor:
             )
             record = {
                 "session_key": session.get("session_key", ""),
+                "server_id": session.get("server_id"),
                 "user_id": user_id,
                 "user_name": session.get("user_name"),
                 "client": session.get("client"),

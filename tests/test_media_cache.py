@@ -186,7 +186,7 @@ async def test_images_that_hang_do_not_hold_up_other_requests():
     server = await asyncio.start_server(answer, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     emby_client = EmbyClient(EmbyServer(f"http://127.0.0.1:{port}"))
-    images = [asyncio.create_task(emby_client.get_image(f"/Items/{i}/Images/Primary", 100)) for i in range(110)]
+    images = [asyncio.create_task(emby_client.get_item_image(str(i), "Primary", 100)) for i in range(110)]
     try:
         async with asyncio.timeout(5):
             while len(hanging) < 100:  # the default limit of httpx

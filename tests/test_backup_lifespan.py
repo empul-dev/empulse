@@ -27,7 +27,7 @@ async def test_lifespan_holds_lock_and_closes_resources(
     monkeypatch.setattr(database.settings, "disable_update_check", False)
     monkeypatch.setattr(database, "_db", None)
     client = AsyncMock(spec=EmbyClient)
-    monkeypatch.setattr("empulse.emby.client.EmbyClient", lambda server: client)
+    monkeypatch.setattr("empulse.emby.client.EmbyClient", lambda *args: client)
     services = [
         SessionPoller,
         EmbyWebSocket,

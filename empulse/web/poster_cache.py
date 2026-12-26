@@ -51,8 +51,8 @@ class PosterWallCache:
 
         async def fetch_one(item_id: str) -> tuple[str, bytes, str] | None:
             try:
-                image = await self.emby_client.get_image(
-                    f"/Items/{item_id}/Images/Primary", POSTER_WIDTH, retries=0, timeout=15
+                image = await self.emby_client.get_item_image(
+                    item_id, "Primary", POSTER_WIDTH, retries=0, timeout=15
                 )
             except EmbyImageError:
                 return None  # the wall does without it until the next refresh

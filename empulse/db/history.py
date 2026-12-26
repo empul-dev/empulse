@@ -21,7 +21,7 @@ HISTORY_COLUMNS = frozenset({
     "transcode_video_codec", "transcode_audio_codec",
     "video_decision", "audio_decision", "stream_info",
     "started_at", "stopped_at", "duration_seconds", "paused_seconds",
-    "pause_events", "percent_complete", "watched",
+    "pause_events", "percent_complete", "watched", "server_id",
 })
 
 

@@ -2,15 +2,16 @@ import aiosqlite
 
 
 async def upsert_library(db: aiosqlite.Connection, data: dict):
-    data.setdefault("child_count", None)
+    data = {"child_count": None, "server_id": None, **data}
     await db.execute(
-        """INSERT INTO libraries (emby_library_id, name, library_type, item_count, child_count)
-           VALUES (:emby_library_id, :name, :library_type, :item_count, :child_count)
+        """INSERT INTO libraries (emby_library_id, name, library_type, item_count, child_count, server_id)
+           VALUES (:emby_library_id, :name, :library_type, :item_count, :child_count, :server_id)
            ON CONFLICT(emby_library_id) DO UPDATE SET
              name = excluded.name,
              library_type = excluded.library_type,
              item_count = excluded.item_count,
-             child_count = excluded.child_count""",
+             child_count = excluded.child_count,
+             server_id = excluded.server_id""",
         data,
     )
     await db.commit()

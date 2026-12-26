@@ -40,9 +40,9 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 3. `activity/session_state.py` — `SessionStateTracker` holds in-memory active session state with pause event tracking
 4. On stop → writes to `history` table with final stats
 
-**Emby integration:** `emby/client.py` (async httpx client), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items and avatars in memory for a short time).
+**Emby integration:** `emby/client.py` (async httpx client, the only place that adds and removes the server prefix of IDs), `emby/server.py` (address, key and prefix of a server), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items and avatars in memory for a short time).
 
-**Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, movies, stats).
+**Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, movies, servers, stats).
 
 **Auth:** `web/auth.py` — `AuthMiddleware` with HMAC-signed session tokens, rate limiting (5/5min per IP), CSRF origin checks, role-based access (admin/viewer). Viewers read only their own plays: `get_scope` in `web/deps.py`, tested for every route in `tests/test_own_data_only.py`.
 

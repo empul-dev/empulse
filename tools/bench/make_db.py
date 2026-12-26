@@ -64,6 +64,11 @@ def write(source: sqlite3.Connection, target: Path, plays: list[dict]) -> None:
     db.execute(
         "INSERT OR IGNORE INTO users (emby_user_id, username, enabled) SELECT DISTINCT user_id, user_name, 1 FROM history"
     )
+    # The simulated Emby is the server all of this comes from, or it would count as a further one
+    db.execute("UPDATE users SET server_id = 'bench'")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'servers'").fetchone():
+        db.execute("DELETE FROM servers")
+        db.execute("UPDATE history SET server_id = NULL")
     db.commit()
     db.close()
     print(f"{target.name}: {len(plays)} plays")

@@ -3,6 +3,7 @@ from collections import defaultdict
 
 import aiosqlite
 
+from empulse.db import servers as servers_db
 from empulse.db.cached import cached
 from empulse.emby.models import EmbyUser
 from empulse.models import Presence
@@ -52,6 +53,7 @@ async def mark_and_log_out_removed_users(db: aiosqlite.Connection, emby_users: l
                 changes.append((presence, new_server_id, row["emby_user_id"]))
     if changes:
         await db.executemany("UPDATE users SET presence = ?, server_id = ? WHERE emby_user_id = ?", changes)
+        await servers_db.assign_plays(db)
     await db.execute(
         """UPDATE login_sessions SET revoked = 1 WHERE revoked = 0
            AND emby_user_id IN (SELECT emby_user_id FROM users WHERE presence = 'removed')"""
