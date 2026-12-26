@@ -94,8 +94,9 @@ class HistoryRecord(BaseModel):
     duration_seconds: int = 0
     paused_seconds: int = 0
     pause_events: str = "[]"
-    percent_complete: float = 0
+    percent_complete: float | None = 0  # None if unknown
     watched: bool = False
+    imported: bool = False
 
     @property
     def poster_id(self) -> str | None:

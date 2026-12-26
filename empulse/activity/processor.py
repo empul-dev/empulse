@@ -14,6 +14,9 @@ logger = logging.getLogger("empulse.processor")
 # TvChannel; ignore them entirely so they never reach history.
 LIVE_TV_ITEM_TYPES = {"TvChannel", "LiveTvChannel", "Program", "Recording"}
 
+WATCHED_PERCENT = 80
+MAX_RUNTIMES = 1.5  # longest play time of one play
+
 
 class ActivityProcessor:
     def __init__(self, state_tracker: SessionStateTracker, db_factory: Callable):
@@ -212,12 +215,12 @@ class ActivityProcessor:
         # re-watched segments; a genuine re-watch opens a NEW record via rewatch
         # detection in _start_history, so it isn't clipped here.
         if runtime_seconds > 0:
-            total_duration = min(total_duration, int(runtime_seconds * 1.5))
+            total_duration = min(total_duration, int(runtime_seconds * MAX_RUNTIMES))
 
         runtime = session.get("runtime_ticks", 0)
         progress = session.get("progress_ticks", 0)
         percent = round(progress / runtime * 100, 1) if runtime else 0
-        watched = percent >= 80
+        watched = percent >= WATCHED_PERCENT
 
         return {
             # Last sighting, or the end of playback once the session was removed

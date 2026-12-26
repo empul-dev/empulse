@@ -1,0 +1,47 @@
+{% from "partials/play_time_macros.html" import duration, play_count_label %}
+{% set left_out = found.removed_user_plays + found.live_tv_plays %}
+<p>
+    {% if found.plays %}
+    {{ play_count_label(found.plays | length) }} can be imported, {{ duration(found.seconds) }} in total.
+    {% if found.too_short %}
+    {{ play_count_label(found.too_short) }} {{ "is" if found.too_short == 1 else "are" }} under {{ min_minutes }} minutes and {{ "does" if found.too_short == 1 else "do" }} not count in statistics.
+    {% endif %}
+    {% else %}
+    No plays to import.
+    {% endif %}
+    {% if found.removed_user_plays and found.live_tv_plays %}
+    {{ play_count_label(left_out) }} are left out, {{ found.removed_user_plays }} from users no longer in Emby and {{ found.live_tv_plays }} from Live TV.
+    {% elif left_out %}
+    {{ play_count_label(left_out) }} from {{ "Live TV" if found.live_tv_plays else "users no longer in Emby" }} {{ "is" if left_out == 1 else "are" }} left out.
+    {% endif %}
+    {% if found.unusable %}
+    {{ found.unusable }} row{{ " of the plugin is" if found.unusable == 1 else "s of the plugin are" }} damaged and left out.
+    {% endif %}
+</p>
+{% if found.plays %}
+<div class="history-table-wrap play-time-list">
+<table class="history-tbl">
+    <thead>
+        <tr><th>User</th><th>Plays</th><th>Play time</th><th>First</th><th>Last</th></tr>
+    </thead>
+    <tbody>
+        {% for u in found.users %}
+        <tr>
+            <td>{{ u.user_name }}</td>
+            <td>{{ u.plays }}</td>
+            <td>{{ duration(u.seconds) }}</td>
+            <td class="col-date">{{ u.first | fmt_date(display) }}</td>
+            <td class="col-date">{{ u.last | fmt_date(display) }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+<div class="settings-actions">
+    <button type="button" class="settings-btn settings-btn-primary"
+            hx-post="/api/playback-import/imports" hx-target="#playback-import-result" hx-disabled-elt="this"
+            hx-confirm="Import {{ play_count_label(found.plays | length) }}?">
+        Import
+    </button>
+</div>
+{% endif %}

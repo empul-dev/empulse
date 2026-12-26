@@ -12,6 +12,7 @@
         <div class="detail-title">
             <a href="{{ record.item_link }}">{{ record.display_title }}</a>
             <span class="detail-user">{{ record.user_name }}</span>
+            {% if record.imported %}<span class="detail-user">Imported from Playback Reporting</span>{% endif %}
         </div>
 
         {# === Playback Timeline === #}
@@ -19,12 +20,12 @@
         <div class="detail-timeline">
             <div class="timeline-bar-wrap">
                 <div class="timeline-bar">
-                    <div class="tl-fill" style="width: {{ [record.percent_complete, 100] | min }}%"></div>
+                    <div class="tl-fill" style="width: {{ [record.percent_complete or 0, 100] | min }}%"></div>
                     {% for m in markers %}
                     <div class="tl-marker" style="left: {{ m.pct }}%" data-tip="{% if m.start_iso %}Paused at {{ m.start_iso | fmt_time(display) }}{% else %}{{ m.label }}{% endif %}"></div>
                     {% endfor %}
                 </div>
-                <div class="timeline-pct">{{ record.percent_complete }}%</div>
+                <div class="timeline-pct">{% if record.percent_complete is none %}Progress unknown{% else %}{% if record.imported %}≈ {% endif %}{{ record.percent_complete }}%{% endif %}</div>
             </div>
             <div class="timeline-stats">
                 <div class="timeline-stat" data-tip="When playback started">

@@ -1,0 +1,27 @@
+{% from "partials/play_time_macros.html" import duration %}
+<div class="section-header">
+    <h2>Import from Playback Reporting</h2>
+</div>
+<section class="chart-card import-timeline">
+    <button type="button" class="import-timeline-close" aria-label="Do not show again">&times;</button>
+    <div class="import-timeline-top">
+        <div class="user-stat-row">
+            <div class="stat-item">
+                <span class="stat-label">Plays</span>
+                <span class="stat-value">{{ found.plays | length }}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Watch Time</span>
+                <span class="stat-value">{{ duration(found.seconds) }}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Users</span>
+                <span class="stat-value">{{ found.users | length }}</span>
+            </div>
+        </div>
+        <a class="settings-btn settings-btn-primary" href="/settings?import=review#playback-import">Review import</a>
+    </div>
+    <div class="chart-body">
+        <canvas role="img" aria-label="Plays per day from Playback Reporting and Empulse" data-days="{{ days | tojson | forceescape }}"></canvas>
+    </div>
+</section>

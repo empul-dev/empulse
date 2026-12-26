@@ -44,6 +44,12 @@ You need Docker and an API key from Emby. Create the key in Emby under "Settings
 
 This example publishes the dashboard on the Docker host's loopback interface. Empulse starts collecting playback history once it connects to Emby. Viewers can see the dashboard and graphs, and can open their own playback history.
 
+## Import earlier plays
+
+If the Emby plugin [Playback Reporting](https://github.com/faush01/playback_reporting) is installed, Empulse can take over what it recorded before. Open **Settings → Import from Playback Reporting**.
+
+By default, the plugin deletes plays after 3 months. Raise the retention in its settings early, even if you import later.
+
 ## Update
 
 ```bash
