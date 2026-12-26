@@ -63,6 +63,7 @@ class PlaybackReportingRow(BaseModel):
     pause_duration: str | None = Field(alias="PauseDuration")
     remote_address: str | None = Field(alias="RemoteAddress")
     transcode_reasons: str | None = Field(alias="TranscodeReasons")
+    server_number: int | None = None  # set by EmbyClient, see KnownServer
 
 
 class PlaybackReportingAnswer(BaseModel):
@@ -108,8 +109,15 @@ class EmbySessionInfo(BaseModel):
     now_playing_item: EmbyNowPlayingItem | None = Field(alias="NowPlayingItem", default=None)
     play_state: EmbyPlayState | None = Field(alias="PlayState", default=None)
     transcoding_info: EmbyTranscodingInfo | None = Field(alias="TranscodingInfo", default=None)
+    server_number: int | None = None  # set by EmbyClient, see KnownServer
 
     model_config = {"populate_by_name": True}
+
+
+class EmbyPublicInfo(BaseModel):
+    """What Emby tells without an API key."""
+
+    server_id: str = Field(alias="Id", min_length=1)
 
 
 class EmbyUser(BaseModel):
@@ -132,5 +140,6 @@ class EmbyLibrary(BaseModel):
     id: str = Field(alias="Id", default="")
     name: str = Field(alias="Name", default="")
     collection_type: str | None = Field(alias="CollectionType", default=None)
+    server_number: int | None = None  # set by EmbyClient, see KnownServer
 
     model_config = {"populate_by_name": True}

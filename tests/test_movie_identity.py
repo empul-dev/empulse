@@ -3,6 +3,7 @@ import pytest
 
 from empulse.db import history as history_db, movies as movies_db, stats as stats_db
 from empulse.emby.client import EmbyClient
+from empulse.emby.server import EmbyServer
 from empulse.movie_identity import MovieIdentitySync, resolve_identities
 from empulse.period import Period
 from empulse.web import router as router_mod
@@ -304,7 +305,7 @@ async def test_client_pages_through_the_library_and_filters_ids():
         start, limit = int(q["StartIndex"]), int(q["Limit"])
         return httpx.Response(200, json={"Items": [movie(str(i)) for i in range(5)][start:start + limit]})
 
-    emby = EmbyClient()
+    emby = EmbyClient(EmbyServer("http://localhost:8096"))
     emby._client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
     assert [m["Id"] for m in await emby.get_all_movies(page_size=2)] == ["0", "1", "2", "3", "4"]
     assert [m["Id"] for m in await emby.get_movies_by_id(["7", "8", "x,1"])] == ["7"]

@@ -1,6 +1,24 @@
 # Empulse
 
-Activity monitoring for an Emby media server: who watched what, when, and how.
+Activity monitoring for one or more Emby media servers: who watched what, when, and how.
+
+## Servers
+
+**Server**:
+One Emby installation that Empulse watches. Users, item IDs and libraries belong to exactly one server, so the same ID on two servers means two different things.
+_Avoid_: instance (ambiguous with an Empulse installation), source
+
+**First server**:
+The server whose Emby admins are also the admins of Empulse. Admins of any other server are ordinary viewers.
+_Avoid_: main server, primary server
+
+**Disconnected server**:
+A server that Empulse no longer watches but whose plays it still holds and counts. A server that is only unreachable right now is not disconnected.
+_Avoid_: removed server (its data is still here), offline server
+
+**All servers**:
+The view that adds up the plays of every server. A movie or series that is on several servers counts as one title there.
+_Avoid_: global, combined, merged
 
 ## Time
 
@@ -43,6 +61,14 @@ The start of the earliest play Empulse recorded itself, also if that play was de
 _Avoid_: cutoff, import date
 
 ## Users
+
+**User**:
+An account on one server. Someone with accounts on two servers is two users.
+_Avoid_: account
+
+**Person**:
+One or more users that an admin has linked because they are the same human being. The link can be undone, and equal names alone never make a person.
+_Avoid_: merged user, identity (used for movies and series)
 
 **Removed user**:
 A user whose Emby ID no longer exists in Emby while Empulse still holds their data. A user who is disabled in Emby is not removed, someone created again under the same name is a new user, and a user of another server is not removed either.

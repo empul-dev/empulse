@@ -74,7 +74,7 @@ async def answer(path: str, request: Request) -> Response:
     if path == "Users":
         return JSONResponse([{"Id": f"u{i}", "Name": name, "ServerId": SERVER, "Policy": {"IsAdministrator": i == 0}}
                              for i, name in enumerate(USERS)])
-    if path == "System/Info":
+    if path in ("System/Info", "System/Info/Public"):
         return JSONResponse({"ServerName": "Demo", "Version": "4.9", "Id": SERVER})
     if path == "Library/VirtualFolders":
         return JSONResponse([{"Id": "1", "Name": "Movies", "CollectionType": "movies"},

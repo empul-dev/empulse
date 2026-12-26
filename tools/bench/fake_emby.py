@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 
 LATENCY = 0.02
+SERVER = "bench"  # as in make_db.py
 IMAGE = b"\xff\xd8\xff" + os.urandom(30_000)
 CATALOG = [
     {
@@ -93,8 +94,8 @@ async def answer(path: str, request: Request) -> Response:
         return JSONResponse(
             [{"Id": f"{i:032x}", "Name": f"user{i}", "Policy": {"IsAdministrator": i == 0}} for i in range(40)]
         )
-    if path == "System/Info":
-        return JSONResponse({"ServerName": "Fake", "Version": "4.9"})
+    if path in ("System/Info", "System/Info/Public"):
+        return JSONResponse({"ServerName": "Fake", "Version": "4.9", "Id": SERVER})
     if path == "Library/VirtualFolders":
         return JSONResponse([])
     if path == "Items":

@@ -470,12 +470,11 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
     if saved and saved.fresh:
         return _image_response(saved.content, saved.content_type)
 
-    path = f"/Items/{item_id}/Images/{kind}"
     unreachable = False
     try:
         # With a copy at hand, don't let a page full of posters wait for a dead server
-        image = await (emby_client.get_image(path, width, retries=0, timeout=3) if saved
-                       else emby_client.get_image(path, width))
+        image = await (emby_client.get_item_image(item_id, kind, width, retries=0, timeout=3) if saved
+                       else emby_client.get_item_image(item_id, kind, width))
     except EmbyImageError as e:
         _warn_image_failed(item_id, e)
         image, unreachable = None, True
@@ -527,7 +526,7 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
     try:
         image = await emby_cache.remember_for(
             request.app, ("avatar", user_id), AVATAR_SECONDS,
-            lambda: request.app.state.emby_client.get_image(f"/Users/{user_id}/Images/Primary", 80),
+            lambda: request.app.state.emby_client.get_user_image(user_id, 80),
             limit=MAX_AVATARS,
         )
     except EmbyImageError as e:
@@ -1027,7 +1026,7 @@ async def test_connection(request: Request):
     if not emby_client:
         from empulse.emby.client import EmbyClient
 
-        emby_client = EmbyClient()
+        emby_client = EmbyClient(request.app.state.emby_server)
 
     try:
         info = await emby_client.get_server_info()

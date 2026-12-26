@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
 from empulse.app import templates
 from empulse.config import settings
+from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
@@ -371,6 +372,7 @@ _LOGIN_ERRORS = {
     "rate_limited": "Too many attempts. Please try again later.",
     "rejected": "Request rejected.",
     "emby_down": "Emby server is unavailable. Try the local admin password.",
+    "unknown_server": "Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY.",
     "disabled": "Your account has not been enabled yet. Ask an admin to enable it.",
 }
 
@@ -414,6 +416,7 @@ async def login_submit(
     # Try Emby authentication first
     emby_client = getattr(request.app.state, "emby_client", None)
     emby_down = False
+    unknown_server = False
     if emby_client and username:
         try:
             result = await emby_client.authenticate_user(username, password)
@@ -432,6 +435,9 @@ async def login_submit(
         except httpx.HTTPStatusError as e:
             logger.error(f"Emby auth error: {e}")
             emby_down = True
+        except UnknownServerError as e:
+            logger.error("Login refused: %s", e)
+            unknown_server = True
 
     # Fallback: AUTH_PASSWORD (works when Emby is down or no username given)
     if user_id is None and settings.auth_password:
@@ -439,10 +445,13 @@ async def login_submit(
             user_id = "__admin__"
             display_name = username or "Admin"
             role = "admin"
-        elif not emby_down:
+        elif not emby_down and not unknown_server:
             # Password didn't match fallback, and Emby wasn't tried / didn't error
             login_limiter.record(client_ip, username)
             return RedirectResponse("/login?error=invalid", status_code=302)
+
+    if user_id is None and unknown_server:  # Emby accepted the password, so this is no failed attempt
+        return RedirectResponse("/login?error=unknown_server", status_code=302)
 
     # If Emby was down and fallback password didn't match
     if user_id is None and emby_down:

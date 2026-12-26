@@ -149,7 +149,10 @@ class Emby:
     async def get_movie_ratings(self, ids):
         return {}
 
-    async def get_image(self, path, width, **kwargs):
+    async def get_item_image(self, item_id, kind, width, **kwargs):
+        return None
+
+    async def get_user_image(self, user_id, width):
         return None
 
 

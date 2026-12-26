@@ -1645,9 +1645,9 @@ class TestEmbyUrlValidation:
         import ipaddress
         from types import SimpleNamespace
         from empulse.emby import client as emby_client
+        from empulse.emby.server import EmbyServer
 
         fake = SimpleNamespace(
-            emby_url=url,
             emby_allow_insecure=allow_insecure,
             emby_allow_private=allow_private,
         )
@@ -1656,7 +1656,7 @@ class TestEmbyUrlValidation:
             patch.object(emby_client, "settings", fake),
             patch.object(emby_client, "_resolve_ips", return_value=ips),
         ):
-            emby_client.validate_emby_url()
+            emby_client.validate_emby_url(EmbyServer(url))
 
     def test_loopback_http_allowed(self):
         self._run("http://localhost:8096", resolves_to=["127.0.0.1"])

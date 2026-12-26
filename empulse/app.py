@@ -2,6 +2,7 @@ import asyncio
 import logging
 import secrets
 from contextlib import asynccontextmanager
+from functools import partial
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -100,7 +101,8 @@ async def lifespan(app: FastAPI):
 async def _lifespan(app: FastAPI):
     from empulse.emby.client import validate_emby_url
 
-    validate_emby_url()  # refuse to boot on an unsafe EMBY_URL (A4: S-2, E-4)
+    server = app.state.emby_server
+    validate_emby_url(server)  # refuse to boot on an unsafe EMBY_URL (A4: S-2, E-4)
 
     await init_db()
     logger.info("Database initialized")
@@ -119,9 +121,10 @@ async def _lifespan(app: FastAPI):
     logger.info("All login sessions cleared on startup")
 
     # Create EmbyClient for auth even without api_key (needs emby_url)
+    from empulse.db.servers import recognise
     from empulse.emby.client import EmbyClient
 
-    auth_emby_client = EmbyClient()
+    auth_emby_client = EmbyClient(server, partial(recognise, db))
     app.state.emby_client = auth_emby_client
 
     from empulse.activity.session_state import SessionStateTracker
@@ -142,7 +145,7 @@ async def _lifespan(app: FastAPI):
             Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client
         )
 
-    if not settings.auth_password and not settings.emby_api_key:
+    if not settings.auth_password and not server.api_key:
         logger.warning(
             "No AUTH_PASSWORD or EMBY_API_KEY set — the application is accessible without authentication! "
             "Set AUTH_PASSWORD in your .env file or configure EMBY_API_KEY to enable authentication."
@@ -164,7 +167,7 @@ async def _lifespan(app: FastAPI):
             update_checker_task = asyncio.create_task(update_checker.run())
             logger.info("Update checker started")
 
-        if settings.emby_api_key:
+        if server.api_key:
             from empulse.activity.poller import SessionPoller
             from empulse.activity.processor import ActivityProcessor
             from empulse.web.websocket import manager as ws_manager
@@ -189,7 +192,7 @@ async def _lifespan(app: FastAPI):
 
             from empulse.emby.websocket import EmbyWebSocket
 
-            emby_ws = EmbyWebSocket(poller)
+            emby_ws = EmbyWebSocket(poller, server)
             ws_task = asyncio.create_task(emby_ws.run())
             app.state.emby_ws = emby_ws
             logger.info("Emby WebSocket listener started")
@@ -281,9 +284,11 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="Empulse", lifespan=lifespan)
 
+    from empulse.emby.server import EmbyServer
     from empulse.web.media_cache import MediaCache
 
-    app.state.media_cache = MediaCache.beside_database(settings.db_path, settings.emby_url)
+    app.state.emby_server = EmbyServer(settings.emby_url, settings.emby_api_key)
+    app.state.media_cache = MediaCache.beside_database(settings.db_path, app.state.emby_server)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     from empulse.web.router import router as web_router

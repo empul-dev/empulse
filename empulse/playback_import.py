@@ -93,6 +93,7 @@ class ImportablePlay:
         percent = self.percent
         return {
             "session_key": "playback-reporting",
+            "server_id": longest.server_number,
             "user_id": self.user_id,
             "user_name": self.user_name,
             "client": longest.client_name,

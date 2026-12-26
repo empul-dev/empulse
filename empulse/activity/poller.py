@@ -54,14 +54,18 @@ class SessionPoller:
                 pass
 
     async def _poll(self):
-        sessions = await self.client.get_sessions()
+        try:
+            sessions = await self.client.get_sessions()
+        except Exception:
+            self.client.check_server_again()
+            raise
         await self.processor.process_sessions(sessions)
 
     async def _sync_metadata(self):
         """Sync users and libraries from Emby on startup."""
         try:
             from empulse.database import get_db
-            from empulse.db import users as users_db, libraries as libraries_db
+            from empulse.db import users as users_db, libraries as libraries_db, servers as servers_db
 
             db = get_db()
 
@@ -89,6 +93,10 @@ class SessionPoller:
                     "server_id": u.server_id,
                 })
 
+            # Imported plays and those of new users can be older than their user here
+            await servers_db.assign_plays(db)
+            await db.commit()
+
             # Sync libraries
             libs = await self.client.get_libraries()
             for lib in libs:
@@ -107,6 +115,7 @@ class SessionPoller:
                     "library_type": lib.collection_type or "unknown",
                     "item_count": count,
                     "child_count": child_count,
+                    "server_id": lib.server_number,
                 })
 
             logger.info(f"Metadata synced: {len(emby_users)} users, {len(libs)} libraries")

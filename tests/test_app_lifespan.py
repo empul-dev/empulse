@@ -16,7 +16,7 @@ async def test_startup_and_shutdown_preserve_background_services(monkeypatch, tm
     monkeypatch.setattr(settings, "emby_api_key", "test-api-key")
     monkeypatch.setattr(settings, "disable_update_check", True)
     monkeypatch.setattr(database, "_db", None)
-    monkeypatch.setattr("empulse.emby.client.EmbyClient", AsyncMock)
+    monkeypatch.setattr("empulse.emby.client.EmbyClient", lambda *args: AsyncMock())
 
     services = (SessionPoller, EmbyWebSocket, PosterWallCache)
     started = {service: asyncio.Event() for service in services}

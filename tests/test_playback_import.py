@@ -18,6 +18,7 @@ from empulse.backups import backup_root, validate_backup
 from empulse.db import history as history_db, review as review_db, stats as stats_db, users as users_db
 from empulse.emby.client import EmbyClient
 from empulse.emby.models import EmbySessionInfo, PlaybackReportingRow
+from empulse.emby.server import EmbyServer
 from empulse.period import Period
 from empulse.play_scope import EVERYONE
 from empulse.playback_import import ImportablePlay, ImportCheck, ImportEntry, PlaybackImport, _Part
@@ -110,7 +111,7 @@ def emby(server_timezone):
 
 @pytest.fixture
 async def importer(live, sessions, tmp_path, emby):  # noqa: F811
-    emby_client = EmbyClient()
+    emby_client = EmbyClient(EmbyServer("http://localhost:8096"))
     await emby_client.close()
     emby_client._client = httpx.AsyncClient(transport=httpx.MockTransport(emby.handle))
     yield PlaybackImport(tmp_path / "empulse.db", "secret", sessions, emby_client)

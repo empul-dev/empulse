@@ -128,6 +128,7 @@ class ActivityProcessor:
         return {
             "session_key": f"{s.user_id}_{s.device_id}_{item.id}" if item else s.id,
             "emby_session_id": s.id,
+            "server_id": s.server_number,
             "user_id": s.user_id,
             "user_name": s.user_name,
             "client": s.client,
@@ -235,6 +236,41 @@ class ActivityProcessor:
             "_session_duration": session_duration,  # just this session's portion
         }
 
+    @staticmethod
+    def _history_record(session: dict, stats: dict) -> dict:
+        """A new row of the history, with the progress from _calc_progress."""
+        return {
+            "session_key": session.get("session_key", ""),
+            "server_id": session.get("server_id"),
+            "user_id": session.get("user_id"),
+            "user_name": session.get("user_name"),
+            "client": session.get("client"),
+            "device_name": session.get("device_name"),
+            "ip_address": session.get("ip_address"),
+            "item_id": session.get("item_id"),
+            "item_name": session.get("item_name"),
+            "item_type": session.get("item_type"),
+            "series_name": session.get("series_name"),
+            "series_id": session.get("series_id"),
+            "season_number": session.get("season_number"),
+            "episode_number": session.get("episode_number"),
+            "year": session.get("year"),
+            "runtime_ticks": session.get("runtime_ticks", 0),
+            "progress_ticks": stats["progress_ticks"],
+            "play_method": session.get("play_method"),
+            "transcode_video_codec": session.get("transcode_video_codec"),
+            "transcode_audio_codec": session.get("transcode_audio_codec"),
+            "video_decision": session.get("video_decision"),
+            "audio_decision": session.get("audio_decision"),
+            "stream_info": stats["stream_info"],
+            "started_at": session.get("started_at"),
+            "stopped_at": stats["stopped_at"],
+            "duration_seconds": stats["duration_seconds"],
+            "paused_seconds": stats["paused_seconds"],
+            "percent_complete": stats["percent_complete"],
+            "watched": stats["watched"],
+        }
+
     async def _start_history(self, session_key: str, session: dict):
         """Create a history record when playback starts (or merge into a recent one)."""
         db = self.get_db()
@@ -283,36 +319,7 @@ class ActivityProcessor:
             )
             return
         else:
-            record = {
-                "session_key": session.get("session_key", ""),
-                "user_id": user_id,
-                "user_name": session.get("user_name"),
-                "client": session.get("client"),
-                "device_name": session.get("device_name"),
-                "ip_address": session.get("ip_address"),
-                "item_id": item_id,
-                "item_name": session.get("item_name"),
-                "item_type": session.get("item_type"),
-                "series_name": session.get("series_name"),
-                "series_id": session.get("series_id"),
-                "season_number": session.get("season_number"),
-                "episode_number": session.get("episode_number"),
-                "year": session.get("year"),
-                "runtime_ticks": session.get("runtime_ticks", 0),
-                "progress_ticks": stats["progress_ticks"],
-                "play_method": session.get("play_method"),
-                "transcode_video_codec": session.get("transcode_video_codec"),
-                "transcode_audio_codec": session.get("transcode_audio_codec"),
-                "video_decision": session.get("video_decision"),
-                "audio_decision": session.get("audio_decision"),
-                "stream_info": stats["stream_info"],
-                "started_at": session.get("started_at"),
-                "stopped_at": stats["stopped_at"],
-                "duration_seconds": stats["duration_seconds"],
-                "paused_seconds": stats["paused_seconds"],
-                "percent_complete": stats["percent_complete"],
-                "watched": stats["watched"],
-            }
+            record = self._history_record(session, stats)
             history_id = await history_db.insert_history_returning_id(db, record)
             logger.info(
                 f"History started (id={history_id}): {session.get('user_name')} - "
@@ -412,36 +419,7 @@ class ActivityProcessor:
                 f"No history_id for stopped session: {session.get('user_name')} - "
                 f"{session.get('item_name')}, writing new record"
             )
-            record = {
-                "session_key": session.get("session_key", ""),
-                "user_id": user_id,
-                "user_name": session.get("user_name"),
-                "client": session.get("client"),
-                "device_name": session.get("device_name"),
-                "ip_address": session.get("ip_address"),
-                "item_id": session.get("item_id"),
-                "item_name": session.get("item_name"),
-                "item_type": session.get("item_type"),
-                "series_name": session.get("series_name"),
-                "series_id": session.get("series_id"),
-                "season_number": session.get("season_number"),
-                "episode_number": session.get("episode_number"),
-                "year": session.get("year"),
-                "runtime_ticks": session.get("runtime_ticks", 0),
-                "progress_ticks": stats["progress_ticks"],
-                "play_method": session.get("play_method"),
-                "transcode_video_codec": session.get("transcode_video_codec"),
-                "transcode_audio_codec": session.get("transcode_audio_codec"),
-                "video_decision": session.get("video_decision"),
-                "audio_decision": session.get("audio_decision"),
-                "stream_info": stats["stream_info"],
-                "started_at": session.get("started_at"),
-                "stopped_at": stats["stopped_at"],
-                "duration_seconds": stats["duration_seconds"],
-                "paused_seconds": stats["paused_seconds"],
-                "percent_complete": stats["percent_complete"],
-                "watched": stats["watched"],
-            }
+            record = self._history_record(session, stats)
             await history_db.insert_history(db, record)
 
             if user_id:
