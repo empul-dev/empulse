@@ -208,7 +208,7 @@ class TestDelete:
         # sessions is not used
         assert found == {
             ("users", "emby_user_id"), ("history", "user_id"), ("login_sessions", "emby_user_id"),
-            ("review_hidden", "user_id"), ("sessions", "user_id"),
+            ("review_hidden", "user_id"), ("play_origins", "user_id"), ("sessions", "user_id"),
         }
 
     async def test_only_the_last_backup_is_kept(self, live, removed, tmp_path):  # noqa: F811

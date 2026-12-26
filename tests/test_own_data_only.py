@@ -84,6 +84,7 @@ QUERY_VALUES = {
     "limit": [None, "1"],
     "w": [None, "300"],
     "error": [None, "invalid"],
+    "recent": [None, "1"],
 }
 # Not from a router of Empulse: static files, the API description, and the WebSocket, which only says "refresh"
 OTHER_ROUTES = {"/static", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"}

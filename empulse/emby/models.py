@@ -46,6 +46,31 @@ class EmbyRatedItem(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class PlaybackReportingRow(BaseModel):
+    """A row of the plugin Playback Reporting, which sends every value as a string or null."""
+
+    row_id: int
+    started_at: str | None  # UTC, None if the time is broken
+    date_created: str | None = Field(alias="DateCreated")
+    user_id: str | None = Field(alias="UserId")
+    item_id: str | None = Field(alias="ItemId")
+    item_type: str | None = Field(alias="ItemType")
+    item_name: str | None = Field(alias="ItemName")
+    playback_method: str | None = Field(alias="PlaybackMethod")
+    client_name: str | None = Field(alias="ClientName")
+    device_name: str | None = Field(alias="DeviceName")
+    play_duration: str | None = Field(alias="PlayDuration")
+    pause_duration: str | None = Field(alias="PauseDuration")
+    remote_address: str | None = Field(alias="RemoteAddress")
+    transcode_reasons: str | None = Field(alias="TranscodeReasons")
+
+
+class PlaybackReportingAnswer(BaseModel):
+    columns: list[str] = Field(alias="colums")  # spelled like this by the plugin
+    results: list[list[str | None]]
+    message: str | None = None
+
+
 class EmbyPlayState(BaseModel):
     position_ticks: int | None = Field(alias="PositionTicks", default=0)
     is_paused: bool = Field(alias="IsPaused", default=False)

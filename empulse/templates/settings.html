@@ -190,6 +190,27 @@
             </div>
         </div>
 
+        <div class="chart-card" id="playback-import" style="grid-column: 1 / -1;">
+            <div class="chart-header">
+                <span class="chart-title">Import from Playback Reporting</span>
+                <span class="chart-desc">Adds plays from before you installed Empulse. By default, the plugin deletes plays after 3 months.</span>
+            </div>
+            <div class="settings-card-body">
+                <div class="settings-actions">
+                    <button type="button" class="settings-btn settings-btn-secondary"
+                            hx-get="/api/playback-import/check" hx-target="#playback-import-result" hx-disabled-elt="this">
+                        Check Playback Reporting
+                    </button>
+                </div>
+                <div id="playback-import-result" aria-live="polite"
+                     {% if request.query_params.get("import") == "review" %}hx-get="/api/playback-import/check?recent=1"
+                     hx-trigger="load"{% endif %}></div>
+                <div class="settings-label">Imports</div>
+                <div hx-get="/api/playback-import/imports"
+                     hx-trigger="load, playback-import-changed from:body"></div>
+            </div>
+        </div>
+
         <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
                 <span class="chart-title">Database Check</span>
@@ -214,6 +235,28 @@
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
+// Coming from the dashboard: point out the import card, but not again after a reload
+(function() {
+    if (new URLSearchParams(location.search).get('import') !== 'review') return;
+    history.replaceState(null, '', location.pathname);
+    var card = document.getElementById('playback-import');
+    function show() { card.scrollIntoView({ block: 'start' }); }
+    show();
+    // Again when the page has become longer
+    document.getElementById('playback-import-result').addEventListener('htmx:afterSettle', show, { once: true });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        card.classList.add('is-marked');
+        setTimeout(function() { card.classList.remove('is-marked'); }, 3600);
+        return;
+    }
+    // Not a CSS animation: it would replace the entrance of the card, which then runs again afterwards
+    var css = getComputedStyle(card), glow = css.getPropertyValue('--accent-glow');
+    card.animate(
+        [{}, { offset: 0.35, borderColor: css.getPropertyValue('--accent'), boxShadow: '0 0 0 4px ' + glow + ', 0 0 28px ' + glow }, {}],
+        { duration: 1800, iterations: 2, delay: 600, easing: 'ease-in-out' }
+    );
+})();
+
 // Display settings
 (function() {
     var tzSelect = document.getElementById('ds-timezone');

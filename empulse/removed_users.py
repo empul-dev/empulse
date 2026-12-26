@@ -8,7 +8,7 @@ import httpx
 
 from empulse.activity.session_state import SessionStateTracker
 from empulse.database import get_db
-from empulse.db import users as users_db
+from empulse.db import history as history_db, users as users_db
 from empulse.emby.client import EmbyClient
 from empulse.safe_write import ChangeError, SafeWriter
 
@@ -56,6 +56,9 @@ def _delete(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> int:
         [user_id],
     )
     db.execute("DELETE FROM play_time_repairs WHERE id NOT IN (SELECT repair_id FROM play_time_changes)")
+    # Before the origins go, or imported plays would pass for own ones
+    db.execute(history_db.keep_import_boundary_sql("user_id = ?"), [user_id])
+    db.execute("DELETE FROM play_origins WHERE user_id = ?", [user_id])
     db.execute("DELETE FROM review_hidden WHERE user_id = ?", [user_id])
     db.execute("DELETE FROM login_sessions WHERE emby_user_id = ?", [user_id])
     db.execute("DELETE FROM users WHERE emby_user_id = ?", [user_id])

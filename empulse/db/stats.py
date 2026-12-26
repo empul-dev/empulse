@@ -744,7 +744,7 @@ async def get_top_users_with_stream_type(
 async def get_completion_breakdown(
     db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
-    """Breakdown of plays by completion percentage range."""
+    """Breakdown of plays by completion percentage range. It is unknown for some imported plays."""
     cursor = await db.execute(
         f"""SELECT
                CASE
@@ -755,7 +755,7 @@ async def get_completion_breakdown(
                END as range,
                COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?{scope.sql}
+           WHERE started_at >= ? AND started_at < ? AND percent_complete IS NOT NULL{scope.sql}
            GROUP BY range
            ORDER BY
                CASE range

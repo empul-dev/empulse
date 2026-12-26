@@ -1,7 +1,16 @@
+from datetime import timedelta
+
 import aiosqlite
 
 from empulse.db.cached import cached
 from empulse.play_scope import PlayScope
+
+# Playback of the same item by the same user is one play while the breaks are shorter
+SAME_PLAY = timedelta(hours=24)
+# Neither Empulse nor Playback Reporting is older. An earlier date comes from a clock that was wrong.
+FIRST_YEAR = 2018
+# Condition for the plays Empulse recorded itself, at a possible time. They set the import boundary.
+OWN_PLAY = f"started_at >= '{FIRST_YEAR}' AND id NOT IN (SELECT history_id FROM play_origins)"
 
 
 HISTORY_COLUMNS = frozenset({
@@ -140,16 +149,18 @@ async def get_history_count(
 
 
 async def find_recent_history(
-    db: aiosqlite.Connection, user_id: str, item_id: str, minutes: int = 1440
+    db: aiosqlite.Connection, user_id: str, item_id: str
 ) -> dict | None:
     """Find a recent history record for the same user+item (for session merging).
 
-    Default window is 24 hours (1440 minutes) so that pause-resume cycles
+    The window of SAME_PLAY is a day, so that pause-resume cycles
     and short breaks are consolidated into a single history entry.
+    Imported plays stay as they are.
     """
     cursor = await db.execute(
         "SELECT * FROM history WHERE user_id = ? AND item_id = ? "
-        "ORDER BY stopped_at DESC LIMIT 1",
+        "AND NOT EXISTS (SELECT 1 FROM play_origins WHERE history_id = history.id) "
+        "ORDER BY stopped_at DESC, id DESC LIMIT 1",
         [user_id, item_id],
     )
     row = await cursor.fetchone()
@@ -157,10 +168,10 @@ async def find_recent_history(
         return None
     record = dict(row)
     # Check if it was stopped recently enough to merge
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timezone
     try:
         stopped = datetime.fromisoformat(record["stopped_at"])
-        if datetime.now(timezone.utc) - stopped < timedelta(minutes=minutes):
+        if datetime.now(timezone.utc) - stopped < SAME_PLAY:
             return record
     except (ValueError, TypeError, KeyError):
         pass
@@ -187,13 +198,32 @@ async def merge_history(db: aiosqlite.Connection, history_id: int, data: dict):
 
 
 async def get_history_by_id(db: aiosqlite.Connection, history_id: int) -> dict | None:
-    cursor = await db.execute("SELECT * FROM current_history WHERE id = ?", [history_id])
+    cursor = await db.execute(
+        "SELECT *, EXISTS (SELECT 1 FROM play_origins WHERE history_id = h.id) AS imported "
+        "FROM current_history h WHERE id = ?", [history_id]
+    )
     row = await cursor.fetchone()
     return dict(row) if row else None
 
 
+@cached
+async def has_imported_plays(db: aiosqlite.Connection) -> bool:
+    cursor = await db.execute("SELECT 1 FROM play_origins o JOIN history h ON h.id = o.history_id LIMIT 1")
+    return await cursor.fetchone() is not None
+
+
+def keep_import_boundary_sql(condition: str) -> str:
+    """Statement to run before the plays that match the condition, or their origins, are deleted."""
+    return f"""INSERT INTO deleted_own_plays_start (id, started_at)
+               SELECT 1, MIN(started_at) FROM history
+               WHERE {condition} AND {OWN_PLAY}
+               HAVING COUNT(*) > 0
+               ON CONFLICT(id) DO UPDATE SET started_at = MIN(started_at, excluded.started_at)"""
+
+
 async def delete_history(db: aiosqlite.Connection, history_id: int) -> bool:
     """Delete a history record by ID. Returns True if a row was deleted."""
+    await db.execute(keep_import_boundary_sql("id = ?"), [history_id])
     cursor = await db.execute("DELETE FROM history WHERE id = ?", [history_id])
     await db.commit()
     return cursor.rowcount > 0

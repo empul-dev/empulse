@@ -1,0 +1,42 @@
+<div id="import-panel" hx-get="/api/playback-import/timeline" hx-trigger="load"></div>
+<script nonce="{{ csp_nonce }}">
+(function () {
+    // Runs before htmx loads the panel, so a closed one costs nothing.
+    var KEY = "empulse-playback-import", panel = document.getElementById("import-panel"), closed = null, chart = null;
+    try { closed = localStorage.getItem(KEY); } catch (e) { /* shown every time */ }
+    if (closed) { panel.remove(); return; }
+
+    function draw() {
+        var canvas = panel.querySelector("canvas");
+        if (!canvas) return;
+        var C = window.empulseCharts, days = JSON.parse(canvas.dataset.days);
+        function bars(label, key, color) {
+            return { label: label, data: days.map(function (d) { return d[key]; }), backgroundColor: C.soften(color), borderRadius: 2 };
+        }
+        var format = days.length > 366 ? window.empulseFormat.formatDate : window.empulseFormat.formatDateShort;
+        C.setupDefaults();
+        C.destroyChart(chart);
+        chart = new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: days.map(function (d) { return format(d.date); }),
+                datasets: [bars("Playback Reporting", "imported", C.COLORS[1]), bars("Empulse", "own", C.COLORS[0])]
+            },
+            options: C.baseOpts({
+                scales: C.barScales(true),
+                plugins: {
+                    legend: C.legendOpts("top"),
+                    tooltip: Object.assign(C.tooltipConfig(), { filter: function (item) { return item.parsed.y > 0; } })
+                }
+            })
+        });
+    }
+    panel.addEventListener("htmx:afterSwap", draw);
+    document.addEventListener("empulse:theme", draw);
+    panel.addEventListener("click", function (e) {
+        if (!e.target.closest(".import-timeline-close")) return;
+        panel.remove();
+        try { localStorage.setItem(KEY, "closed"); } catch (e) { /* hidden on this page only */ }
+    });
+})();
+</script>

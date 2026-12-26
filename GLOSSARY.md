@@ -32,6 +32,16 @@ _Avoid_: viewer type (a viewer is a role)
 A series or movie that an admin keeps out of one user's year in review. It is not named or shown, but its plays still count in the totals. The dashboard banner of admins, which covers everyone's plays, leaves out what is hidden for any user.
 _Avoid_: excluded, deleted
 
+## Plays
+
+**Imported play**:
+A play that Empulse did not record itself but took over from the Emby plugin Playback Reporting. Its progress is estimated from its play time, or unknown without a runtime, and it counts in statistics like any other play.
+_Avoid_: old play, external play
+
+**Import boundary**:
+The start of the earliest play Empulse recorded itself, also if that play was deleted. Only what was played before it is imported, so no play is counted twice.
+_Avoid_: cutoff, import date
+
 ## Users
 
 **Removed user**:

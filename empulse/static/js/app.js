@@ -13,6 +13,12 @@
         return m + '-' + d;
     }
 
+    // With the year, for charts that cover more than one
+    function formatDate(isoDate) {
+        var short = formatDateShort(isoDate), year = isoDate.slice(0, 4);
+        return short.indexOf('/') > 0 ? short + '/' + year : year + '-' + short;
+    }
+
     function formatHourLabel(hour) {
         if (D.time_format === '12h') {
             if (hour === 0) return '12AM';
@@ -45,6 +51,7 @@
 
     window.empulseFormat = {
         formatDateShort: formatDateShort,
+        formatDate: formatDate,
         formatHourLabel: formatHourLabel,
         getDowLabels: getDowLabels,
         getDowOrder: getDowOrder
@@ -366,13 +373,85 @@ document.body.addEventListener("htmx:responseError", function(evt) {
             });
     }
 
-    // Expose for user/library pages
+    // The look of the charts on the Graphs page, for other pages too
+    // Soften hex color to ~70% opacity for bar fills (matches gradient feel)
+    function soften(hex) {
+        var r = parseInt(hex.slice(1,3), 16);
+        var g = parseInt(hex.slice(3,5), 16);
+        var b = parseInt(hex.slice(5,7), 16);
+        return 'rgba(' + r + ',' + g + ',' + b + ',0.7)';
+    }
+
+    // Shared tooltip config for consistent look
+    function tooltipConfig() {
+        return {
+            backgroundColor: 'rgba(28, 28, 30, 0.95)',
+            titleColor: '#e0e0e0',
+            bodyColor: '#ccc',
+            borderColor: 'rgba(82, 181, 75, 0.3)',
+            borderWidth: 1,
+            cornerRadius: 6,
+            padding: 10,
+            titleFont: { family: "'DM Sans', sans-serif", weight: '600', size: 12 },
+            bodyFont: { family: "'Source Sans 3', sans-serif", size: 12 },
+            displayColors: true,
+            boxPadding: 4
+        };
+    }
+
+    // Common chart options
+    function baseOpts(extra) {
+        var opts = {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 400, easing: 'easeOutQuart' },
+            interaction: { mode: 'nearest', intersect: true, axis: 'xy' },
+            hover: { mode: 'nearest', intersect: true, axis: 'xy' },
+            plugins: {
+                tooltip: tooltipConfig(),
+                legend: { display: false }
+            }
+        };
+        if (extra) {
+            for (var k in extra) {
+                if (k === 'plugins') {
+                    for (var pk in extra.plugins) opts.plugins[pk] = extra.plugins[pk];
+                } else if (k === 'scales') {
+                    opts.scales = extra.scales;
+                } else {
+                    opts[k] = extra[k];
+                }
+            }
+        }
+        return opts;
+    }
+
+    // precision: decimals on the value axis
+    function barScales(stacked, precision) {
+        var s = {
+            x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { maxRotation: 45 } },
+            y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { precision: precision || 0 } }
+        };
+        if (stacked) { s.x.stacked = true; s.y.stacked = true; }
+        return s;
+    }
+
+    function legendOpts(pos) {
+        return { display: true, position: pos || 'top', labels: { boxWidth: 12, padding: 12, font: { family: "'Source Sans 3', sans-serif", size: 11 } } };
+    }
+
+    // Expose for other pages
     window.empulseCharts = {
         COLORS: COLORS,
         setupDefaults: setupDefaults,
         destroyChart: destroyChart,
         getCSS: getCSS,
         clampDays: clampDays,
+        soften: soften,
+        tooltipConfig: tooltipConfig,
+        baseOpts: baseOpts,
+        barScales: barScales,
+        legendOpts: legendOpts,
         reload: loadCharts
     };
 
@@ -423,6 +502,7 @@ function toggleTheme() {
         if (window.empulseCharts && window.empulseCharts.reload) {
             window.empulseCharts.reload();
         }
+        document.dispatchEvent(new Event('empulse:theme'));
     }
 
     if (document.startViewTransition) {

@@ -79,9 +79,11 @@ Three patterns:
 | `empulse/activity/processor.py` | State transition detection |
 | `empulse/play_scope.py` | Whose plays someone may see; every statistics query takes it |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
+| `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |
 | `empulse/removed_users.py` | Delete the data of users who no longer exist in Emby |
 | `empulse/safe_write.py` | Base for changes to recorded data: backup, own connection, no running plays |
 | `empulse/web/play_time.py` | Settings partials for the play time repair |
+| `empulse/web/playback_import.py` | Import: dashboard timeline and settings partials |
 | `empulse/web/review.py` | Year in review: pages, data, hidden titles, dashboard banner |
 | `empulse/db/review.py` | Year in review: queries |
 | `empulse/static/js/app.js` | Client-side JS of every page |
