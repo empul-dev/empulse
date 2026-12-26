@@ -176,7 +176,7 @@ async def test_statistics_count_the_series_once(db, period):
         assert {(s["series_name"], s["poster_id"], s["plays"]) for s in shows} == expected
     for shows in (
         await stats_db.get_library_top_items(db, EVERYONE, "Episode", period),
-        await stats_db.get_user_most_watched(db, "u1", period),
+        await stats_db.get_user_most_watched(db, EVERYONE, "u1", period),
     ):
         assert {(s["title"], s["poster_id"], s["plays"]) for s in shows} == expected
     assert (await stats_db.get_series_stats(db, EVERYONE, "Right"))["all_time"]["plays"] == 2

@@ -277,7 +277,7 @@ class TestHistoryCRUD:
 class TestUsersCRUD:
     @pytest.mark.asyncio
     async def test_upsert_and_get(self, db):
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1",
             "username": "Alice",
             "is_admin": 1,
@@ -292,11 +292,11 @@ class TestUsersCRUD:
 
     @pytest.mark.asyncio
     async def test_upsert_updates(self, db):
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1", "username": "Alice",
             "is_admin": 0, "thumb_url": None, "last_seen": None,
         })
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1", "username": "Alice Updated",
             "is_admin": 1, "thumb_url": None, "last_seen": None,
         })
@@ -308,7 +308,7 @@ class TestUsersCRUD:
     async def test_stats_derived_from_history(self, db):
         # Totals come from counted_plays (history rows >= MIN_PLAY_SECONDS),
         # not the drift-prone counter columns.
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": "u1", "username": "Alice",
             "is_admin": 0, "thumb_url": None, "last_seen": None,
         })
@@ -328,7 +328,7 @@ class TestUsersCRUD:
     @pytest.mark.asyncio
     async def test_get_all_sorted_by_plays(self, db):
         for name, plays in [("Alice", 10), ("Bob", 20), ("Charlie", 5)]:
-            await users_db.upsert_user(db, {
+            await users_db.upsert_user(db, {"is_first_server": True,
                 "emby_user_id": name.lower(), "username": name,
                 "is_admin": 0, "thumb_url": None, "last_seen": None,
             })
@@ -353,7 +353,7 @@ class TestUsersCRUD:
             ("Alice", [7200], None),
             ("Charlie", [700] * 2, "2024-01-05"),
         ]:
-            await users_db.upsert_user(db, {
+            await users_db.upsert_user(db, {"is_first_server": True,
                 "emby_user_id": name.lower(), "username": name,
                 "is_admin": 0, "thumb_url": None, "last_seen": last_seen,
             })
@@ -398,7 +398,7 @@ class TestLibrariesCRUD:
             "item_count": 150,
         })
 
-        libs = await libraries_db.get_all_libraries(db)
+        libs = await libraries_db.get_all_libraries(db, EVERYONE)
         assert len(libs) == 1
         assert libs[0]["name"] == "Movies"
         assert libs[0]["item_count"] == 150
@@ -414,7 +414,7 @@ class TestLibrariesCRUD:
             "library_type": "movies", "item_count": 200,
         })
 
-        libs = await libraries_db.get_all_libraries(db)
+        libs = await libraries_db.get_all_libraries(db, EVERYONE)
         assert len(libs) == 1
         assert libs[0]["item_count"] == 200
 
@@ -424,7 +424,7 @@ class TestLibrariesCRUD:
             "emby_library_id": "tv1", "name": "TV shows",
             "library_type": "tvshows", "item_count": 587, "child_count": 12577,
         })
-        libs = await libraries_db.get_all_libraries(db)
+        libs = await libraries_db.get_all_libraries(db, EVERYONE)
         assert libs[0]["item_count"] == 587
         assert libs[0]["child_count"] == 12577
 
@@ -530,7 +530,7 @@ class TestStats:
                 "started_at": f"{today}T12:00:00", "stopped_at": f"{today}T14:00:00",
                 "duration_seconds": 7200,
             })
-        top = await stats_db.get_user_most_watched(db, "u1", limit=5, period=Period.last(365))
+        top = await stats_db.get_user_most_watched(db, EVERYONE, "u1", limit=5, period=Period.last(365))
         assert len(top) >= 1
         assert top[0]["title"] == "Popular Movie"
         assert top[0]["plays"] == 3
@@ -569,7 +569,7 @@ class TestStats:
 
         watched = await stats_db.get_most_watched_shows(db, EVERYONE, limit=5, period=Period.last(365))
         popular = await stats_db.get_most_popular_shows(db, EVERYONE, limit=5, period=Period.last(365))
-        user_top = await stats_db.get_user_most_watched(db, "u2", limit=5, period=Period.last(365))
+        user_top = await stats_db.get_user_most_watched(db, EVERYONE, "u2", limit=5, period=Period.last(365))
         library_top = await stats_db.get_library_top_items(db, EVERYONE, "Episode", limit=5, period=Period.last(365))
 
         assert watched[0]["poster_id"] == "35974"

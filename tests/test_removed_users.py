@@ -36,7 +36,7 @@ async def sync(db, server, *names):
 
 async def add_users(db, *names, **extra):
     for name in names:
-        await users_db.upsert_user(db, {
+        await users_db.upsert_user(db, {"is_first_server": True,
             "emby_user_id": name, "username": name.title(), "is_admin": 0,
             "thumb_url": None, "last_seen": None, **extra,
         })

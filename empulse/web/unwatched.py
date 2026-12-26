@@ -3,7 +3,7 @@ from itertools import chain
 import re
 from urllib.parse import quote
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from empulse import database
 from empulse.db import libraries as libraries_db, stats as stats_db
@@ -96,8 +96,8 @@ def _prefer_item(candidate: dict, current: dict | None) -> dict:
     return candidate if candidate_score > current_score else current
 
 
-async def _load_library_scope(db, library_id: str) -> dict:
-    libraries = await libraries_db.get_all_libraries(db)
+async def _load_library_scope(db, scope: PlayScope, library_id: str) -> dict:
+    libraries = await libraries_db.get_all_libraries(db, scope)
     selected = next((lib for lib in libraries if lib.get("emby_library_id") == library_id), None)
     if selected:
         library_type = selected.get("library_type") or ""
@@ -134,7 +134,11 @@ async def fetch_unwatched_items(
     normalized_sort = _normalize_sort(sort)
     normalized_library_id = _normalize_library_id(library_id)
 
-    clients = clients_for(request)
+    # Not before, because the ID is stripped above
+    if normalized_library_id and not scope.may_see(normalized_library_id):
+        raise HTTPException(status_code=403)
+
+    clients = clients_for(request, scope)
     if not clients:
         return {
             "available": False,
@@ -153,7 +157,7 @@ async def fetch_unwatched_items(
         }
 
     db = database.get_db()
-    library_scope = await _load_library_scope(db, normalized_library_id)
+    library_scope = await _load_library_scope(db, scope, normalized_library_id)
 
     watched_ids: set[str] = set()
     watched_names: set[str] = set()

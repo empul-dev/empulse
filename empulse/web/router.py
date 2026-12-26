@@ -12,7 +12,7 @@ import httpx
 
 from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
-from empulse.web.servers import client_for, clients_for, connections_of, has_several_servers
+from empulse.web.servers import client_for, client_for_login, clients_for, connections_of, has_several_servers
 from empulse.app import templates
 from empulse.config import settings
 from empulse.emby.client import EmbyClient
@@ -25,7 +25,7 @@ from empulse.play_scope import PlayScope
 from empulse.web.auth import (
     create_session_token, hash_token, COOKIE_NAME, SESSION_MAX_AGE,
 )
-from empulse.web.deps import admin_only, display_tz, get_scope, require_self_or_admin
+from empulse.web.deps import admin_only, display_tz, get_scope, require_self_or_admin, require_visible
 from empulse.web.playback_import import offers_import
 from empulse.web.review import review_banner
 
@@ -73,7 +73,7 @@ async def users_page(request: Request, sort_by: str = "plays", sort_order: str =
 
 
 @router.get("/users/{user_id}")
-async def user_detail(request: Request, user_id: str):
+async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends(get_scope)):
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
         return forbidden
     db = get_db()
@@ -83,7 +83,7 @@ async def user_detail(request: Request, user_id: str):
     user = UserInfo(**user_data)
     user_stats = await stats_db.get_user_stats(db, user_id)
     most_watched = await stats_db.get_user_most_watched(
-        db, user_id, Period.last(30, display_tz(request)), limit=10
+        db, scope, user_id, Period.last(30, display_tz(request)), limit=10
     )
     history_rows = await history_db.get_history_for_user(db, user_id, limit=50)
     history_list = [HistoryRecord(**r) for r in history_rows]
@@ -133,11 +133,12 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
 
 
 async def _load_under_other_id(
-    request: Request, item_id: str, status: EmbyStatus, find_ids: Callable[[EmbyClient], Awaitable[list[str]]]
+    request: Request, scope: PlayScope, item_id: str, status: EmbyStatus,
+    find_ids: Callable[[EmbyClient], Awaitable[list[str]]],
 ) -> tuple[dict, str] | None:
-    """The same title from its own server or another connected one, with the ID it has there."""
+    """The same title from its own server or another connected one they may see, with the ID it has there."""
     owner = client_for(request, item_id)
-    for client in sorted(clients_for(request), key=lambda client: client is not owner):
+    for client in sorted(clients_for(request, scope), key=lambda client: client is not owner):
         if client is owner and status is EmbyStatus.UNREACHABLE:
             continue
         try:
@@ -198,6 +199,8 @@ async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool
 async def item_detail(
     request: Request, item_id: str, type: str = "", name: str = "", scope: PlayScope = Depends(get_scope)
 ):
+    if (forbidden := require_visible(request, scope, item_id)) is not None:
+        return forbidden
     db = get_db()
     as_series = type == "series"
     if name:
@@ -237,7 +240,7 @@ async def item_detail(
             async def find_ids(client: EmbyClient) -> list[str]:
                 return [version_id for version_id in version_ids if client.owns(version_id)]
 
-        if found := await _load_under_other_id(request, item_id, status, find_ids):
+        if found := await _load_under_other_id(request, scope, item_id, status, find_ids):
             (item_data, item_id), status = found, EmbyStatus.OK
 
     # Without an API key Emby refuses every request, which says nothing about the item
@@ -343,9 +346,9 @@ async def graphs_page(request: Request):
 
 
 @router.get("/libraries")
-async def libraries_page(request: Request):
+async def libraries_page(request: Request, scope: PlayScope = Depends(get_scope)):
     db = get_db()
-    all_libs = await libraries_db.get_all_libraries(db)
+    all_libs = await libraries_db.get_all_libraries(db, scope)
     return templates.TemplateResponse(request, "libraries.html", {
         "active": "libraries",
         "libraries": all_libs,
@@ -361,9 +364,10 @@ async def unwatched_page(
     search: str = "",
     sort: str = "name_asc",
     library_id: str = "",
+    scope: PlayScope = Depends(get_scope),
 ):
     db = get_db()
-    all_libraries = await libraries_db.get_all_libraries(db)
+    all_libraries = await libraries_db.get_all_libraries(db, scope)
     initial_query = urlencode(
         {
             "page": max(1, page),
@@ -408,6 +412,7 @@ _LOGIN_ERRORS = {
     "invalid": "Invalid username or password.",
     "rate_limited": "Too many attempts. Please try again later.",
     "rejected": "Request rejected.",
+    "no_server": "Choose a server.",
     "emby_down": "Emby server is unavailable. Try the local admin password.",
     "unknown_server": "Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY.",
     "disabled": "Your account has not been enabled yet. Ask an admin to enable it.",
@@ -415,7 +420,7 @@ _LOGIN_ERRORS = {
 
 
 @router.get("/login")
-async def login_page(request: Request, error: str = ""):
+async def login_page(request: Request, error: str = "", server: str = ""):
     error_msg = _LOGIN_ERRORS.get(error, "")
     has_fallback = bool(settings.auth_password)
     auth_configured = bool(settings.auth_password or settings.emby_api_key)
@@ -423,6 +428,8 @@ async def login_page(request: Request, error: str = ""):
         "active": "", "error": error_msg,
         "has_fallback": has_fallback,
         "auth_configured": auth_configured,
+        "servers": connections_of(request).login_servers() if has_several_servers(request) else {},
+        "chosen": server,
     })
 
 
@@ -431,6 +438,7 @@ async def login_submit(
     request: Request,
     username: str = Form(""),
     password: str = Form(""),
+    server: str = Form(""),
 ):
     from empulse.web.auth import login_limiter, check_origin
 
@@ -439,11 +447,25 @@ async def login_submit(
     if not check_origin(request):
         return RedirectResponse("/login?error=rejected", status_code=302)
 
-    if login_limiter.is_limited(client_ip, username):
-        return RedirectResponse("/login?error=rate_limited", status_code=302)
+    emby_client = client_for_login(request, server)
+    is_first_server = emby_client is getattr(request.app.state, "emby_client", None)
+    if not emby_client or not has_several_servers(request):
+        server = ""
+
+    def refuse(error: str) -> RedirectResponse:
+        return RedirectResponse(f"/login?error={error}" + (f"&server={server}" if server else ""), status_code=302)
+
+    def refuse_attempt() -> RedirectResponse:
+        is_undecided = username and not server and has_several_servers(request)
+        if settings.auth_password or not is_undecided:  # else nobody checked the password
+            login_limiter.record(client_ip, username, server)
+        return refuse("no_server" if is_undecided else "invalid")
+
+    if login_limiter.is_limited(client_ip, username, server):
+        return refuse("rate_limited")
 
     if not password:
-        return RedirectResponse("/login?error=invalid", status_code=302)
+        return refuse("invalid")
 
     user_id = None
     server_id = None
@@ -451,7 +473,6 @@ async def login_submit(
     role = None
 
     # Try Emby authentication first
-    emby_client = getattr(request.app.state, "emby_client", None)
     emby_down = False
     unknown_server = False
     if emby_client and username:
@@ -461,11 +482,10 @@ async def login_submit(
                 user_id = result["user_id"]
                 server_id = result.get("server_id")
                 display_name = result["username"]
-                role = "admin" if result["is_admin"] else "viewer"
+                role = "admin" if result["is_admin"] and is_first_server else "viewer"
             else:
                 # Bad credentials via Emby
-                login_limiter.record(client_ip, username)
-                return RedirectResponse("/login?error=invalid", status_code=302)
+                return refuse_attempt()
         except (httpx.TimeoutException, httpx.ConnectError):
             logger.warning("Emby unavailable for auth, trying fallback")
             emby_down = True
@@ -484,22 +504,23 @@ async def login_submit(
             role = "admin"
         elif not emby_down and not unknown_server:
             # Password didn't match fallback, and Emby wasn't tried / didn't error
-            login_limiter.record(client_ip, username)
-            return RedirectResponse("/login?error=invalid", status_code=302)
+            return refuse_attempt()
 
-    if user_id is None and unknown_server:  # Emby accepted the password, so this is no failed attempt
-        return RedirectResponse("/login?error=unknown_server", status_code=302)
+    if user_id is None and unknown_server:
+        # Maybe refused before Emby saw the password, so this can be a guess of the fallback
+        if server and settings.auth_password:
+            login_limiter.record(client_ip, username, server)
+        # A single server accepted the password before, so there it is no failed attempt
+        return refuse("unknown_server")
 
     # If Emby was down and fallback password didn't match
     if user_id is None and emby_down:
         if settings.auth_password:
-            login_limiter.record(client_ip, username)
-            return RedirectResponse("/login?error=invalid", status_code=302)
-        return RedirectResponse("/login?error=emby_down", status_code=302)
+            return refuse_attempt()
+        return refuse("emby_down")
 
     if user_id is None:
-        login_limiter.record(client_ip, username)
-        return RedirectResponse("/login?error=invalid", status_code=302)
+        return refuse_attempt()
 
     # Create session token and DB entry
     token = create_session_token(settings.secret_key, user_id, role)
@@ -519,6 +540,7 @@ async def login_submit(
             "thumb_url": None,
             "last_seen": now.isoformat(),
             "server_id": server_id,
+            "is_first_server": is_first_server,
         })
         # Emby admins are auto-enabled
         if role == "admin":
@@ -526,7 +548,7 @@ async def login_submit(
         # Check if user account is enabled
         if not await users_db.is_user_enabled(db, user_id):
             await db.commit()  # persist the upsert; no session was created
-            return RedirectResponse("/login?error=disabled", status_code=302)
+            return refuse("disabled")
 
     await db.execute(
         """INSERT INTO login_sessions
@@ -546,7 +568,7 @@ async def login_submit(
 
     await db.commit()
 
-    login_limiter.reset(client_ip, username)
+    login_limiter.reset(client_ip, username, server)
     response = RedirectResponse("/", status_code=302)
     response.set_cookie(
         COOKIE_NAME, token,

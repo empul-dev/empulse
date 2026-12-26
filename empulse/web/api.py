@@ -31,6 +31,7 @@ from empulse.web.deps import (
     get_period,
     get_scope,
     require_self_or_admin,
+    require_visible,
 )
 from empulse.web.poster_cache import POSTER_WIDTH
 from empulse.web.unwatched import fetch_unwatched_items
@@ -456,11 +457,12 @@ def _warn_image_failed(item_id: str, error: EmbyImageError) -> None:
     )
 
 
-def _image_response(content: bytes, content_type: str, max_age: int = 86400, kept_by: str = "public") -> Response:
+def _image_response(content: bytes, content_type: str, max_age: int = 86400) -> Response:
+    # Private, because a proxy that keeps it would give it to people who may not see it
     return Response(
         content=content,
         media_type=content_type,
-        headers={"Cache-Control": f"{kept_by}, max-age={max_age}"},
+        headers={"Cache-Control": f"private, max-age={max_age}"},
     )
 
 
@@ -495,10 +497,12 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
 
 
 @router.get("/img/{item_id}")
-async def image_proxy(request: Request, item_id: str, w: int = 150):
+async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayScope = Depends(get_scope)):
     """Proxy Emby item images so the API key stays server-side."""
     if not _validate_id(item_id):
         return Response(content=b"", status_code=400)
+    if (forbidden := require_visible(request, scope, item_id)) is not None:
+        return forbidden
     max_width = max(20, min(w, 600))
 
     # Serve from poster cache for poster-wall-sized requests
@@ -513,10 +517,12 @@ async def image_proxy(request: Request, item_id: str, w: int = 150):
 
 
 @router.get("/img/backdrop/{item_id}")
-async def backdrop_proxy(request: Request, item_id: str):
+async def backdrop_proxy(request: Request, item_id: str, scope: PlayScope = Depends(get_scope)):
     """Proxy Emby item backdrop images."""
     if not _validate_id(item_id):
         return Response(content=b"", status_code=400)
+    if (forbidden := require_visible(request, scope, item_id)) is not None:
+        return forbidden
     return await _cached_emby_image(request, item_id, "Backdrop", 1280)
 
 
@@ -540,9 +546,9 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
         _warn_image_failed(user_id, e)
         image = None
     if image:
-        return _image_response(*image, kept_by="private")
+        return _image_response(*image)
     initial = name[:1] if name else "?"
-    return _image_response(_generate_user_avatar(user_id, initial), "image/svg+xml", kept_by="private")
+    return _image_response(_generate_user_avatar(user_id, initial), "image/svg+xml")
 
 
 @router.get("/charts/daily-plays")
@@ -600,8 +606,10 @@ async def chart_library_daily_plays(
 
 
 @router.get("/recently-added")
-async def recently_added(request: Request, limit: int = 10, item_type: str = ""):
-    clients = clients_for(request)
+async def recently_added(
+    request: Request, limit: int = 10, item_type: str = "", scope: PlayScope = Depends(get_scope)
+):
+    clients = clients_for(request, scope)
     if not clients:
         return templates.TemplateResponse(
             request,

@@ -14,11 +14,14 @@ logger = logging.getLogger("empulse.users")
 async def upsert_user(db: aiosqlite.Connection, data: dict):
     # The server ID of a known user stays, see mark_and_log_out_removed_users. Only one who was taken
     # for a removed user of another server gets the one where they are.
+    # Admins are enabled by signing in. If their server is not the first any more, that does not count.
+    # Nor does being enabled by an admin before that, because the two cannot be told apart.
     await db.execute(
         """INSERT INTO users (emby_user_id, username, is_admin, thumb_url, last_seen, server_id)
            VALUES (:emby_user_id, :username, :is_admin, :thumb_url, :last_seen, :server_id)
            ON CONFLICT(emby_user_id) DO UPDATE SET
              username = excluded.username,
+             enabled = users.enabled AND (:is_first_server OR NOT users.is_admin),
              is_admin = excluded.is_admin,
              thumb_url = excluded.thumb_url,
              server_id = CASE WHEN users.presence = 'removed' OR users.was_removed

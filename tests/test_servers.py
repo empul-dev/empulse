@@ -27,7 +27,7 @@ def answers(*user_ids, is_complete=True):
 
 
 async def add_user(db, user_id, server_id=None):
-    await users_db.upsert_user(db, {
+    await users_db.upsert_user(db, {"is_first_server": True,
         "emby_user_id": user_id, "username": user_id.title(), "is_admin": 0, "thumb_url": None,
         "last_seen": None, "server_id": server_id,
     })

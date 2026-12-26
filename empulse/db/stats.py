@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 import aiosqlite
 
 from empulse.db.cached import cached
-from empulse.db.movies import find_movie
+from empulse.db.movies import find_movie, with_visible_links
 from empulse.formatting import format_transcode_reason
 from empulse.period import Period, _local, _zone
 from empulse.play_scope import PlayScope
@@ -115,7 +115,7 @@ async def get_most_watched_movies(
 ) -> list[dict]:
     order = _safe_order(metric)
     cursor = await db.execute(
-        f"""SELECT link_id as item_id, item_name, year, COUNT(*) as plays,
+        f"""SELECT link_id as item_id, movie_key, item_id as played_id, item_name, year, COUNT(*) as plays,
                   COUNT(DISTINCT user_id) as users,
                   SUM(duration_seconds) as total_duration,
                   MAX(started_at) as last_play
@@ -125,8 +125,7 @@ async def get_most_watched_movies(
            ORDER BY {order} DESC LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return await with_visible_links(db, scope, await cursor.fetchall(), "item_id")
 
 
 @cached
@@ -134,7 +133,7 @@ async def get_most_popular_movies(
     db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT link_id as item_id, item_name, year, COUNT(DISTINCT user_id) as users,
+        f"""SELECT link_id as item_id, movie_key, item_id as played_id, item_name, year, COUNT(DISTINCT user_id) as users,
                   COUNT(*) as plays,
                   MAX(started_at) as last_play
            FROM counted_plays
@@ -143,8 +142,7 @@ async def get_most_popular_movies(
            ORDER BY users DESC, plays DESC LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return await with_visible_links(db, scope, await cursor.fetchall(), "item_id")
 
 
 async def _with_series_posters(db: aiosqlite.Connection, scope: PlayScope, rows, name: str) -> list[dict]:
@@ -210,14 +208,13 @@ async def get_most_popular_shows(
 @cached
 async def get_recently_watched(db: aiosqlite.Connection, scope: PlayScope, limit: int = 5) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT link_id as item_id, item_name, series_name, series_id, season_number, episode_number,
+        f"""SELECT link_id as item_id, movie_key, item_id as played_id, item_name, series_name, series_id, season_number, episode_number,
                   item_type, year, user_name, started_at, server_id
            FROM counted_plays WHERE TRUE{scope.sql}
            ORDER BY started_at DESC, id DESC LIMIT ?""",
         [*scope.params, limit],
     )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return await with_visible_links(db, scope, await cursor.fetchall(), "item_id")
 
 
 @cached
@@ -431,12 +428,13 @@ async def get_user_plays_by_type(
 
 @cached
 async def get_user_most_watched(
-    db: aiosqlite.Connection, user_id: str, period: Period, limit: int = 10
+    db: aiosqlite.Connection, scope: PlayScope, user_id: str, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
         """WITH ranked AS (SELECT
                COALESCE(h.series_name, h.item_name) as title, h.series_name,
                COALESCE(NULLIF(h.series_id, ''), h.link_id) as fallback,
+               h.movie_key, h.item_id as played_id,
                COUNT(*) as plays,
                SUM(duration_seconds) as total_duration,
                MAX(started_at) as last_play
@@ -450,12 +448,11 @@ async def get_user_most_watched(
                                      AND h2.series_name = ranked.series_name
                                      AND NULLIF(h2.series_id, '') IS NOT NULL
                                    ORDER BY h2.started_at DESC LIMIT 1), fallback) as poster_id,
-                  plays, total_duration, last_play
+                  movie_key, played_id, plays, total_duration, last_play
            FROM ranked""",
         [user_id, *period.bounds, limit, user_id],
     )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return await with_visible_links(db, scope, await cursor.fetchall(), "poster_id")
 
 
 @cached
@@ -495,7 +492,7 @@ async def get_library_top_items(
         return await _with_series_posters(db, scope, await cursor.fetchall(), "title")
     else:
         cursor = await db.execute(
-            f"""SELECT item_name as title, link_id as poster_id,
+            f"""SELECT item_name as title, link_id as poster_id, movie_key, item_id as played_id,
                       COUNT(*) as plays,
                       SUM(duration_seconds) as total_duration,
                       COUNT(DISTINCT user_id) as users,
@@ -506,8 +503,7 @@ async def get_library_top_items(
                ORDER BY plays DESC LIMIT ?""",
             [item_type, *period.bounds, *scope.params, limit],
         )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    return await with_visible_links(db, scope, await cursor.fetchall(), "poster_id")
 
 
 @cached

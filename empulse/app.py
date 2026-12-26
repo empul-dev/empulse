@@ -109,7 +109,7 @@ async def _lifespan(app: FastAPI):
         validate_emby_url(configured)
     multiple = len(servers) > 1
     if multiple:
-        logger.warning("Support for several Emby servers is unfinished. Access restrictions per server are pending.")
+        logger.warning("Support for several Emby servers is unfinished.")
 
     await init_db()
     logger.info("Database initialized")

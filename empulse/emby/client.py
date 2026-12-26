@@ -537,12 +537,18 @@ class EmbyClient:
             include_item_types="Series",
         )
 
+    async def _refuse_other_server(self) -> None:
+        """Before a password is sent. Only with several servers, where someone chose this one."""
+        if self.pinned and self.server_id and (await self.public_info()).server_id != self.server_id:
+            raise UnknownServerError("The Emby server at this address changed. Restart Empulse.")
+
     async def authenticate_user(self, username: str, password: str) -> dict | None:
         """Authenticate a user against Emby via AuthenticateByName.
 
         Returns {"user_id": ..., "username": ..., "is_admin": bool, "server_id": ...} on success,
         None for bad credentials. Raises httpx exceptions on network/timeout errors.
         """
+        await self._refuse_other_server()
         auth_header = (
             'MediaBrowser Client="Empulse", Device="Server", '
             'DeviceId="empulse-auth", Version="1.0"'
@@ -563,7 +569,7 @@ class EmbyClient:
             "user_id": known.add_prefix(user["Id"]),
             "username": user["Name"],
             "is_admin": bool(user.get("Policy", {}).get("IsAdministrator", False)),
-            "server_id": user.get("ServerId") or data.get("ServerId"),
+            "server_id": self.server_id if self.pinned else user.get("ServerId") or data.get("ServerId"),
         }
 
     async def stop_session(self, session_id: str) -> bool:

@@ -69,7 +69,7 @@ async def two_servers(monkeypatch, sample_emby_session_data, request, tmp_path):
         monkeypatch.setattr(settings, "db_path", str(tmp_path / "history.db"))
         await init_db()
         try:
-            await users.upsert_user(get_db(), {
+            await users.upsert_user(get_db(), {"is_first_server": True,
                 "emby_user_id": "user1", "username": "North", "server_id": previous,
                 "is_admin": 0, "thumb_url": None, "last_seen": None,
             })
@@ -90,7 +90,7 @@ async def test_independent_streams_and_history(two_servers):
 
     app, streams, _, _ = two_servers
     db = get_db()
-    assert {lib["emby_library_id"] for lib in await libraries.get_all_libraries(db)} == {"3", "s2-3"}
+    assert {lib["emby_library_id"] for lib in await libraries.get_all_libraries(db, EVERYONE)} == {"3", "s2-3"}
     for user in ("user1", "s2-user1"):
         assert (await users.get_user(db, user))["presence"] == "present"
     streams.update(North=False, South=None)

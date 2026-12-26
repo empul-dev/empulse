@@ -12,9 +12,10 @@ from starlette.responses import Response
 
 from empulse.app import templates
 from empulse.database import get_db
-from empulse.db import libraries as libraries_db, review as review_db, users as users_db
-from empulse.web.servers import clients_for
-from empulse.web.deps import admin_only, display_tz, require_self_or_admin
+from empulse.db import libraries as libraries_db, review as review_db, servers as servers_db, users as users_db
+from empulse.play_scope import PlayScope
+from empulse.web.servers import clients_for, has_several_servers
+from empulse.web.deps import admin_only, display_tz, get_scope, require_self_or_admin
 
 logger = logging.getLogger("empulse.review")
 
@@ -55,25 +56,33 @@ async def review_banner(request: Request, db: aiosqlite.Connection) -> dict | No
 
 
 @router.get("/api/review-banner/posters")
-async def banner_posters(request: Request) -> list[str]:
+async def banner_posters(request: Request, scope: PlayScope = Depends(get_scope)) -> list[str]:
     """Loaded by the banner itself, so a closed one costs nothing."""
     tz = display_tz(request)
     year = _banner_year(tz)
-    return await review_db.get_top_posters(get_db(), year, _banner_user(request), tz) if year is not None else []
+    return await review_db.get_top_posters(get_db(), scope, year, tz) if year is not None else []
 
 
-async def _movie_ratings(request: Request, movies: list[dict]) -> dict[str, float]:
+async def _movie_ratings(request: Request, scope: PlayScope, movies: list[dict]) -> dict[str, float]:
     """Community ratings from Emby. The review also works without them."""
     if not movies:
         return {}
     ids = [movie["poster_id"] for movie in movies]
     ratings = {}
-    for client in clients_for(request):
+    for client in clients_for(request, scope):
         try:
             ratings.update(await client.get_movie_ratings(ids))
         except (httpx.HTTPError, ValueError) as e:
             logger.warning("Year in review without movie ratings from one server: %s", type(e).__name__)
     return ratings
+
+
+async def _server_name(request: Request, db: aiosqlite.Connection, user_id: str) -> str | None:
+    """The name of the server the user is on."""
+    if has_several_servers(request):
+        return await servers_db.get_name_of_user(db, user_id)
+    server = await libraries_db.get_server_info(db)
+    return server["server_name"] if server else None
 
 
 @router.get("/reviews", dependencies=[Depends(admin_only)])
@@ -101,7 +110,7 @@ async def review_page(request: Request, user_id: str, year: int | None = None):
 
 
 @router.get("/api/users/{user_id}/review")
-async def review_data(request: Request, user_id: str, year: int):
+async def review_data(request: Request, user_id: str, year: int, scope: PlayScope = Depends(get_scope)):
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
         return forbidden
     db = get_db()
@@ -109,15 +118,14 @@ async def review_data(request: Request, user_id: str, year: int):
     if year not in await review_db.get_review_years(db, user_id, tz):
         raise HTTPException(status_code=404)
     user = await users_db.get_user(db, user_id)
-    server = await libraries_db.get_server_info(db)
-    review = await review_db.get_year_review(db, user_id, year, tz)
+    review = await review_db.get_year_review(db, scope, user_id, year, tz)
     movies = review.pop("movies")
     if request.state.user.role != "admin":
         del review["hidden"]
     return review | {
-        **review_db.movie_highlights(movies, await _movie_ratings(request, movies)),
+        **review_db.movie_highlights(movies, await _movie_ratings(request, scope, movies)),
         "username": (user or {}).get("username") or "Unknown",
-        "server_name": server["server_name"] if server else None,
+        "server_name": await _server_name(request, db, user_id),
     }
 
 

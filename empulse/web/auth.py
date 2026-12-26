@@ -68,12 +68,15 @@ def verify_session_token(token: str, secret: str) -> SessionUser | None:
         return None
 
 
+LoginTarget = tuple[str, str]  # the chosen server, empty if there is only one, and the lower-case name
+
+
 class LoginRateLimiter:
     """In-memory rate limiter for login attempts (IP + account-level).
 
     Account-level protection is a real lockout, not just a rate limit: after
     `max_account_attempts` failures within `account_window_seconds` for a
-    given username — regardless of source IP — the account is locked for an
+    given username on a server — regardless of source IP — the account is locked for an
     escalating duration (`LOCK_DURATIONS`, indexed by repeat-offense count).
     """
 
@@ -91,48 +94,47 @@ class LoginRateLimiter:
         self.window = window_seconds
         self.max_account_attempts = max_account_attempts
         self.account_window = account_window_seconds
-        self._attempts: dict[str, list[float]] = defaultdict(list)
-        self._account_lockouts: dict[str, float] = {}
-        self._account_strikes: dict[str, int] = defaultdict(int)
+        self._attempts: dict[str | LoginTarget, list[float]] = defaultdict(list)
+        self._account_lockouts: dict[LoginTarget, float] = {}
+        self._account_strikes: dict[LoginTarget, int] = defaultdict(int)
 
-    def _key_limited(self, key: str, max_att: int, window: int) -> bool:
+    def _key_limited(self, key: str | LoginTarget, max_att: int, window: int) -> bool:
         now = time.time()
         self._attempts[key] = [t for t in self._attempts[key] if now - t < window]
         return len(self._attempts[key]) >= max_att
 
-    def is_limited(self, ip: str, username: str = "") -> bool:
+    def is_limited(self, ip: str, username: str = "", server: str = "") -> bool:
         now = time.time()
         if len(self._attempts) > self.MAX_TRACKED_KEYS:
             self._cleanup(now)
         if self._key_limited(f"ip:{ip}", self.max_attempts, self.window):
             return True
         if username:
-            locked_until = self._account_lockouts.get(username.lower())
+            locked_until = self._account_lockouts.get((server, username.lower()))
             if locked_until and now < locked_until:
                 return True
         return False
 
-    def record(self, ip: str, username: str = ""):
+    def record(self, ip: str, username: str = "", server: str = ""):
         now = time.time()
         self._attempts[f"ip:{ip}"].append(now)
         if username:
-            uname = username.lower()
-            key = f"user:{uname}"
-            self._attempts[key].append(now)
-            if self._key_limited(key, self.max_account_attempts, self.account_window):
-                strike = self._account_strikes[uname]
+            account = server, username.lower()
+            self._attempts[account].append(now)
+            if self._key_limited(account, self.max_account_attempts, self.account_window):
+                strike = self._account_strikes[account]
                 duration = self.LOCK_DURATIONS[min(strike, len(self.LOCK_DURATIONS) - 1)]
-                self._account_lockouts[uname] = now + duration
-                self._account_strikes[uname] = strike + 1
-                self._attempts[key] = []
+                self._account_lockouts[account] = now + duration
+                self._account_strikes[account] = strike + 1
+                self._attempts[account] = []
 
-    def reset(self, ip: str, username: str = ""):
+    def reset(self, ip: str, username: str = "", server: str = ""):
         self._attempts.pop(f"ip:{ip}", None)
         if username:
-            uname = username.lower()
-            self._attempts.pop(f"user:{uname}", None)
-            self._account_lockouts.pop(uname, None)
-            self._account_strikes.pop(uname, None)
+            account = server, username.lower()
+            self._attempts.pop(account, None)
+            self._account_lockouts.pop(account, None)
+            self._account_strikes.pop(account, None)
 
     def _cleanup(self, now: float):
         max_window = max(self.window, self.account_window)

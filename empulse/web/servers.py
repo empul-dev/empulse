@@ -4,6 +4,7 @@ from fastapi import Request
 
 from empulse.connections import Connections
 from empulse.emby.client import EmbyClient
+from empulse.play_scope import PlayScope
 
 
 def connections_of(request: Request) -> Connections | None:
@@ -25,8 +26,16 @@ def _by_number(request: Request) -> dict[int | None, EmbyClient]:
 
 
 def client_for(request: Request, owner_id: str) -> EmbyClient | None:
+    """Whether someone may see the ID is checked before, see require_visible."""
     servers = _by_number(request)
     return servers.get(None) or next((client for client in servers.values() if client.owns(owner_id)), None)
+
+
+def client_for_login(request: Request, key: str) -> EmbyClient | None:
+    """The only server that may see the password. None if there are several and none was chosen."""
+    if has_several_servers(request):
+        return connections_of(request).client_for_login(key)
+    return getattr(request.app.state, "emby_client", None)
 
 
 def client_for_server(request: Request, number: int | None) -> EmbyClient | None:
@@ -34,9 +43,14 @@ def client_for_server(request: Request, number: int | None) -> EmbyClient | None
     return servers.get(number, servers.get(None))
 
 
-def clients_for(request: Request) -> list[EmbyClient]:
+def may_see_server(scope: PlayScope, client: EmbyClient) -> bool:
+    return scope.is_everyone or client.owns(scope.user_id)
+
+
+def clients_for(request: Request, scope: PlayScope) -> list[EmbyClient]:
     """The servers a page asks. Those that are down would only delay the answers of the others."""
     clients = list(_by_number(request).values())
-    if len(clients) == 1:
+    if not has_several_servers(request):
         return clients
+    clients = [client for client in clients if may_see_server(scope, client)]
     return [client for client in clients if client.problem is None] or clients
