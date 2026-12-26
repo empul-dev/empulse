@@ -12,6 +12,10 @@ class UnknownServerError(ValueError):
     """Emby answered, but not in a way that shows which server it is."""
 
 
+class DuplicateServerError(UnknownServerError):
+    """Two configured addresses lead to servers with the same ID."""
+
+
 @dataclass(frozen=True)
 class EmbyServer:
     url: str

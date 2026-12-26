@@ -1,4 +1,3 @@
-import asyncio
 import logging
 from itertools import chain
 import re
@@ -11,7 +10,7 @@ from empulse.db import libraries as libraries_db, stats as stats_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.client import LIBRARY_ITEM_TYPES, DEFAULT_ITEM_TYPES
 from empulse.play_scope import PlayScope
-from empulse.web.servers import clients_for
+from empulse.web.servers import client_for, clients_for, gather_answers, has_several_servers
 
 logger = logging.getLogger("empulse.unwatched")
 
@@ -170,10 +169,15 @@ async def fetch_unwatched_items(
     matched_by_key: dict[tuple[str, object, str, str], dict] = {}
 
     try:
-        catalogs = await asyncio.gather(*(
+        if normalized_library_id:
+            owner = client_for(request, normalized_library_id)
+            if not owner:
+                raise ConnectionError("The server of this library is not connected")
+            clients = [owner]
+        catalogs = await gather_answers(
             emby_cache.get_catalog(client, normalized_search, normalized_library_id, library_scope["include_item_types"])
             for client in clients
-        ))
+        )
         for item in chain.from_iterable(catalogs):
             item_id = str(item.get("Id", "")).strip()
             name = (item.get("Name") or "").strip()
@@ -183,7 +187,7 @@ async def fetch_unwatched_items(
             if item_id and item_id in watched_ids:
                 continue
             # Across catalogs a name alone is not evidence that two movies are the same.
-            match_name = len(clients) == 1 or catalog_type == "Series"
+            match_name = not has_several_servers(request) or catalog_type == "Series"
             if match_name and name and _canonical_name(name) in watched_names:
                 continue
 

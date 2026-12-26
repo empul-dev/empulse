@@ -67,6 +67,16 @@ async def mark_and_log_out_removed_users(
     return True
 
 
+async def mark_users_of_disconnected_servers(db: aiosqlite.Connection, connected: list[str]) -> None:
+    """Nobody can say any more whether they exist. The sync of their server does, once it is back."""
+    marks = ", ".join("?" * len(connected))
+    await db.execute(
+        f"""UPDATE users SET presence = 'other_server'
+            WHERE presence <> 'other_server' AND server_id IS NOT NULL AND server_id NOT IN ({marks})""", connected,
+    )
+    await db.commit()
+
+
 async def set_user_enabled(db: aiosqlite.Connection, emby_user_id: str, enabled: bool):
     await db.execute(
         "UPDATE users SET enabled = ? WHERE emby_user_id = ?",

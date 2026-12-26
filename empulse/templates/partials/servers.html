@@ -1,0 +1,33 @@
+{% set labels = {
+    "connected": "Connected", "unreachable": "Unreachable", "refused": "Refused",
+    "disconnected": "No longer connected", "unclear": "Not answered yet",
+} %}
+<figure>
+<table>
+    <thead>
+        <tr><th>Name</th><th>Address</th><th>Version</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+        {% for s in servers %}
+        <tr>
+            <td>{{ s.name or "Unknown" }}</td>
+            <td>{{ s.address or "–" }}</td>
+            <td>{{ s.version or "–" }}</td>
+            <td>
+                <span class="server-state {{ s.state }}">{{ labels[s.state] }}</span>
+                {% if s.problem %}<br><small>{{ s.problem }}</small>{% endif %}
+            </td>
+            <td>
+                {% if s.position is not none %}
+                <button type="button" class="settings-btn settings-btn-secondary"
+                        hx-post="/api/servers/{{ s.position }}/test" hx-target="#servers" hx-disabled-elt="this">
+                    Test
+                </button>
+                {% if s.position == tested and s.state == "connected" %}<small class="success">Answered</small>{% endif %}
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</figure>

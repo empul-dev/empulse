@@ -71,11 +71,11 @@ One or more users that an admin has linked because they are the same human being
 _Avoid_: merged user, identity (used for movies and series)
 
 **Removed user**:
-A user whose Emby ID no longer exists in Emby while Empulse still holds their data. A user who is disabled in Emby is not removed, someone created again under the same name is a new user, and a user of another server is not removed either.
+A user who no longer exists on their server while Empulse still holds their data. Only that server can say so, and only while it is connected. A user who is disabled in Emby is not removed, someone created again under the same name is a new user, and a user of another server is not removed either.
 _Avoid_: deleted user (their data is still here), inactive user, orphan
 
 **User of another server**:
-A user who is gone from Emby together with everyone else known from the same server, because Empulse is now connected to a different one. Whether they were removed there is unknown.
+A user whose server is disconnected: it was taken out of the config, or its address now leads to a different one, so that everyone known from it is gone at once. Whether they were removed there is unknown, also if they were a removed user before. While a server is only unreachable, its users stay what they were.
 _Avoid_: removed user
 
 **Play scope**:

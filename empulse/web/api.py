@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
-from empulse.web.servers import client_for, client_for_server, clients_for
+from empulse.web.servers import client_for, client_for_server, clients_for, connections_of, gather_answers
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
@@ -467,10 +467,10 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
     """Serve an item image from Emby, falling back to a saved copy of any age."""
     cache = request.app.state.media_cache
     emby_client = client_for(request, item_id)
-    if not emby_client:
-        return _placeholder_response("no-store")
     saved = await cache.get_image(kind, item_id, width)
-    if saved and saved.fresh:
+    if not emby_client and not saved:
+        return _placeholder_response("no-store")
+    if saved and (saved.fresh or not emby_client):
         return _image_response(saved.content, saved.content_type)
 
     unreachable = False
@@ -611,9 +611,9 @@ async def recently_added(request: Request, limit: int = 10, item_type: str = "")
         )
     limit = max(1, min(limit, 20))
     try:
-        pages = await asyncio.gather(*(
+        pages = await gather_answers(
             emby_cache.get_recently_added(client, limit=limit, item_type=item_type) for client in clients
-        ))
+        )
         items = [item for page in pages for item in page]
         if len(pages) > 1:
             items.sort(key=lambda item: item.get("DateCreated") or "", reverse=True)
@@ -1032,35 +1032,16 @@ async def list_timezones():
     return JSONResponse(COMMON_TIMEZONES)
 
 
-@router.post("/test-connection", dependencies=[Depends(admin_only)])
-async def test_connection(request: Request):
-    emby_client = getattr(request.app.state, "emby_client", None)
-    if not emby_client:
-        from empulse.emby.client import EmbyClient
-
-        emby_client = EmbyClient(request.app.state.emby_server)
-
-    try:
-        info = await emby_client.get_server_info()
-        db = get_db()
-        from empulse.db.libraries import upsert_server_info
-
-        await upsert_server_info(
-            db,
-            {
-                "server_name": info.get("ServerName", ""),
-                "version": info.get("Version", ""),
-                "local_address": info.get("LocalAddress", ""),
-                "wan_address": info.get("WanAddress", ""),
-                "os": info.get("OperatingSystem", ""),
-            },
-        )
-        from markupsafe import escape
-
-        return f'<p class="success">Connected to {escape(info.get("ServerName", "Emby"))} v{escape(info.get("Version", "?"))}</p>'
-    except Exception as e:
-        logger.error(f"Connection test failed: {e}")
-        return '<p class="error">Connection failed. Check server logs for details.</p>'
+@router.post("/servers/{position}/test", dependencies=[Depends(admin_only)])
+async def test_connection(request: Request, position: int):
+    """The servers of the settings, after asking the one at this position in the config."""
+    connections = connections_of(request)
+    if not connections or not 0 <= position < len(connections.clients):
+        return Response(status_code=404)
+    await connections.test(position)
+    return templates.TemplateResponse(
+        request, "partials/servers.html", {"servers": await connections.status(), "tested": position}
+    )
 
 
 @router.delete("/users/{user_id}", dependencies=[Depends(admin_only)])

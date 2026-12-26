@@ -412,7 +412,7 @@ class TestMiddleware:
                         ("POST", "/api/update-check"),
                         ("GET", "/api/backup"),
                         ("POST", "/api/restore"),
-                        ("POST", "/api/test-connection"),
+                        ("POST", "/api/servers/0/test"),
                         ("DELETE", "/api/history/1"),
                         ("PUT", "/api/users/some-user/enabled"),
                     ]

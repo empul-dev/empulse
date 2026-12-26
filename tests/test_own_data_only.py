@@ -55,6 +55,7 @@ UNSEEN = [
 ]
 
 PATH_VALUES = {
+    "position": ["0"],
     "user_id": ["bob-id", "alice-id"],
     "item_id": ["secret-movie", "secret-series", "secret-episode", "movie", "episode", "unseen", "reused", "renamed"],
     "history_id": ["1", "101", "102"],

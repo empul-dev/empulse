@@ -28,6 +28,7 @@ LIBRARY_ITEM_TYPES = {
 DEFAULT_ITEM_TYPES = "Movie,Series,Audio"
 
 PLAYBACK_REPORTING_PAGE = 5000
+NOT_ASKED = "Emby has not answered yet."
 
 
 class PlaybackReportingError(Exception):
@@ -121,7 +122,8 @@ class EmbyClient:
 
     def __init__(self, server: EmbyServer, recognise: Recognise | None = None):
         """Without *recognise*, the IDs stay as they are."""
-        self.pinned = False
+        self.pinned = False  # once recognised, no other server is accepted at this address
+        self.problem: str | None = NOT_ASKED  # why it does not work right now, None if it does
         self.server_name = ""
         self.server_id = ""
         self._recognise = recognise
@@ -171,13 +173,29 @@ class EmbyClient:
             return ServerUsers([EmbyUser.model_validate(u).id for u in r.json()], is_complete=True)
 
         info = info or await self.public_info(timeout)
-        if self.pinned and self.server_id != info.server_id:
+        if self.pinned and self.server_id and self.server_id != info.server_id:
             raise UnknownServerError("The Emby server at this address changed. Restart Empulse.")
         self._known = await self._recognise(info.server_id, load_users)
         self.server_id = info.server_id
         self.server_name = info.server_name or info.server_id
         self._may_have_changed = False
         return self._known
+
+    def note_problem(self, error: Exception | None) -> None:
+        """Remember how the last request went. Safe to show to admins."""
+        if error is None:
+            self.problem = None
+        elif isinstance(error, UnknownServerError):
+            self.problem = str(error)
+        elif isinstance(error, httpx.HTTPStatusError):
+            status = error.response.status_code
+            self.problem = "Emby did not accept the API key." if status == 401 else f"Emby answered with status {status}."
+        elif isinstance(error, httpx.TimeoutException):
+            self.problem = "Emby did not answer in time."
+        elif isinstance(error, httpx.HTTPError):
+            self.problem = "Emby could not be reached."
+        else:
+            self.problem = "Emby sent an unexpected answer."
 
     def check_server_again(self) -> None:
         """Before the next ID is used, because after an outage another server can be at this address."""

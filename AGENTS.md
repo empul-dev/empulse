@@ -80,6 +80,8 @@ Three patterns:
 | `empulse/play_scope.py` | Whose plays someone may see; every statistics query takes it |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
 | `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |
+| `empulse/connections.py` | The configured Emby servers: which one each address leads to, their state, the connection test |
+| `empulse/returning_server.py` | New IDs for the earlier plays of a server that is connected together with the first one |
 | `empulse/removed_users.py` | Delete the data of users who no longer exist in Emby |
 | `empulse/safe_write.py` | Base for changes to recorded data: backup, own connection, no running plays |
 | `empulse/web/play_time.py` | Settings partials for the play time repair |

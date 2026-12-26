@@ -16,50 +16,24 @@
     </div>
 
     <div class="settings-grid">
-        <div class="chart-card">
+        <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
-                <span class="chart-title">Emby Server</span>
-                <span class="chart-desc">Connection details for your Emby media server.</span>
+                <span class="chart-title">Emby Servers</span>
+                <span class="chart-desc">Asked for active streams every {{ settings.poll_interval }} s.</span>
             </div>
-            <div class="settings-card-body">
-                <form hx-post="/api/test-connection" hx-target="#connection-result" hx-swap="innerHTML">
-                    <div class="settings-field-grid">
-                        <div class="settings-field">
-                            <label class="settings-label">URL</label>
-                            <input type="text" name="emby_url" value="{{ settings.emby_url }}" readonly class="settings-input">
-                        </div>
-                        <div class="settings-field">
-                            <label class="settings-label">API Key</label>
-                            <input type="text" name="emby_api_key" value="{{ '••••••••' if settings.has_api_key else '' }}" readonly class="settings-input">
-                        </div>
-                    </div>
-                    <div class="settings-actions">
-                        <button type="submit" class="settings-btn settings-btn-primary">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                            Test Connection
-                        </button>
-                    </div>
-                    <div id="connection-result"></div>
-                </form>
+            <div class="settings-card-body" id="servers">
+                {% include "partials/servers.html" %}
             </div>
         </div>
 
-        {% if server_info %}
-        <div class="chart-card">
+        {% if server_info and servers | length == 1 %}
+        <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
                 <span class="chart-title">Server Info</span>
                 <span class="chart-desc">Details reported by the connected Emby instance.</span>
             </div>
             <div class="settings-card-body">
                 <div class="settings-info-grid">
-                    <div class="settings-info-item">
-                        <span class="settings-info-label">Server Name</span>
-                        <span class="settings-info-value">{{ server_info.server_name or "N/A" }}</span>
-                    </div>
-                    <div class="settings-info-item">
-                        <span class="settings-info-label">Version</span>
-                        <span class="settings-info-value">{{ server_info.version or "N/A" }}</span>
-                    </div>
                     <div class="settings-info-item">
                         <span class="settings-info-label">Operating System</span>
                         <span class="settings-info-value">{{ server_info.os or "N/A" }}</span>
@@ -76,10 +50,6 @@
                         <span class="settings-info-value">{{ server_info.wan_address }}</span>
                     </div>
                     {% endif %}
-                    <div class="settings-info-item">
-                        <span class="settings-info-label">Poll Interval</span>
-                        <span class="settings-info-value">{{ settings.poll_interval }}s</span>
-                    </div>
                 </div>
             </div>
         </div>

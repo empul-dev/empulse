@@ -11,7 +11,7 @@ import httpx
 
 from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
-from empulse.web.servers import client_for
+from empulse.web.servers import client_for, connections_of, has_several_servers
 from empulse.app import templates
 from empulse.config import settings
 from empulse.emby.server import UnknownServerError
@@ -62,7 +62,8 @@ async def users_page(request: Request, sort_by: str = "plays", sort_order: str =
     # After a return to the earlier server, users of the other one stay, but they came later.
     first = {u["presence"]: u["id"] for u in sorted(all_users, key=lambda u: u["id"], reverse=True)}
     return templates.TemplateResponse(request, "users.html", {
-        "server_changed": "other_server" in first and first["other_server"] < first.get("present", math.inf),
+        # With several servers, the settings show which one is not connected any more
+        "server_changed": not has_several_servers(request) and "other_server" in first and first["other_server"] < first.get("present", math.inf),
         "active": "users", "users": user_list,
         "names_in_emby": {(u.username or "").casefold() for u in user_list if u.presence == "present"},
         "sort_by": sort_by, "sort_order": sort_order,
@@ -539,31 +540,25 @@ async def logout(request: Request):
 class SettingsView:
     """Whitelist of settings safe to expose to the settings template (I-2).
 
-    Never carries secrets (secret_key, emby_api_key, auth_password) —
-    the API key is reduced to a boolean so the template can show a mask without
-    the value ever reaching the render context."""
-    emby_url: str
+    Never carries secrets (secret_key, emby_api_key, auth_password)."""
     poll_interval: int
-    has_api_key: bool
 
     @classmethod
     def from_settings(cls) -> "SettingsView":
-        return cls(
-            emby_url=settings.emby_url,
-            poll_interval=settings.poll_interval,
-            has_api_key=bool(settings.emby_api_key),
-        )
+        return cls(poll_interval=settings.poll_interval)
 
 
 @router.get("/settings", dependencies=[Depends(admin_only)])
 async def settings_page(request: Request):
     db = get_db()
     server_info = await libraries_db.get_server_info(db)
+    connections = connections_of(request)
     update_checker = getattr(request.app.state, "update_checker", None)
     update_info = update_checker.info if update_checker else None
     return templates.TemplateResponse(request, "settings.html", {
         "active": "settings",
         "settings": SettingsView.from_settings(), "server_info": server_info,
+        "servers": await connections.status() if connections else [],
         "update_info": update_info,
         "update_check_enabled": bool(update_checker),
     })

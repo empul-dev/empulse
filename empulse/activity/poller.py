@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 
 from empulse.config import settings
 from empulse.emby.client import EmbyClient, LIBRARY_ITEM_TYPES
@@ -10,6 +11,7 @@ logger = logging.getLogger("empulse.poller")
 
 
 METADATA_SYNC_INTERVAL = 3600  # Re-sync libraries/users every hour
+METADATA_RETRY_INTERVAL = 300
 
 
 class SessionPoller:
@@ -21,7 +23,8 @@ class SessionPoller:
         self.processor = processor
         self.ws_manager = ws_manager
         self._poll_event = asyncio.Event()
-        self._last_metadata_sync = 0.0
+        self._next_metadata_sync = 0.0
+        self._is_metadata_synced = False
 
     async def trigger_poll(self):
         """Trigger an immediate poll (called from WebSocket listener)."""
@@ -29,22 +32,21 @@ class SessionPoller:
 
     async def run(self):
         """Main polling loop."""
-        import time
         logger.info(f"Poller starting (interval: {settings.poll_interval}s)")
         await self._sync_metadata()
-        self._last_metadata_sync = time.monotonic()
 
         while True:
+            was_working = self.client.problem is None
             try:
                 await self._poll()
                 await self.ws_manager.broadcast("now-playing")
             except Exception as e:
                 logger.error(f"Poll error: {e}")
 
-            # Periodic metadata re-sync
-            if time.monotonic() - self._last_metadata_sync >= METADATA_SYNC_INTERVAL:
-                await self._sync_metadata()
-                self._last_metadata_sync = time.monotonic()
+            if self.client.problem is None:
+                missed = not was_working and not self._is_metadata_synced  # it was down when it was due
+                if missed or time.monotonic() >= self._next_metadata_sync:
+                    await self._sync_metadata()
 
             # Wait for either the interval or an immediate trigger
             try:
@@ -59,29 +61,23 @@ class SessionPoller:
     async def _poll(self):
         try:
             sessions = await self.client.get_sessions()
-        except Exception:
+        except Exception as error:
+            self.client.note_problem(error)
             self.client.check_server_again()
             raise
+        self.client.note_problem(None)
         await self.processor.process_sessions(sessions)
 
     async def _sync_metadata(self):
-        """Sync users and libraries from Emby on startup."""
+        """Sync server details, users and libraries from Emby."""
+        self._is_metadata_synced = False
+        self._next_metadata_sync = time.monotonic() + METADATA_RETRY_INTERVAL
         try:
+            from empulse.connections import sync_details
             from empulse.database import get_db
             from empulse.db import users as users_db, libraries as libraries_db, servers as servers_db
 
             db = get_db()
-
-            # Sync server info
-            if self.first:  # Settings still shows only the first server
-                info = await self.client.get_server_info()
-                await libraries_db.upsert_server_info(db, {
-                    "server_name": info.get("ServerName", ""),
-                    "version": info.get("Version", ""),
-                    "local_address": info.get("LocalAddress", ""),
-                    "wan_address": info.get("WanAddress", ""),
-                    "os": info.get("OperatingSystem", ""),
-                })
 
             # Sync users
             emby_users = await self.client.get_users()
@@ -98,6 +94,9 @@ class SessionPoller:
                     "last_seen": None,
                     "server_id": u.server_id,
                 })
+
+            # After the users, which show which server it is
+            await sync_details(db, self.client, is_first=self.first)
 
             # Imported plays and those of new users can be older than their user here
             await servers_db.assign_plays(db)
@@ -124,6 +123,8 @@ class SessionPoller:
                     "server_id": lib.server_number,
                 })
 
+            self._is_metadata_synced = True
+            self._next_metadata_sync = time.monotonic() + METADATA_SYNC_INTERVAL
             logger.info(f"Metadata synced: {len(emby_users)} users, {len(libs)} libraries")
         except Exception as e:
             logger.error(f"Metadata sync failed: {e}")
