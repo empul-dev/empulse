@@ -37,7 +37,7 @@ def two(embys, start):  # noqa: F811
         async with start("North", "South") as admin, another_browser(admin.app) as ben:
             await synced("ann", "s2-ben")
             await enable(admin, "s2-ben")
-            assert await sign_in(ben, "South", "ben", "South-ben") == "/"
+            assert await sign_in(ben, "ben", "South-ben") == "/"
             yield admin, ben
     return two
 
@@ -66,7 +66,7 @@ async def test_no_route_tells_about_another_server(embys, two, monkeypatch, own,
         await synced("sam", "s2-sam")
         await enable(admin, "sam")
         await enable(admin, "s2-sam")
-        assert await sign_in(viewer, own, "sam", f"{own}-sam") == "/"
+        assert await sign_in(viewer, "sam", f"{own}-sam") == "/"
         await identified("42", "s2-43")
         await libraries_synced()
         await streaming(admin, "Film North", "Film South")
@@ -117,7 +117,7 @@ async def test_server_that_was_taken_out_of_the_config_stays_closed(embys, two, 
             await admin.get(url)
         await enable(admin, "s2-sam")
     async with start("South") as admin, another_browser(admin.app) as sam:
-        assert await sign_in(sam, "", "sam", "South-sam") == "/"
+        assert await sign_in(sam, "sam", "South-sam") == "/"
         assert (await admin.get("/api/img/backdrop/42")).text == "North"  # the saved copy
         for url in NORTH_ONLY:
             assert (await sam.get(url)).status_code == 403, url

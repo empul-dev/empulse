@@ -72,7 +72,7 @@ async def test_a_linked_user_sees_both_servers_on_every_route_until_unlinked(two
     async with two() as (admin, _), another_browser(admin.app) as sam:
         await synced("sam", "s2-sam")
         await enable(admin, "s2-sam")
-        assert await sign_in(sam, "South", "sam", "South-sam") == "/"
+        assert await sign_in(sam, "sam", "South-sam") == "/"
         await identified("42", "s2-43")
         await libraries_synced()
         await add_plays_of_sam()
@@ -277,7 +277,7 @@ async def test_a_missing_user_opens_no_server_while_another_one_is_down(embys, s
     async with start("North", "South", "West") as admin, another_browser(admin.app) as ben:
         await synced("sam", "s2-ben")
         await enable(admin, "s2-ben")
-        assert await sign_in(ben, "South", "ben", "South-ben") == "/"
+        assert await sign_in(ben, "ben", "South-ben") == "/"
         await link(admin, "sam", "s2-ben")
         assert (await ben.get("/item/42")).status_code == 200
         north = admin.app.state.connections.clients[0]

@@ -313,9 +313,7 @@ async def test_equal_names_have_the_same_number_everywhere(embys, start):  # noq
     embys["South"].name = "North"
     async with start("North", "South"):
         await synced("ann", "s2-ben")
-    async with start("South", "North") as admin, another_browser(admin.app) as browser:  # another order in the config
+    async with start("South", "North") as admin:  # another order in the config
         await synced("ann", "s2-ben")
         settings = (await admin.get("/settings")).text
         assert re.findall(r"<td>(Cinema[^<]*)</td>", settings) == ["Cinema North (2)", "Cinema North (1)"]
-        offered = re.findall(r"<option[^>]*>(Cinema[^<]*)</option>", (await browser.get("/login")).text)
-        assert offered == ["Cinema North (2)", "Cinema North (1)"]

@@ -1,14 +1,18 @@
+import asyncio
 import base64
 import hashlib
 import hmac
 import secrets
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
+
+from empulse.db.users import name_key
 
 COOKIE_NAME = "empulse_session"
 SESSION_MAX_AGE = 7 * 24 * 3600  # 7 days
@@ -68,7 +72,7 @@ def verify_session_token(token: str, secret: str) -> SessionUser | None:
         return None
 
 
-LoginTarget = tuple[str, str]  # the chosen server, empty if there is only one, and the lower-case name
+LoginTarget = tuple[int | None, str]  # the position of the server in the config, None without any, and the name_key
 
 
 class LoginRateLimiter:
@@ -78,6 +82,7 @@ class LoginRateLimiter:
     `max_account_attempts` failures within `account_window_seconds` for a
     given username on a server — regardless of source IP — the account is locked for an
     escalating duration (`LOCK_DURATIONS`, indexed by repeat-offense count).
+    A password that another server accepted is a failure as well, see `record_accepted_elsewhere`.
     """
 
     MAX_TRACKED_KEYS = 10_000
@@ -97,29 +102,52 @@ class LoginRateLimiter:
         self._attempts: dict[str | LoginTarget, list[float]] = defaultdict(list)
         self._account_lockouts: dict[LoginTarget, float] = {}
         self._account_strikes: dict[LoginTarget, int] = defaultdict(int)
+        self._salt = secrets.token_bytes(32)  # new with each start
+        self._accepted_elsewhere: set[tuple[int, bytes]] = set()
 
     def _key_limited(self, key: str | LoginTarget, max_att: int, window: int) -> bool:
         now = time.time()
         self._attempts[key] = [t for t in self._attempts[key] if now - t < window]
         return len(self._attempts[key]) >= max_att
 
-    def is_limited(self, ip: str, username: str = "", server: str = "") -> bool:
+    def is_limited(self, ip: str, username: str = "", server: int | None = None) -> bool:
         now = time.time()
         if len(self._attempts) > self.MAX_TRACKED_KEYS:
             self._cleanup(now)
         if self._key_limited(f"ip:{ip}", self.max_attempts, self.window):
             return True
         if username:
-            locked_until = self._account_lockouts.get((server, username.lower()))
+            locked_until = self._account_lockouts.get((server, name_key(username)))
             if locked_until and now < locked_until:
                 return True
         return False
 
-    def record(self, ip: str, username: str = "", server: str = ""):
+    def record(self, ip: str, username: str = "", servers: Iterable[int | None] = (None,)):
+        """One failed attempt. *servers* also has those without this name: a lock must not tell where it exists."""
+        self._attempts[f"ip:{ip}"].append(time.time())
+        self._record_account(username, servers)
+
+    async def record_accepted_elsewhere(self, username: str, password: str, servers: Iterable[int]):
+        """One attempt on the servers that did not accept a password another one did.
+
+        Otherwise someone could guess the password of an equal name by changing their own. The same
+        password counts once, so that signing in often locks nobody."""
+        servers = list(servers)
+        if not servers:
+            return
+        # Slow on purpose, so that nobody can find out the password from it. In a thread, or all requests would wait
+        tried = await asyncio.to_thread(
+            hashlib.scrypt, f"{name_key(username)}\n{password}".encode(), salt=self._salt, n=2**14, r=8, p=1)
+        new = [server for server in servers if (server, tried) not in self._accepted_elsewhere]
+        if len(self._accepted_elsewhere) > self.MAX_TRACKED_KEYS:
+            self._accepted_elsewhere.clear()
+        self._accepted_elsewhere.update((server, tried) for server in new)
+        self._record_account(username, new)
+
+    def _record_account(self, username: str, servers: Iterable[int | None]):
         now = time.time()
-        self._attempts[f"ip:{ip}"].append(now)
-        if username:
-            account = server, username.lower()
+        for server in servers if username else ():
+            account = server, name_key(username)
             self._attempts[account].append(now)
             if self._key_limited(account, self.max_account_attempts, self.account_window):
                 strike = self._account_strikes[account]
@@ -128,10 +156,13 @@ class LoginRateLimiter:
                 self._account_strikes[account] = strike + 1
                 self._attempts[account] = []
 
-    def reset(self, ip: str, username: str = "", server: str = ""):
+    def reset(self, ip: str, username: str = "", server: int | None = None):
         self._attempts.pop(f"ip:{ip}", None)
-        if username:
-            account = server, username.lower()
+        self.reset_account(username, [server])
+
+    def reset_account(self, username: str, servers: Iterable[int | None]):
+        for server in servers if username else ():
+            account = server, name_key(username)
             self._attempts.pop(account, None)
             self._account_lockouts.pop(account, None)
             self._account_strikes.pop(account, None)

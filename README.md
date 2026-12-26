@@ -58,9 +58,9 @@ Add a numbered address and key for every further server, then `_3` and so on:
 
 Choose between all servers and a single one in the navigation. A movie or series that is on several servers counts as one title.
 
-The admins of the first server are the admins of Empulse. Everyone else signs in to their own server and sees nothing of the others. If you take a server out of the settings, its plays stay.
+The admins of the first server are the admins of Empulse. Everyone else sees only the servers they have a user on. If you take a server out of the settings, its plays stay.
 
-If someone has a user on more than one server, link these users under "Settings". They then count as one person and see their plays from all their servers, whichever they sign in to.
+If someone has a user on more than one server, link these users under "Settings". They then count as one person and see their plays from all their servers, whichever password they use.
 
 ## Import earlier plays
 
