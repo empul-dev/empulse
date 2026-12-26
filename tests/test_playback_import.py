@@ -489,8 +489,8 @@ class TestImport:
             "Id": "s", "UserId": "ann", "DeviceId": "d", "NowPlayingItem": {"Id": "1", "Name": "Some Movie"},
             "PlayState": {"PositionTicks": 18_000_000_000}})
         processor = ActivityProcessor(sessions, lambda: live)
-        await processor.process_sessions([session], None)
-        await processor.process_sessions([], None)
+        await processor.process_sessions([session])
+        await processor.process_sessions([])
         first, second = await plays(live)
         assert first["duration_seconds"] == 1800 and second["duration_seconds"] == 0
 

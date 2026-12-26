@@ -479,11 +479,11 @@ async def test_a_repaired_play_continues_from_the_repaired_value(live, repair, s
         PlayState={"PositionTicks": 5000 * 10**7, "IsPaused": False})
     processor = ActivityProcessor(sessions, lambda: live)
 
-    await processor.process_sessions([playing], None)
+    await processor.process_sessions([playing])
     assert (await repair.undo(done.id)).skipped == 1  # running
     [session] = sessions.get_all_sessions()
     session["active_seconds"] = 100.0
-    await processor.process_sessions([], None)
+    await processor.process_sessions([])
 
     assert await counted(live, play) == pytest.approx(500, abs=2)
     assert (await repair.undo(done.id)).skipped == 1  # changed since

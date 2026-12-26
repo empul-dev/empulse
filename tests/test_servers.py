@@ -16,6 +16,7 @@ from empulse.emby.client import EmbyClient, EmbyImageError
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
 from empulse.playback_import import PlaybackImport
 from tests.test_play_time_repair import live, sessions  # noqa: F401
+from tests.test_web import client as web  # noqa: F401
 
 
 def answers(*user_ids, is_complete=True):
@@ -37,7 +38,7 @@ async def rows(db, sql):
 
 
 class TestRecognise:
-    async def test_first_server_of_a_new_database_keeps_its_ids(self, db):
+    async def test_server_of_a_new_database_keeps_its_ids(self, db):
         assert await servers_db.recognise(db, "A", answers("ann")) == KnownServer(1, "")
 
     async def test_further_servers_get_a_prefix_that_stays(self, db):
@@ -55,7 +56,7 @@ class TestRecognise:
 
         async def fail():
             raise AssertionError("asked")
-        assert (await servers_db.recognise(db, "A", fail)).id == 1
+        assert (await servers_db.recognise(db, "A", fail)).number == 1
 
     async def test_users_from_before_server_ids_were_stored_show_the_known_server(self, db):
         await add_user(db, "ann")
@@ -78,6 +79,21 @@ class TestRecognise:
         assert await servers_db.recognise(db, "new", answers(raw)) == before
         assert await rows(db, f"SELECT server_id FROM users WHERE emby_user_id = '{stored}'") == [("new",)]
         assert await rows(db, "SELECT COUNT(*) FROM servers") == [(2,)]
+
+    @pytest.mark.parametrize("known_server", [None, "A"])
+    async def test_someone_new_is_no_proof_while_emby_does_not_list_its_users(self, db, known_server):
+        """It can be the known server with a new ID as well as another one."""
+        if known_server:
+            await servers_db.recognise(db, known_server, answers("ann"))
+        await add_user(db, "ann", known_server)
+        before = await rows(db, "SELECT * FROM servers")
+        with pytest.raises(UnknownServerError):
+            await servers_db.recognise(db, "new", answers("zoe", is_complete=False))
+        assert await rows(db, "SELECT * FROM servers") == before
+        assert await servers_db.recognise(db, "new", answers("ann", is_complete=False)) == KnownServer(1, "")
+
+    async def test_first_login_in_a_new_database_is_enough(self, db):
+        assert await servers_db.recognise(db, "A", answers("zoe", is_complete=False)) == KnownServer(1, "")
 
     async def test_without_users_nothing_is_decided(self, db):
         with pytest.raises(UnknownServerError):
@@ -267,9 +283,9 @@ class TestIdsOfAFurtherServer:
         assert (await further.get_user_image("s2-zoe", 80)).content == b"poster"
         assert [path for path, _ in emby.requests[-2:]] == ["/Items/10/Images/Primary", "/Users/zoe/Images/Primary"]
 
-    @pytest.mark.parametrize("is_first, foreign", [(False, "10"), (False, "s3-10"), (False, "s22-10"), (True, "s2-10")])
-    async def test_emby_is_not_asked_for_ids_of_another_server(self, db, emby, is_first, foreign):
-        if not is_first:
+    @pytest.mark.parametrize("has_prefix, foreign", [(True, "10"), (True, "s3-10"), (True, "s22-10"), (False, "s2-10")])
+    async def test_emby_is_not_asked_for_ids_of_another_server(self, db, emby, has_prefix, foreign):
+        if has_prefix:
             await servers_db.recognise(db, "A", answers("ann"))
             await add_user(db, "ann", "A")
         client = await connect(db, emby)
@@ -283,10 +299,10 @@ class TestIdsOfAFurtherServer:
 
 
 class TestConnection:
-    async def test_ids_of_the_first_server_stay_as_they_are(self, db, emby):
+    async def test_ids_of_a_server_without_prefix_stay_as_they_are(self, db, emby):
         client = await connect(db, emby)
         assert await client.get_item("10") == MOVIE
-        assert client.server_id == 1
+        assert (await client.get_sessions())[0].server_number == 1
 
     async def test_nothing_is_decided_while_emby_is_unreachable(self, db, emby):
         client = await connect(db, emby)
@@ -295,20 +311,22 @@ class TestConnection:
             await client.get_sessions()
         with pytest.raises(EmbyImageError):
             await client.get_item_image("10", "Primary", 80, retries=0)
-        assert (client.server_id, await rows(db, "SELECT * FROM servers")) == (None, [])
+        assert await rows(db, "SELECT * FROM servers") == []
         emby.down = False
         assert (await client.get_sessions())[0].user_id == "zoe"
 
     @pytest.mark.parametrize("api_key", ["", "rejected"])
-    @pytest.mark.parametrize("known", ["zoe", "ann"])
-    async def test_login_while_emby_does_not_list_its_users(self, db, emby, api_key, known):
-        """A user who is new does not make it another server."""
-        await add_user(db, known)
+    async def test_login_while_emby_does_not_list_its_users(self, db, emby, api_key):
+        """Someone new has to wait until the server is known, by a known user or a working key."""
+        await add_user(db, "ann")
         emby.rejects_key = True
         client = await connect(db, emby, api_key)
-        assert (await client.authenticate_user("Zoe", "x"))["user_id"] == "zoe"
+        with pytest.raises(UnknownServerError):
+            await client.authenticate_user("Zoe", "x")
         emby.user = "ann"
         assert (await client.authenticate_user("Ann", "x"))["user_id"] == "ann"
+        emby.user = "zoe"
+        assert (await client.authenticate_user("Zoe", "x"))["user_id"] == "zoe"
 
     async def test_new_server_id_is_noticed_before_users_are_compared(self, db, further, emby):
         """Deleting a removed user stores the server IDs of all users."""
@@ -365,3 +383,17 @@ async def test_import_records_the_server(live, sessions, emby, tmp_path):  # noq
     assert await rows(live, "SELECT user_id, item_id, item_name, year, server_id FROM history") == [
         ("s2-zoe", "s2-10", "Heat", None, 2)]
     await client.close()
+
+
+@pytest.mark.parametrize("password, location", [("x", "/login?error=unknown_server"), ("testpass", "/")])
+async def test_login_on_an_unknown_server(web, monkeypatch, password, location):  # noqa: F811
+    monkeypatch.setattr("empulse.web.router.settings.auth_password", "testpass")
+    web._test_app.state.emby_client = AsyncMock()
+    web._test_app.state.emby_client.authenticate_user.side_effect = UnknownServerError("which one?")
+    answer = await web.post(
+        "/login", data={"username": "Zoe", "password": password}, headers={"origin": "http://test"},
+        follow_redirects=False)
+    assert answer.headers["location"] == location
+    if location != "/":
+        web.cookies.clear()
+        assert "EMBY_API_KEY" in (await web.get(location)).text

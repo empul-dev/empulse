@@ -8,6 +8,6 @@ Two Emby servers give the same item, series and library IDs to different things.
 - Every server whose users were known before the update has no prefix, because its recorded plays have none. Two of them can still share item IDs, as before.
 - `history.server_id` exists for filtering, not for telling IDs apart. It holds the number, which stays when Emby's ID changes. `users.server_id` holds Emby's ID, as it did before.
 - A play whose user's server is unknown stays without one instead of being guessed.
-- While Emby does not list its users, because the API key is missing or wrong, a new user who logs in is not taken as proof of another server.
+- While Emby does not list its users, because the API key is missing or wrong, someone new who logs in could be on the known server or on another one. Nothing is stored and that login is refused, because a wrong decision would be permanent. A known user or a working key settles it.
 - Until Emby has answered once, no ID is taken from or sent to it. Otherwise plays of a further server could be recorded without their prefix.
 - API keys and the configured addresses never go into the database, because backups contain it.

@@ -59,7 +59,7 @@ class SessionPoller:
         except Exception:
             self.client.check_server_again()
             raise
-        await self.processor.process_sessions(sessions, self.client.server_id)
+        await self.processor.process_sessions(sessions)
 
     async def _sync_metadata(self):
         """Sync users and libraries from Emby on startup."""
@@ -115,7 +115,7 @@ class SessionPoller:
                     "library_type": lib.collection_type or "unknown",
                     "item_count": count,
                     "child_count": child_count,
-                    "server_id": self.client.server_id,
+                    "server_id": lib.server_number,
                 })
 
             logger.info(f"Metadata synced: {len(emby_users)} users, {len(libs)} libraries")

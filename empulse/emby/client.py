@@ -110,7 +110,7 @@ Recognise = Callable[[str, Callable[[], Awaitable[ServerUsers]]], Awaitable[Know
 _ITEM_IDS = ("Id", "SeriesId", "SeasonId", "ParentId")
 
 
-def _own_item(known: KnownServer, item: dict) -> dict:
+def _with_prefixes(known: KnownServer, item: dict) -> dict:
     if not known.id_prefix:
         return item
     return item | {key: known.add_prefix(str(item[key])) for key in _ITEM_IDS if item.get(key)}
@@ -142,13 +142,8 @@ class EmbyClient:
                 self.base_url,
             )
 
-    @property
-    def server_id(self) -> int | None:
-        """The number of the server in the database, None until Emby could be asked."""
-        return self._known.id if self._known else None
-
     async def recognise(self, user_id: str = "", timeout: float | None = None) -> KnownServer:
-        """Ask Emby which server it is. *user_id* is a user it is known to have, in Emby's own form."""
+        """Ask Emby which server it is. *user_id* is a user it is known to have, without a prefix."""
         if self._recognise is None:
             return self._known
         timeout = timeout or httpx.USE_CLIENT_DEFAULT
@@ -191,6 +186,7 @@ class EmbyClient:
         data = r.json()
         sessions = [EmbySessionInfo(**s) for s in data]
         for session in sessions:
+            session.server_number = known.number
             session.user_id = known.add_prefix(session.user_id)
             if item := session.now_playing_item:
                 item.id = known.add_prefix(item.id)
@@ -216,6 +212,7 @@ class EmbyClient:
         libraries = [EmbyLibrary(**lib) for lib in data]
         for library in libraries:
             library.id = known.add_prefix(library.id)
+            library.server_number = known.number
         return libraries
 
     async def get_library_item_count(self, library_id: str, item_types: str = "") -> int:
@@ -252,7 +249,7 @@ class EmbyClient:
         items = r.json().get("Items", [])
         if not items:
             return {}
-        return _own_item(known, items[0])
+        return _with_prefixes(known, items[0])
 
     async def get_item_image(
         self, item_id: str, kind: str, width: int, *, retries: int = 1, timeout: float = 10
@@ -312,7 +309,7 @@ class EmbyClient:
         }
         r = await self._client.get(f"{self.base_url}/Items", params=params)
         r.raise_for_status()
-        return [_own_item(known, i) for i in r.json().get("Items", [])]
+        return [_with_prefixes(known, i) for i in r.json().get("Items", [])]
 
     _IDENTITY_FIELDS = "ProviderIds,ProductionYear,RunTimeTicks,SeriesId"
 
@@ -334,7 +331,7 @@ class EmbyClient:
             )
             r.raise_for_status()
             page = r.json().get("Items", [])
-            movies += [_own_item(known, i) for i in page]
+            movies += [_with_prefixes(known, i) for i in page]
             if len(page) < page_size:
                 return movies
 
@@ -371,7 +368,7 @@ class EmbyClient:
             )
             r.raise_for_status()
             items += [
-                _own_item(known, i) for i in r.json().get("Items", []) if item_type in (None, i.get("Type"))
+                _with_prefixes(known, i) for i in r.json().get("Items", []) if item_type in (None, i.get("Type"))
             ]
         return items
 
@@ -398,6 +395,7 @@ class EmbyClient:
             )
             for values in page:
                 row = PlaybackReportingRow.model_validate(values)
+                row.server_number = known.number
                 row.user_id = known.add_prefix(row.user_id)
                 row.item_id = known.add_prefix(row.item_id)
                 rows.append(row)
@@ -469,7 +467,7 @@ class EmbyClient:
         r.raise_for_status()
         data = r.json()
         return {
-            "items": [_own_item(known, i) for i in data.get("Items", [])],
+            "items": [_with_prefixes(known, i) for i in data.get("Items", [])],
             "total": data.get("TotalRecordCount", 0),
         }
 

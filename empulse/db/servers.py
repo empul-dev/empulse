@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 
 import aiosqlite
 
-from empulse.emby.server import KnownServer, ServerUsers, UnknownServerError
+from empulse.emby.server import PREFIX_FORMAT, KnownServer, ServerUsers, UnknownServerError
 
 logger = logging.getLogger("empulse.servers")
 
@@ -16,7 +16,8 @@ async def recognise(
     """The server with this ID, which is added if it is new.
 
     Only an unknown server is asked for its users: one with users of a known server is that
-    server, which got a new ID, such as by a new installation.
+    server, which got a new ID, such as by a new installation. Raises UnknownServerError if its
+    users do not settle that, because what is decided here stays.
     """
     known = await _find(db, emby_id)
     if known:
@@ -37,19 +38,18 @@ async def recognise(
             return server
 
     # Users can also be known from before the ID of their server was stored
-    earlier = {user_id for server_id, user_id in users if server_id is None}
-    if earlier:
-        # Someone new who logs in is no proof of another server
-        is_further = found.is_complete and earlier.isdisjoint(found.ids)
-    else:
-        is_further = bool(servers)
+    has_earlier_users = any((None, user_id) in users for user_id in found.ids)
+    is_further = bool(servers or users) and not has_earlier_users
+    if is_further and not found.is_complete:
+        # Someone new who logs in can be on the known server as well
+        raise UnknownServerError("Emby does not list its users, so its server cannot be recognised. Check EMBY_API_KEY.")
     # One statement, because several requests can meet a new server at the same time
     await db.execute(
         """INSERT OR IGNORE INTO servers (id, emby_id, id_prefix)
-           SELECT number, :emby_id, CASE WHEN :is_further THEN 's' || number || '-' ELSE '' END
+           SELECT number, :emby_id, CASE WHEN :is_further THEN printf(:prefix, number) ELSE '' END
            FROM (SELECT MAX(COALESCE(MAX(id), 0) + 1, CASE WHEN :is_further THEN 2 ELSE 1 END) AS number
                  FROM servers)""",
-        {"emby_id": emby_id, "is_further": is_further},
+        {"emby_id": emby_id, "is_further": is_further, "prefix": PREFIX_FORMAT},
     )
     await db.commit()
     return await _find(db, emby_id)

@@ -23,7 +23,7 @@ class TestActivityProcessor:
         proc, tracker = processor
         session = self._make_session(sample_emby_session_data)
 
-        await proc.process_sessions([session], None)
+        await proc.process_sessions([session])
         assert len(tracker.get_all_sessions()) == 1
 
     @pytest.mark.asyncio
@@ -32,11 +32,11 @@ class TestActivityProcessor:
         session = self._make_session(sample_emby_session_data)
 
         # First poll: session active
-        await proc.process_sessions([session], None)
+        await proc.process_sessions([session])
         assert len(tracker.get_all_sessions()) == 1
 
         # Second poll: session gone
-        await proc.process_sessions([], None)
+        await proc.process_sessions([])
         assert len(tracker.get_all_sessions()) == 0
 
         # History should have one record
@@ -52,10 +52,10 @@ class TestActivityProcessor:
         data["NowPlayingItem"] = {**data["NowPlayingItem"], "Type": "TvChannel"}
         session = self._make_session(data)
 
-        await proc.process_sessions([session], None)
+        await proc.process_sessions([session])
         assert len(tracker.get_all_sessions()) == 0
 
-        await proc.process_sessions([], None)
+        await proc.process_sessions([])
         assert len(await history_db.get_history(db, EVERYONE)) == 0
 
     @pytest.mark.asyncio
@@ -66,7 +66,7 @@ class TestActivityProcessor:
             "Client": "Web", "DeviceName": "Chrome",
         })
 
-        await proc.process_sessions([idle], None)
+        await proc.process_sessions([idle])
         assert len(tracker.get_all_sessions()) == 0
 
     @pytest.mark.asyncio
@@ -75,7 +75,7 @@ class TestActivityProcessor:
         s1 = self._make_session(sample_emby_session_data)
         s2 = self._make_session(sample_emby_episode_data)
 
-        await proc.process_sessions([s1, s2], None)
+        await proc.process_sessions([s1, s2])
         assert len(tracker.get_all_sessions()) == 2
 
     @pytest.mark.asyncio
@@ -83,7 +83,7 @@ class TestActivityProcessor:
         proc, tracker = processor
         session = self._make_session(sample_emby_episode_data)
 
-        await proc.process_sessions([session], None)
+        await proc.process_sessions([session])
         sessions = tracker.get_all_sessions()
         assert len(sessions) == 1
         assert sessions[0]["play_method"] == "Transcode"
@@ -96,8 +96,8 @@ class TestActivityProcessor:
         sample_emby_session_data["PlayState"]["PositionTicks"] = 64800000000  # 90% of 72B
         session = self._make_session(sample_emby_session_data)
 
-        await proc.process_sessions([session], None)
-        await proc.process_sessions([], None)
+        await proc.process_sessions([session])
+        await proc.process_sessions([])
 
         rows = await history_db.get_history(db, EVERYONE)
         assert len(rows) == 1
@@ -111,8 +111,8 @@ class TestActivityProcessor:
         proc, tracker = processor
         session = self._make_session(sample_emby_episode_data)
 
-        await proc.process_sessions([session], None)
-        await proc.process_sessions([], None)  # stop -> flush to history
+        await proc.process_sessions([session])
+        await proc.process_sessions([])  # stop -> flush to history
 
         rows = await history_db.get_history(db, EVERYONE)
         assert len(rows) == 1

@@ -4,8 +4,8 @@ import re
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-# The prefix that recognise() in db/servers.py gives. Emby's own IDs are numbers or hexadecimal.
-_FURTHER_SERVER = re.compile(r"s\d+-")
+PREFIX_FORMAT = "s%d-"  # Emby gives numbers and hexadecimal IDs, which never begin like this
+_ANY_PREFIX = re.compile(PREFIX_FORMAT.replace("%d", r"\d+"))
 
 
 class UnknownServerError(ValueError):
@@ -23,7 +23,7 @@ class EmbyServer:
 
 
 class ServerUsers(NamedTuple):
-    """Users of a server, with the IDs Emby itself uses."""
+    """Users of a server, with the IDs Emby has for them."""
 
     ids: list[str]
     is_complete: bool  # False if Emby does not list them, and only the one who logs in is known
@@ -33,15 +33,15 @@ class ServerUsers(NamedTuple):
 class KnownServer:
     """A row of the table servers. See docs/adr/0005-ids-carry-their-server.md."""
 
-    id: int | None
+    number: int | None
     id_prefix: str  # empty for servers from before several were supported
 
     def add_prefix(self, emby_id: str | None) -> str | None:
         """The ID everything outside of EmbyClient uses."""
         return f"{self.id_prefix}{emby_id}" if emby_id else emby_id
 
-    def strip_prefix(self, own_id: str) -> str | None:
+    def strip_prefix(self, prefixed_id: str) -> str | None:
         """The ID Emby uses. None if it belongs to another server."""
         if self.id_prefix:
-            return own_id[len(self.id_prefix):] if own_id.startswith(self.id_prefix) else None
-        return None if _FURTHER_SERVER.match(own_id) else own_id
+            return prefixed_id[len(self.id_prefix):] if prefixed_id.startswith(self.id_prefix) else None
+        return None if _ANY_PREFIX.match(prefixed_id) else prefixed_id

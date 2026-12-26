@@ -93,6 +93,7 @@ class ImportablePlay:
         percent = self.percent
         return {
             "session_key": "playback-reporting",
+            "server_id": longest.server_number,
             "user_id": self.user_id,
             "user_name": self.user_name,
             "client": longest.client_name,
@@ -170,7 +171,6 @@ class _Source:
     user_names: dict[str, str]
     playing: set[tuple[str, str]]  # user and item
     items: dict[str, EmbyNowPlayingItem]
-    server_id: int | None
 
 
 def _split_name(name: str) -> tuple[str, int | None, int | None, str] | None:
@@ -386,7 +386,7 @@ class PlaybackImport(SafeWriter):
         playing = {
             (s.user_id, s.now_playing_item.id) for s in sessions if s.user_id and s.now_playing_item
         }
-        return _Source(now, rows, names, playing, {i.id: i for i in items}, self._client.server_id)
+        return _Source(now, rows, names, playing, {i.id: i for i in items})
 
     @staticmethod
     def _add(db: sqlite3.Connection, sessions: list[dict], source: _Source) -> ImportEntry | None:
@@ -395,7 +395,7 @@ class PlaybackImport(SafeWriter):
             return None
         now = datetime.now(timezone.utc).isoformat()
         for play in plays:
-            record = play.record() | {"server_id": source.server_id}
+            record = play.record()
             history_id = db.execute(
                 f"INSERT INTO history ({', '.join(record)}) VALUES ({', '.join('?' * len(record))})",
                 list(record.values()),

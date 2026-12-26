@@ -51,7 +51,7 @@ def play(db, clock):
             PlayState={"PositionTicks": int(position * SEC), "IsPaused": paused,
                        "PlayMethod": "DirectPlay"},
         )]
-        await proc.process_sessions(sessions, None)
+        await proc.process_sessions(sessions)
 
     async def watch(start, seconds, step=10):
         """Regular polls while playing at normal speed, first one at `start`."""
