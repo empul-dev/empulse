@@ -19,6 +19,12 @@ def test_numbered_servers_require_pairs(monkeypatch, missing):
         config.servers
 
 
+def test_settings_left_empty_are_no_server(monkeypatch):
+    monkeypatch.setenv("EMBY_URL_2", "")
+    monkeypatch.setenv("EMBY_API_KEY_2", " ")
+    assert len(Settings(emby_api_key="").servers) == 1
+
+
 @pytest.fixture
 async def two_servers(monkeypatch, sample_emby_session_data, request, tmp_path):
     from empulse.app import create_app, lifespan

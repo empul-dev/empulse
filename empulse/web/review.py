@@ -15,7 +15,7 @@ from empulse.database import get_db
 from empulse.db import libraries as libraries_db, review as review_db, servers as servers_db, users as users_db
 from empulse.play_scope import PlayScope
 from empulse.web.servers import clients_for, has_several_servers
-from empulse.web.deps import admin_only, display_tz, get_scope, require_self_or_admin
+from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, require_self_or_admin
 
 logger = logging.getLogger("empulse.review")
 
@@ -110,7 +110,7 @@ async def review_page(request: Request, user_id: str, year: int | None = None):
 
 
 @router.get("/api/users/{user_id}/review")
-async def review_data(request: Request, user_id: str, year: int, scope: PlayScope = Depends(get_scope)):
+async def review_data(request: Request, user_id: str, year: int, scope: PlayScope = Depends(get_full_scope)):
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
         return forbidden
     db = get_db()

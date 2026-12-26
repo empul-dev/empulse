@@ -1,10 +1,12 @@
-"""Route an opaque item, library or user ID to the Emby that issued it."""
+"""Which Emby servers a request is about: the one that issued an ID, those someone may see or chose, and their names."""
 
 from fastapi import Request
 
 from empulse.connections import Connections
 from empulse.emby.client import EmbyClient
 from empulse.play_scope import PlayScope
+
+SERVER_COOKIE = "empulse_server"  # the number of the chosen server
 
 
 def connections_of(request: Request) -> Connections | None:
@@ -47,10 +49,43 @@ def may_see_server(scope: PlayScope, client: EmbyClient) -> bool:
     return scope.is_everyone or client.owns(scope.user_id)
 
 
+def choosable_servers(request: Request, scope: PlayScope) -> dict[int, str]:
+    """The names of the servers someone can choose from, by number. Empty if there is no choice."""
+    # Everyone who is no admin has a user on one server only, so there is nothing to choose
+    servers = connections_of(request).choices() if scope.is_everyone and has_several_servers(request) else {}
+    return servers if len(servers) > 1 else {}
+
+
+def shown_server_names(request: Request) -> dict[int, str]:
+    """The names to put on plays, users and libraries. Empty if they are all from one server."""
+    connections = connections_of(request)
+    names = connections.names if connections else {}
+    return names if len(names) > 1 and getattr(request.state, "chosen_server", None) is None else {}
+
+
+def by_server(request: Request, libraries: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The libraries of each server under its name, which is empty if they are all from one."""
+    names = shown_server_names(request)
+    if not names:
+        return [("", libraries)] if libraries else []
+    groups: dict[int | None, list[dict]] = {}
+    for library in libraries:
+        groups.setdefault(library["server_id"], []).append(library)
+    if len(groups) == 1:
+        return [("", libraries)]
+    return [
+        (names.get(number) or "Unknown server", groups[number])
+        for number in sorted(groups, key=lambda number: (number is None, number))
+    ]
+
+
 def clients_for(request: Request, scope: PlayScope) -> list[EmbyClient]:
     """The servers a page asks. Those that are down would only delay the answers of the others."""
-    clients = list(_by_number(request).values())
+    servers = _by_number(request)
     if not has_several_servers(request):
-        return clients
-    clients = [client for client in clients if may_see_server(scope, client)]
+        return list(servers.values())
+    clients = [
+        client for number, client in servers.items()
+        if scope.server in (None, number) and may_see_server(scope, client)
+    ]
     return [client for client in clients if client.problem is None] or clients

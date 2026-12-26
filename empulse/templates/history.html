@@ -16,7 +16,7 @@
                 hx-include="#history-filters">
             <option value="">All users</option>
             {% for user in users %}
-            <option value="{{ user.emby_user_id }}">{{ user.username }}</option>
+            <option value="{{ user.emby_user_id }}">{{ user.username }}{{ server_suffix.get(user.server_number, "") }}</option>
             {% endfor %}
         </select>
     </div>
@@ -84,6 +84,7 @@
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
 function exportHistory(format) {
+    if (followChosenServer()) return;  // the file would not have what the page shows
     var params = new URLSearchParams();
     params.set('format', format);
     var user = document.querySelector('#history-filters select[name="user_id"]');

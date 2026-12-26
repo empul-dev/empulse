@@ -16,6 +16,7 @@ from empulse.db import users as users_db
 from empulse.emby.client import EmbyClient
 from empulse.emby.models import EmbyUser
 from empulse.emby.server import EmbyServer
+from empulse.play_scope import EVERYONE
 from empulse.removed_users import RemovedUsers
 from empulse.safe_write import ChangeError
 from empulse.web.auth import COOKIE_NAME, create_session_token, hash_token
@@ -184,11 +185,11 @@ async def fill(db):
 class TestDelete:
     async def test_deletes_everything_of_this_user_only(self, live, removed, tmp_path):  # noqa: F811
         plays = await fill(live)
-        await users_db.get_all_users(live)  # remembered result must not survive
+        await users_db.get_all_users(live, EVERYONE)  # remembered result must not survive
 
         await removed.delete("ben")
 
-        assert [(u["emby_user_id"], u["total_plays"]) for u in await users_db.get_all_users(live)] == [("ann", 1)]
+        assert [(u["emby_user_id"], u["total_plays"]) for u in await users_db.get_all_users(live, EVERYONE)] == [("ann", 1)]
         assert [r["user_id"] for r in await rows(live, "history")] == ["ann"]
         assert [r["user_id"] for r in await rows(live, "review_hidden")] == ["ann"]
         assert [r["emby_user_id"] for r in await rows(live, "login_sessions")] == ["ann"]

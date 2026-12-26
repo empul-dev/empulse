@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 
 import aiosqlite
 
+from empulse.emby.server import is_same_server
 from empulse.play_scope import PlayScope
 
 
@@ -70,18 +71,22 @@ async def get_version_ids(db: aiosqlite.Connection, movie_key: str) -> list[str]
 
 
 async def with_visible_links(db: aiosqlite.Connection, scope: PlayScope, rows: Iterable, link: str) -> list[dict]:
-    """The rows, each with an ID in the column *link* that *scope* may see.
+    """The rows, each with an ID in the column *link* that *scope* may see, on the chosen server if there is one.
 
-    link_id is the same for everyone and can lead to another server, such as after an outage. The rows
-    need the movie_key, and the ID that was played as played_id: that one is always on the user's own server.
+    link_id is the same for everyone and can lead to another server, such as after an outage. The rows need the
+    movie_key, and the ID that was played as played_id: that one is always on the user's own or the chosen server.
     """
+    def fits(item_id: str, played_id: str) -> bool:
+        return scope.may_see(item_id) and (scope.server is None or is_same_server(item_id or "", played_id or ""))
+
     result = [dict(r) for r in rows]
     visible: dict[str, str | None] = {}  # by movie key, because a year can have many plays of one movie
     for row in result:
-        if not scope.may_see(row[link]):
+        if not fits(row[link], row["played_id"]):
             key = row["movie_key"]
             if key not in visible:
-                visible[key] = next(filter(scope.may_see, await get_version_ids(db, key)), None)
+                visible[key] = next(
+                    (i for i in await get_version_ids(db, key) if fits(i, row["played_id"])), None)
             row[link] = visible[key] or row["played_id"]
     return result
 

@@ -17,6 +17,7 @@ from empulse.database import init_db, get_db, close_db
 from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
+from empulse.web.servers import SERVER_COOKIE, shown_server_names
 from empulse.formatting import (
     format_date,
     format_time,
@@ -51,9 +52,11 @@ class EmpulseTemplates(Jinja2Templates):
         context = dict(context or {})
         context.setdefault("request", request)
         if request:
-            connections = getattr(request.app.state, "connections", None)
-            names = connections.names if connections else {}
-            context["server_suffix"] = {number: f" · {name}" for number, name in names.items()} if len(names) > 1 else {}
+            context["server_names"] = shown_server_names(request)
+            context["server_suffix"] = {number: f" · {name}" for number, name in context["server_names"].items()}
+            # Set by get_scope, so only pages that follow the choice offer it
+            context["choosable_servers"] = getattr(request.state, "choosable_servers", {})
+            context["chosen_server"] = getattr(request.state, "chosen_server", None)
             if not context.get("current_user"):
                 context["current_user"] = getattr(request.state, "user", None)
             if not context.get("csp_nonce"):
@@ -75,6 +78,7 @@ class EmpulseTemplates(Jinja2Templates):
 templates = EmpulseTemplates(directory=str(BASE_DIR / "templates"))
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
+templates.env.globals["server_cookie"] = SERVER_COOKIE
 
 templates.env.filters["fmt_date"] = format_date
 templates.env.filters["fmt_time"] = format_time
@@ -108,8 +112,6 @@ async def _lifespan(app: FastAPI):
     for configured in servers:
         validate_emby_url(configured)
     multiple = len(servers) > 1
-    if multiple:
-        logger.warning("Support for several Emby servers is unfinished.")
 
     await init_db()
     logger.info("Database initialized")

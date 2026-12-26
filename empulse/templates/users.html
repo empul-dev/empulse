@@ -39,6 +39,7 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
     <thead>
         <tr>
             {{ sort_header('User', 'user') }}
+            {% if server_names %}<th>Server</th>{% endif %}
             {{ sort_header('Total Plays', 'plays') }}
             {{ sort_header('Total Duration', 'duration') }}
             {{ sort_header('Last Seen', 'last_seen') }}
@@ -50,6 +51,7 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
         <tr>
             <td><a href="/users/{{ user.emby_user_id }}">{{ user.username or "Unknown" }}</a>
                 {%- if user.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
+            {% if server_names %}<td>{{ server_names.get(user.server_number, "") }}</td>{% endif %}
             <td>{{ user.total_plays }}</td>
             <td>{{ user.total_duration_display }}</td>
             <td>{{ user.last_seen | fmt_last_seen(display) if user.last_seen else "Never" }}</td>

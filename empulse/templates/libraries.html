@@ -6,8 +6,10 @@
 
 {% set type_map = {"movies": "Movie", "tvshows": "Episode", "music": "Audio"} %}
 {% if libraries %}
+{% for server, server_libraries in libraries %}
+{% if server %}<h3 class="library-server">{{ server }}</h3>{% endif %}
 <div class="library-cards-grid">
-    {% for lib in libraries %}
+    {% for lib in server_libraries %}
     {% set item_type = type_map.get(lib.library_type, "") %}
     <div class="library-type-card">
         <div class="library-type-icon">
@@ -39,6 +41,7 @@
     </div>
     {% endfor %}
 </div>
+{% endfor %}
 {% else %}
 <div class="empty-state">
     <svg class="empty-state-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>

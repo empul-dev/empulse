@@ -44,6 +44,22 @@ You need Docker and an API key from Emby. Create the key in Emby under "Settings
 
 This example publishes the dashboard on the Docker host's loopback interface. Empulse starts collecting playback history once it connects to Emby. Users who are not admins see only their own streams, history and statistics.
 
+## Several Emby servers
+
+Add a numbered address and key for every further server, then `_3` and so on:
+
+```yaml
+      environment:
+        - EMBY_URL=http://your-emby-server:8096
+        - EMBY_API_KEY=your-api-key
+        - EMBY_URL_2=http://your-second-server:8096
+        - EMBY_API_KEY_2=its-api-key
+```
+
+Choose between all servers and a single one in the navigation. A movie or series that is on several servers counts as one title.
+
+The admins of the first server are the admins of Empulse. Everyone else signs in to their own server and sees nothing of the others. If you take a server out of the settings, its plays stay.
+
 ## Import earlier plays
 
 If the Emby plugin [Playback Reporting](https://github.com/faush01/playback_reporting) is installed, Empulse can take over what it recorded before. Open **Settings → Import from Playback Reporting**.
@@ -66,6 +82,7 @@ Set these as environment variables, under `environment` in `docker-compose.yml` 
 |---|---|---|
 | `EMBY_URL` | `http://localhost:8096` | Address of your Emby server |
 | `EMBY_API_KEY` | none | API key from Emby |
+| `EMBY_URL_2`, `EMBY_API_KEY_2` | none | A second Emby server, then `_3` and so on |
 | `DB_PATH` | `empulse.db` in the project directory | Path of the database |
 | `POLL_INTERVAL` | `10` | Seconds between two requests for the active streams |
 | `AUTH_PASSWORD` | none | Password for an admin login that also works while Emby is down |

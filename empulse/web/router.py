@@ -12,7 +12,7 @@ import httpx
 
 from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
-from empulse.web.servers import client_for, client_for_login, clients_for, connections_of, has_several_servers
+from empulse.web.servers import by_server, client_for, client_for_login, clients_for, connections_of, has_several_servers
 from empulse.app import templates
 from empulse.config import settings
 from empulse.emby.client import EmbyClient
@@ -25,7 +25,7 @@ from empulse.play_scope import PlayScope
 from empulse.web.auth import (
     create_session_token, hash_token, COOKIE_NAME, SESSION_MAX_AGE,
 )
-from empulse.web.deps import admin_only, display_tz, get_scope, require_self_or_admin, require_visible
+from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, require_self_or_admin, require_visible
 from empulse.web.playback_import import offers_import
 from empulse.web.review import review_banner
 
@@ -35,17 +35,17 @@ router = APIRouter()
 
 
 @router.get("/")
-async def dashboard(request: Request):
+async def dashboard(request: Request, scope: PlayScope = Depends(get_scope)):
     return templates.TemplateResponse(request, "dashboard.html", {
         "active": "dashboard", "review_banner": await review_banner(request, get_db()),
-        "offer_import": await offers_import(request, get_db()),
+        "offer_import": await offers_import(request, get_db(), scope),
     })
 
 
 @router.get("/history")
 async def history_page(request: Request, scope: PlayScope = Depends(get_scope)):
     # For the filter, which someone who only sees their own plays does not get
-    all_users = await users_db.get_all_users(get_db()) if scope.is_everyone else []
+    all_users = await users_db.get_all_users(get_db(), scope) if scope.is_everyone else []
     user_list = [UserInfo(**u) for u in all_users]
     return templates.TemplateResponse(request, "history.html", {
         "active": "history", "users": user_list,
@@ -53,13 +53,15 @@ async def history_page(request: Request, scope: PlayScope = Depends(get_scope)):
 
 
 @router.get("/users", dependencies=[Depends(admin_only)])
-async def users_page(request: Request, sort_by: str = "plays", sort_order: str = "desc"):
+async def users_page(
+    request: Request, sort_by: str = "plays", sort_order: str = "desc", scope: PlayScope = Depends(get_scope)
+):
     if sort_by not in users_db.USER_SORT_COLUMNS:
         sort_by = "plays"
     if sort_order != "asc":
         sort_order = "desc"
     db = get_db()
-    all_users = await users_db.get_all_users(db, sort_by, sort_order)
+    all_users = await users_db.get_all_users(db, scope, sort_by, sort_order)
     user_list = [UserInfo(**u) for u in all_users]
     # After a return to the earlier server, users of the other one stay, but they came later.
     first = {u["presence"]: u["id"] for u in sorted(all_users, key=lambda u: u["id"], reverse=True)}
@@ -73,7 +75,7 @@ async def users_page(request: Request, sort_by: str = "plays", sort_order: str =
 
 
 @router.get("/users/{user_id}")
-async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends(get_scope)):
+async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends(get_full_scope)):
     if (forbidden := require_self_or_admin(request, user_id)) is not None:
         return forbidden
     db = get_db()
@@ -197,7 +199,7 @@ async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool
 
 @router.get("/item/{item_id}")
 async def item_detail(
-    request: Request, item_id: str, type: str = "", name: str = "", scope: PlayScope = Depends(get_scope)
+    request: Request, item_id: str, type: str = "", name: str = "", scope: PlayScope = Depends(get_full_scope)
 ):
     if (forbidden := require_visible(request, scope, item_id)) is not None:
         return forbidden
@@ -338,7 +340,7 @@ async def item_detail(
     })
 
 
-@router.get("/graphs")
+@router.get("/graphs", dependencies=[Depends(get_scope)])  # for the selector, the charts follow on their own
 async def graphs_page(request: Request):
     return templates.TemplateResponse(request, "graphs.html", {
         "active": "graphs",
@@ -351,7 +353,7 @@ async def libraries_page(request: Request, scope: PlayScope = Depends(get_scope)
     all_libs = await libraries_db.get_all_libraries(db, scope)
     return templates.TemplateResponse(request, "libraries.html", {
         "active": "libraries",
-        "libraries": all_libs,
+        "libraries": by_server(request, all_libs),
     })
 
 
@@ -385,7 +387,7 @@ async def unwatched_page(
         "search": search,
         "sort": sort,
         "library_id": library_id,
-        "libraries": all_libraries,
+        "libraries": by_server(request, all_libraries),
         "initial_query": initial_query,
     })
 

@@ -209,19 +209,31 @@ class Connections:
 
     def login_servers(self) -> dict[str, str]:
         """The names of the servers someone can sign in to, by the key that the login page sends back."""
-        names = [client.server_name or f"Server {n}" for n, client in enumerate(self.clients, 1)]
+        known = self.names
+        names = [
+            known[self._recognised[position][1].number] if position in self._recognised
+            else client.server_name or f"Server {position + 1}"
+            for position, client in enumerate(self.clients)
+        ]
         return {
             key: name if names.count(name) == 1 else f"{name} ({position + 1})"
             for position, (key, name) in enumerate(zip(self._login_keys, names)) if position not in self._refused
         }
+
+    def choices(self) -> dict[int, str]:
+        """The names of the servers a page can be limited to, by number: those in the config, and
+        until each of them has shown which one it is, also every other known one."""
+        return {n: name for n, name in sorted(self.names.items()) if n in self.by_number or not self._is_complete}
 
     def client_for_login(self, key: str) -> EmbyClient | None:
         return self.clients[self._login_keys.index(key)] if key in self._login_keys else None
 
     @property
     def names(self) -> dict[int, str]:
-        """The names of all known servers, also of disconnected ones."""
-        return self._names | {n: c.server_name for n, c in self.by_number.items() if c.server_name}
+        """A different name for each known server, also for disconnected ones."""
+        names = self._names | {n: c.server_name for n, c in self.by_number.items() if c.server_name}
+        given = list(names.values())
+        return {n: name if given.count(name) == 1 else f"{name} ({n})" for n, name in names.items()}
 
     async def test(self, position: int) -> None:
         """Ask the server right now. The outcome is in its status."""
@@ -238,6 +250,7 @@ class Connections:
     async def status(self) -> list[ServerStatus]:
         """The configured servers in their order, then those that are only known."""
         known = {s["id"]: s for s in await servers_db.get_all(self._get_db())}
+        names = self.names
         found = []
         for position, client in enumerate(self.clients):
             recognised = self._recognised.get(position)
@@ -250,12 +263,13 @@ class Connections:
             if position in self._refused:
                 state = "refused"
             found.append(ServerStatus(
-                state, details.get("name") or client.server_name, self._configs[position].base_url,
+                state, names.get(number) or client.server_name, self._configs[position].base_url,
                 details.get("version") or "", problem, position,
             ))
         rest: ServerState = "disconnected" if self._is_complete else "unmatched"
         found += [
-            ServerStatus(rest, s["name"] or s["emby_id"], s["address"] or "", s["version"] or "") for s in known.values()
+            ServerStatus(rest, names.get(s["id"]) or s["emby_id"], s["address"] or "", s["version"] or "")
+            for s in known.values()
         ]
         return found
 
