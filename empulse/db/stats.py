@@ -123,7 +123,7 @@ async def get_most_watched_movies(
            FROM counted_plays
            WHERE item_type = 'Movie' AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY movie_key
-           ORDER BY {order} DESC LIMIT ?""",
+           ORDER BY {order} DESC, movie_key LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     return await with_visible_links(db, scope, await cursor.fetchall(), "item_id")
@@ -140,7 +140,7 @@ async def get_most_popular_movies(
            FROM counted_plays
            WHERE item_type = 'Movie' AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY movie_key
-           ORDER BY users DESC, plays DESC LIMIT ?""",
+           ORDER BY users DESC, plays DESC, movie_key LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     return await with_visible_links(db, scope, await cursor.fetchall(), "item_id")
@@ -180,7 +180,7 @@ async def get_most_watched_shows(
            WHERE h.item_type = 'Episode' AND h.series_name IS NOT NULL
                  AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY h.series_name
-           ORDER BY {order} DESC LIMIT ?""",
+           ORDER BY {order} DESC, h.series_name LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
@@ -199,7 +199,7 @@ async def get_most_popular_shows(
            WHERE h.item_type = 'Episode' AND h.series_name IS NOT NULL
                  AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY h.series_name
-           ORDER BY users DESC, plays DESC LIMIT ?""",
+           ORDER BY users DESC, plays DESC, h.series_name LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
@@ -461,12 +461,12 @@ async def get_user_most_watched(
            WHERE h.started_at >= ? AND started_at < ?{person.sql}
            GROUP BY CASE WHEN h.item_type = 'Movie' THEN h.movie_key
                          ELSE COALESCE(h.series_name, h.item_name) END
-           ORDER BY plays DESC LIMIT ?)
+           ORDER BY plays DESC, title, movie_key LIMIT ?)
            SELECT title, COALESCE((SELECT h2.series_id FROM counted_plays h2
                                    WHERE h2.item_type = 'Episode'{person.sql}
                                      AND h2.series_name = ranked.series_name
                                      AND NULLIF(h2.series_id, '') IS NOT NULL
-                                   ORDER BY h2.started_at DESC LIMIT 1), fallback) as poster_id,
+                                   ORDER BY h2.started_at DESC, h2.id DESC LIMIT 1), fallback) as poster_id,
                   movie_key, played_id, plays, total_duration, last_play
            FROM ranked""",
         [*period.bounds, *person.params, limit, *person.params],
@@ -505,7 +505,7 @@ async def get_library_top_items(
                FROM counted_plays h
                WHERE h.item_type = ? AND h.started_at >= ? AND started_at < ?{scope.sql}
                GROUP BY h.series_name
-               ORDER BY plays DESC LIMIT ?""",
+               ORDER BY plays DESC, h.series_name LIMIT ?""",
             [item_type, *period.bounds, *scope.params, limit],
         )
         return await _with_series_posters(db, scope, await cursor.fetchall(), "title")
@@ -519,7 +519,7 @@ async def get_library_top_items(
                FROM counted_plays
                WHERE item_type = ? AND started_at >= ? AND started_at < ?{scope.sql}
                GROUP BY movie_key
-               ORDER BY plays DESC LIMIT ?""",
+               ORDER BY plays DESC, movie_key LIMIT ?""",
             [item_type, *period.bounds, *scope.params, limit],
         )
     return await with_visible_links(db, scope, await cursor.fetchall(), "poster_id")

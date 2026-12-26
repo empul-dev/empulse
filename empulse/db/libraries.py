@@ -30,9 +30,9 @@ async def get_all_libraries(db: aiosqlite.Connection, scope: PlayScope) -> list[
         [scope.server, scope.server],
     )
     rows = await cursor.fetchall()
-    if scope.user_ids is None:
+    if scope.present_ids is None:
         return [dict(r) for r in rows]
-    numbers = await get_numbers_of_users(db, scope.user_ids)
+    numbers = await get_numbers_of_users(db, scope.present_ids)
     return [dict(r) for r in rows if any(
         is_same_server(r["emby_library_id"], user_id) and (r["server_id"] is None or number in (None, r["server_id"]))
         for user_id, number in numbers.items()

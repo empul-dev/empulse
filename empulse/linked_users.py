@@ -8,7 +8,7 @@ import logging
 import sqlite3
 from collections.abc import Iterable
 
-from empulse.db.persons import SYNC_PLAYS
+from empulse.db.persons import SETTLE
 from empulse.safe_write import ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.linked_users")
@@ -36,7 +36,10 @@ def _link(db: sqlite3.Connection, sessions: list[dict], user_ids: set[str]) -> s
         raise ChangeError("One of these users does not exist any more.")
     if any(row["person_id"] for row in found):
         raise ChangeError("One of these users is linked already.")
-    return _make_person(db, user_ids)
+    person_id = min(user_ids)
+    db.executemany("UPDATE users SET person_id = ? WHERE emby_user_id = ?", [(person_id, i) for i in user_ids])
+    _settle(db)
+    return db.execute("SELECT person_id FROM users WHERE emby_user_id = ?", [person_id]).fetchone()[0]
 
 
 def _unlink(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> None:
@@ -44,28 +47,15 @@ def _unlink(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> None:
         "UPDATE users SET person_id = NULL WHERE person_id = (SELECT person_id FROM users WHERE emby_user_id = ?)",
         [user_id],
     )
-    db.execute(SYNC_PLAYS)
-
-
-def _make_person(db: sqlite3.Connection, user_ids: Iterable[str]) -> str:
-    """The main user is the one on the first of the servers, who was there first."""
-    marks = ", ".join("?" * len(ids := list(user_ids)))
-    [person_id] = db.execute(
-        f"""SELECT u.emby_user_id FROM users u LEFT JOIN servers s ON s.emby_id = u.server_id
-            WHERE u.emby_user_id IN ({marks}) ORDER BY s.id IS NULL, s.id, u.id LIMIT 1""", ids,
-    ).fetchone()
-    db.execute(f"UPDATE users SET person_id = ? WHERE emby_user_id IN ({marks})", [person_id, *ids])
-    db.execute(SYNC_PLAYS)
-    return person_id
+    _settle(db)
 
 
 def leave_person(db: sqlite3.Connection, user_id: str) -> None:
     """Take one user out of their person, whose other users stay linked if there are several."""
-    others = [row[0] for row in db.execute(
-        """SELECT emby_user_id FROM users
-           WHERE person_id = (SELECT person_id FROM users WHERE emby_user_id = :id) AND emby_user_id <> :id""",
-        {"id": user_id},
-    )]
-    _unlink(db, [], user_id)
-    if len(others) > 1:
-        _make_person(db, others)
+    db.execute("UPDATE users SET person_id = NULL WHERE emby_user_id = ?", [user_id])
+    _settle(db)
+
+
+def _settle(db: sqlite3.Connection) -> None:
+    for sql in SETTLE:
+        db.execute(sql)

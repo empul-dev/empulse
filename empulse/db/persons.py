@@ -9,25 +9,38 @@ import aiosqlite
 
 from empulse.play_scope import PlayScope
 
-# After every change of users.person_id. Does not commit.
-SYNC_PLAYS = """UPDATE history SET person_id = u.person_id FROM users u
+# The main user is the one on the first of the servers, who was there first. Someone left alone is no longer linked.
+_CHOOSE_MAIN_USERS = """
+    WITH linked AS (
+        SELECT u.id, COUNT(*) OVER (PARTITION BY u.person_id) AS users,
+               FIRST_VALUE(u.emby_user_id) OVER (PARTITION BY u.person_id ORDER BY s.id IS NULL, s.id, u.id) AS main
+        FROM users u LEFT JOIN servers s ON s.emby_id = u.server_id WHERE u.person_id IS NOT NULL)
+    UPDATE users SET person_id = CASE WHEN linked.users > 1 THEN linked.main END
+    FROM linked WHERE linked.id = users.id"""
+_SYNC_PLAYS = """UPDATE history SET person_id = u.person_id FROM users u
                 WHERE u.emby_user_id = history.user_id AND u.person_id IS NOT history.person_id"""
+# To run in this order after every change of who is linked, which only has to give the users of a person the same
+# person_id. They do not commit.
+SETTLE = (_CHOOSE_MAIN_USERS, _SYNC_PLAYS)
 
 
-async def get_user_ids(db: aiosqlite.Connection, user_id: str) -> tuple[str, ...]:
-    """All users of the person this user is, the main one first. Only the given one without a link."""
+async def get_scope_of(db: aiosqlite.Connection, user_id: str) -> PlayScope:
+    """The plays of the person this user is. The main user comes first."""
     rows = await db.execute_fetchall(
-        """SELECT emby_user_id FROM users
+        """SELECT emby_user_id, presence = 'removed' OR was_removed AS is_removed FROM users
            WHERE person_id = (SELECT person_id FROM users WHERE emby_user_id = ?)
            ORDER BY emby_user_id <> person_id, emby_user_id""",
         [user_id],
     )
-    return tuple(row[0] for row in rows) or (user_id,)
+    return PlayScope(
+        tuple(row["emby_user_id"] for row in rows) or (user_id,),
+        tuple(row["emby_user_id"] for row in rows if row["is_removed"]),
+    )
 
 
-async def get_scope_of(db: aiosqlite.Connection, user_id: str) -> PlayScope:
-    """The plays of the person this user is."""
-    return PlayScope(await get_user_ids(db, user_id))
+async def get_user_ids(db: aiosqlite.Connection, user_id: str) -> tuple[str, ...]:
+    """All users of the person this user is, the main one first. Only the given one without a link."""
+    return (await get_scope_of(db, user_id)).user_ids
 
 
 async def with_person_names(db: aiosqlite.Connection, rows: list[dict]) -> list[dict]:

@@ -260,6 +260,33 @@ async def test_users_page_keeps_a_login_for_each_user(two):  # noqa: F811
         assert 'data-user-id="s2-sam"' in page
 
 
+async def test_login_belongs_to_the_user_on_the_chosen_server(two):  # noqa: F811
+    async with two() as (admin, _):
+        await synced("sam", "s2-sam")
+        await link(admin, "sam", "s2-sam")
+        await choose(admin, "Cinema South")
+        page = (await admin.get("/users")).text
+        assert '<a href="/users/sam">' in page
+        assert 'data-user-id="s2-sam"' in page and 'data-user-id="sam"' not in page
+
+
+@pytest.mark.parametrize("gone", ["presence = 'removed'", "presence = 'other_server', was_removed = 1"])
+async def test_a_removed_user_opens_no_server_but_keeps_their_plays(two, gone):  # noqa: F811
+    async with two() as (admin, ben):
+        await libraries_synced()
+        await add_plays()
+        await assign_plays()
+        await link(admin, "ann", "s2-ben")
+        assert (await ben.get("/item/42")).status_code == 200
+        assert SELECTOR.search((await ben.get("/")).text)
+        await get_db().execute(f"UPDATE users SET {gone} WHERE emby_user_id = 'ann'")
+        await get_db().commit()
+        assert (await ben.get("/item/42")).status_code == 403
+        assert (await ben.get("/item/s2-43")).status_code == 200
+        assert not SELECTOR.search((await ben.get("/")).text)
+        assert len((await ben.get("/api/export/history?format=json")).json()) == 4
+
+
 async def test_with_one_server_there_is_nothing_to_link(start, embys):  # noqa: F811
     async with start("North") as admin:
         await synced("ann")

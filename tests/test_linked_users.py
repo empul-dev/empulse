@@ -199,6 +199,23 @@ async def test_link_and_unlink_again_after_an_earlier_version_recorded_plays(liv
     assert ranking(await stats_db.get_top_users(database.get_db(), EVERYONE, JANUARY))[0] == ("ann", "Ann", 5)
 
 
+@pytest.mark.parametrize("others, person", [(["s2-ben"], None), (["s2-ben", "s2-zoe"], "s2-ben")])
+async def test_start_repairs_a_person_whose_main_user_an_earlier_version_deleted(live, linked, others, person):  # noqa: F811
+    from empulse import database
+
+    await fill(live)
+    await linked.link(["ann", *others])
+    await live.execute("DELETE FROM users WHERE emby_user_id = 'ann'")
+    await live.execute("DELETE FROM history WHERE user_id = 'ann'")
+    await live.commit()
+    await database.init_db()
+    db = database.get_db()
+    for table, column in (("users", "emby_user_id"), ("history", "user_id")):
+        rows = await db.execute_fetchall(f"SELECT DISTINCT person_id FROM {table} WHERE {column} LIKE 's2-%'")
+        assert [row[0] for row in rows] == [person]
+    assert ranking(await stats_db.get_top_users(db, EVERYONE, JANUARY))[1] == ("s2-ben", "Ben", 2)
+
+
 def on_server(server, *names):
     from empulse.emby.models import EmbyUser
     return [EmbyUser(Id=name, Name=name, ServerId=server) for name in names]

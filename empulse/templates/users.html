@@ -75,7 +75,7 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
             <td>{{ user.last_seen | fmt_last_seen(display) if user.last_seen else "Never" }}</td>
             <td>
                 {% if user.users | length == 1 %}
-                    {{ login(user) }}
+                    {{ login(user.users[0]) }}
                 {% else %}
                     {% for u in user.users %}
                     <div class="linked-user">

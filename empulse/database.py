@@ -419,7 +419,8 @@ async def _migrate(db: aiosqlite.Connection):
             await db.execute(f"ALTER TABLE servers ADD COLUMN {column} TEXT")
     await servers_db.add_earlier_servers(db)
     await servers_db.assign_plays(db)
-    await db.execute(persons_db.SYNC_PLAYS)  # an earlier version can have recorded plays meanwhile
+    for sql in persons_db.SETTLE:  # an earlier version can have recorded plays or deleted users meanwhile
+        await db.execute(sql)
 
     # Ensure login_sessions table exists (for pre-existing DBs)
     await db.execute("""

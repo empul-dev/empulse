@@ -16,12 +16,18 @@ class PlayScope:
     """
 
     user_ids: tuple[str, ...] | None = None  # all users of one person, None means everyone's
+    removed_ids: tuple[str, ...] = ()  # those of them who are gone from their server. Their plays stay
     server: int | None = None  # the number of the chosen server, None means all. Says nothing about access
 
     @property
     def is_everyone(self) -> bool:
         """Whether they are an admin, also one who chose a server."""
         return self.user_ids is None
+
+    @property
+    def present_ids(self) -> tuple[str, ...] | None:
+        """The users who open their server to this person. None means every server."""
+        return None if self.user_ids is None else tuple(i for i in self.user_ids if i not in self.removed_ids)
 
     @property
     def sql(self) -> str:
@@ -35,7 +41,7 @@ class PlayScope:
     def may_see(self, owner_id: str | None) -> bool:
         """Whether an item, library or user is on a server they have a user on. The IDs tell, also
         while that server is down or disconnected. The chosen server does not matter."""
-        return self.user_ids is None or any(is_same_server(owner_id or "", user_id) for user_id in self.user_ids)
+        return self.present_ids is None or any(is_same_server(owner_id or "", user_id) for user_id in self.present_ids)
 
     def is_own(self, user_id: str | None) -> bool:
         """Whether they may see what belongs to this user, on whatever server."""

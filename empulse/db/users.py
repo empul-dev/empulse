@@ -179,7 +179,8 @@ USER_SORT_COLUMNS = {
 
 
 async def _get_persons(db: aiosqlite.Connection, plays: str, where: str, params: list, order: str) -> list[dict]:
-    """Each person as the row of their main user, with the totals of all their users *where* finds, and these as "users".
+    """Each person under the ID and name of their main user, with the totals of the users *where* finds, and these as "users".
+    What only a single user has, such as their login, is right only in there.
 
     *plays*, *where* and *order* are SQL from this module."""
     rows = await db.execute_fetchall(

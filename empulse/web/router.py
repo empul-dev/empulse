@@ -63,14 +63,14 @@ async def users_page(
     db = get_db()
     all_users = await users_db.get_all_users(db, scope, sort_by, sort_order)
     user_list = [UserInfo(**u) for u in all_users]
-    accounts = [user for person in all_users for user in person["users"]]
+    every_user = [user for person in all_users for user in person["users"]]
     # After a return to the earlier server, users of the other one stay, but they came later.
-    first = {u["presence"]: u["id"] for u in sorted(accounts, key=lambda u: u["id"], reverse=True)}
+    first = {u["presence"]: u["id"] for u in sorted(every_user, key=lambda u: u["id"], reverse=True)}
     return templates.TemplateResponse(request, "users.html", {
         # With several servers, the settings show which one is not connected any more
         "server_changed": not has_several_servers(request) and "other_server" in first and first["other_server"] < first.get("present", math.inf),
         "active": "users", "users": user_list,
-        "names_in_emby": {(u["username"] or "").casefold() for u in accounts if u["presence"] == "present"},
+        "names_in_emby": {(u["username"] or "").casefold() for u in every_user if u["presence"] == "present"},
         "sort_by": sort_by, "sort_order": sort_order,
     })
 
