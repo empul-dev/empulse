@@ -1,18 +1,9 @@
 """Route an opaque item, library or user ID to the Emby that issued it."""
 
-import asyncio
-import logging
-from collections.abc import Awaitable, Iterable
-from typing import TypeVar
-
 from fastapi import Request
 
 from empulse.connections import Connections
 from empulse.emby.client import EmbyClient
-
-logger = logging.getLogger("empulse.web.servers")
-
-T = TypeVar("T")
 
 
 def connections_of(request: Request) -> Connections | None:
@@ -49,15 +40,3 @@ def clients_for(request: Request) -> list[EmbyClient]:
     if len(clients) == 1:
         return clients
     return [client for client in clients if client.problem is None] or clients
-
-
-async def gather_answers(requests: Iterable[Awaitable[T]]) -> list[T]:
-    """Those that arrive. Raises the first error if none does."""
-    answers = await asyncio.gather(*requests, return_exceptions=True)
-    found = [answer for answer in answers if not isinstance(answer, BaseException)]
-    for error in answers:
-        if isinstance(error, BaseException):
-            if not found or not isinstance(error, Exception):
-                raise error
-            logger.warning("One Emby server is left out: %s", type(error).__name__)
-    return found

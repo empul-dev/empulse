@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from enum import Enum
@@ -11,9 +12,10 @@ import httpx
 
 from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
-from empulse.web.servers import client_for, connections_of, has_several_servers
+from empulse.web.servers import client_for, clients_for, connections_of, has_several_servers
 from empulse.app import templates
 from empulse.config import settings
+from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
@@ -101,11 +103,13 @@ class EmbyStatus(Enum):
     OK = "ok"
     MISSING = "missing"  # Emby answered, but does not have the item
     UNREACHABLE = "unreachable"
+    NOT_CONNECTED = "not connected"  # no connected server has IDs like this
 
 
 _ITEM_NOTICES = {
     EmbyStatus.MISSING: "This item is no longer in Emby.",
     EmbyStatus.UNREACHABLE: "Emby is currently unreachable.",
+    EmbyStatus.NOT_CONNECTED: "The Emby server of this item is not connected.",
 }
 
 
@@ -113,7 +117,7 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
     """Item metadata from Emby, or the copy saved when it was last loaded."""
     cache = request.app.state.media_cache
     emby_client = client_for(request, item_id)
-    status = EmbyStatus.UNREACHABLE
+    status = EmbyStatus.UNREACHABLE if emby_client else EmbyStatus.NOT_CONNECTED
     if emby_client and ask_emby:
         try:
             item = await emby_client.get_item(item_id)
@@ -123,8 +127,31 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
             if item:
                 await cache.put_item(item_id, item)
                 return item, EmbyStatus.OK
-            status = EmbyStatus.MISSING
+            # A single server is asked for every ID
+            status = EmbyStatus.MISSING if emby_client.owns(item_id) else EmbyStatus.NOT_CONNECTED
     return await cache.get_item(item_id), status
+
+
+async def _load_under_other_id(
+    request: Request, item_id: str, status: EmbyStatus, find_ids: Callable[[EmbyClient], Awaitable[list[str]]]
+) -> tuple[dict, str] | None:
+    """The same title from its own server or another connected one, with the ID it has there."""
+    owner = client_for(request, item_id)
+    for client in sorted(clients_for(request), key=lambda client: client is not owner):
+        if client is owner and status is EmbyStatus.UNREACHABLE:
+            continue
+        try:
+            other_ids = [i for i in await find_ids(client) if i != item_id]
+        except Exception as e:
+            logger.warning("Could not look for item %s under another ID: %s", item_id, type(e).__name__)
+            continue
+        for other_id in other_ids:
+            item, other_status = await _load_item(request, other_id)
+            if other_status is EmbyStatus.OK:
+                return item, other_id
+            if other_status is EmbyStatus.UNREACHABLE:
+                break
+    return None
 
 
 async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool, name: str) -> dict:
@@ -197,13 +224,21 @@ async def item_detail(
                 item_data = series_item or item_data
                 item_id, status = series_id, series_status
 
-    elif status is EmbyStatus.MISSING:
-        # The movie may still be there under another ID
-        _, link_id = await movies_db.find_movie(db, scope, item_id)
-        if link_id != item_id:
-            current, link_status = await _load_item(request, link_id)
-            if link_status is EmbyStatus.OK:
-                item_data, item_id, status = current, link_id, link_status
+    if status is not EmbyStatus.OK:
+        if as_series or item_data.get("Type") == "Series":
+            title = name or item_data.get("SeriesName") or item_data.get("Name")
+
+            async def find_ids(client: EmbyClient) -> list[str]:
+                return await client.find_series(title) if title else []
+        else:
+            movie_key, link_id = await movies_db.find_movie(db, scope, item_id)
+            version_ids = list(dict.fromkeys([link_id, *await movies_db.get_version_ids(db, movie_key)]))
+
+            async def find_ids(client: EmbyClient) -> list[str]:
+                return [version_id for version_id in version_ids if client.owns(version_id)]
+
+        if found := await _load_under_other_id(request, item_id, status, find_ids):
+            (item_data, item_id), status = found, EmbyStatus.OK
 
     # Without an API key Emby refuses every request, which says nothing about the item
     notice = _ITEM_NOTICES.get(status) if settings.emby_api_key else None

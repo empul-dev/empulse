@@ -8,9 +8,10 @@ from fastapi import Request
 from empulse import database
 from empulse.db import libraries as libraries_db, stats as stats_db
 from empulse.emby import cache as emby_cache
+from empulse.emby.answers import gather_answers
 from empulse.emby.client import LIBRARY_ITEM_TYPES, DEFAULT_ITEM_TYPES
 from empulse.play_scope import PlayScope
-from empulse.web.servers import client_for, clients_for, gather_answers, has_several_servers
+from empulse.web.servers import client_for, clients_for, has_several_servers
 
 logger = logging.getLogger("empulse.unwatched")
 

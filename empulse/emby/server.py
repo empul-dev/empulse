@@ -8,6 +8,15 @@ PREFIX_FORMAT = "s%d-"  # Emby gives numbers and hexadecimal IDs, which never be
 _ANY_PREFIX = re.compile(PREFIX_FORMAT.replace("%d", r"\d+"))
 
 
+def _prefix_of(prefixed_id: str) -> str:
+    found = _ANY_PREFIX.match(prefixed_id)
+    return found.group() if found else ""
+
+
+def is_same_server(prefixed_id: str, other_id: str) -> bool:
+    return _prefix_of(prefixed_id) == _prefix_of(other_id)
+
+
 class UnknownServerError(ValueError):
     """Emby answered, but not in a way that shows which server it is."""
 

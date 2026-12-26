@@ -205,8 +205,8 @@ async def _lifespan(app: FastAPI):
                     app.state.poller = poller
                     app.state.emby_ws = emby_ws
 
-            tasks.append(asyncio.create_task(MovieIdentitySync(auth_emby_client, get_db).run()))
-            tasks.append(asyncio.create_task(SeriesIdentitySync(auth_emby_client, get_db).run()))
+            tasks.append(asyncio.create_task(MovieIdentitySync(clients, get_db).run()))
+            tasks.append(asyncio.create_task(SeriesIdentitySync(clients, get_db).run()))
             poster_cache = PosterWallCache(auth_emby_client)
             tasks.append(asyncio.create_task(poster_cache.run()))
             app.state.poster_cache = poster_cache

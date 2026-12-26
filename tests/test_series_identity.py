@@ -22,10 +22,14 @@ def episode(item_id="e1", name="Pilot", series_id="s1", runtime=RUNTIME):
 
 
 class FakeEmby:
+    """Has only its own items, so it needs no prefix to leave out those of others."""
+
     def __init__(self, *items):
-        self.items, self.asked = items, []
+        self.items, self.asked, self.is_down = items, [], False
 
     async def get_items_by_id(self, ids, item_type):
+        if self.is_down:
+            raise httpx.ConnectError("down")
         self.asked.append((item_type, ids))
         return [i for i in self.items if i["Id"] in ids and i["Type"] == item_type]
 
@@ -41,7 +45,7 @@ async def add_play(db, item_id="e1", series_name="Wrong", day=1, **fields):
 
 
 async def sync(db, *items):
-    return await SeriesIdentitySync(FakeEmby(*items), lambda: db).sync()
+    return await SeriesIdentitySync([FakeEmby(*items)], lambda: db).sync()
 
 
 async def names(db):
@@ -128,15 +132,34 @@ async def test_unavailable_emby_changes_nothing(db):
             raise httpx.ConnectError("down")
 
     with pytest.raises(httpx.ConnectError):
-        await SeriesIdentitySync(Down(), lambda: db).sync()
+        await SeriesIdentitySync([Down()], lambda: db).sync()
     assert await names(db) == ["Right"]
 
 
 async def test_episodes_are_only_requested_for_renamed_series(db):
     await add_play(db, series_name="Right")
     emby = FakeEmby(series(), episode())
-    await SeriesIdentitySync(emby, lambda: db).sync()
+    await SeriesIdentitySync([emby], lambda: db).sync()
     assert emby.asked == [("Series", ["s1"]), ("Episode", [])]
+
+
+async def test_series_counts_once_on_two_servers_under_its_current_name(db, period):
+    await add_play(db, series_name="Right")
+    await add_play(db, "s2-e1", "Wrong", day=2, series_id="s2-s1", user_id="s2-u1")
+    north, south = FakeEmby(series(), episode()), FakeEmby(series(series_id="s2-s1"), episode("s2-e1", series_id="s2-s1"))
+    sync = SeriesIdentitySync([north, south], lambda: db)
+    south.is_down = True
+    assert await sync.sync() == 0
+    south.is_down = False
+    assert await sync.sync() == 1
+    south.is_down = True
+    north.items = [series("New"), episode()]  # the others go on, and the known name of the one that is down stays
+    assert await sync.sync() == 1
+    assert await names(db) == ["New", "Right"]
+    north.items = [series(), episode()]
+    await sync.sync()
+    [show] = await stats_db.get_most_watched_shows(db, EVERYONE, period)
+    assert (show["series_name"], show["plays"], show["users"]) == ("Right", 2, 2)
 
 
 # --- Readers ---
