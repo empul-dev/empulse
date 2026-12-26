@@ -473,6 +473,32 @@ document.body.addEventListener("htmx:responseError", function(evt) {
     }, 100);
 })();
 
+// The server chosen in the navigation is kept in a cookie, so every request sends it along
+(function() {
+    var select = document.querySelector(".nav-server select");
+    if (!select) return;
+    var shown = select.querySelector("option[selected]").value;
+
+    // Not location.reload(), after which some browsers keep the old filters
+    function load() { location.replace(location.pathname + location.search); }
+
+    select.addEventListener("change", function() {
+        document.cookie = select.name + "=" + select.value + "; path=/; max-age=31536000; samesite=lax" +
+            (location.protocol === "https:" ? "; secure" : "");
+        load();
+    });
+
+    // Another tab, or the page someone returns from, can have changed it. The next request would follow it.
+    function follow() {
+        var cookie = document.cookie.split("; ").find(function(c) { return c.indexOf(select.name + "=") === 0; });
+        var chosen = cookie ? cookie.slice(select.name.length + 1) : "";
+        var isOffered = Array.from(select.options).some(function(o) { return o.value === chosen; });
+        if (isOffered && chosen !== shown) load();
+    }
+    window.addEventListener("pageshow", follow);
+    window.addEventListener("focus", follow);
+})();
+
 // Close nav user dropdown when clicking outside
 document.addEventListener('click', function(e) {
     var navUser = document.querySelector('.nav-user.open');

@@ -255,6 +255,14 @@ async def get_watched_item_keys(
     rows = await cursor.fetchall()
     item_ids = {row["item_id"] for row in rows if row["item_id"]}
     item_names = {row["item_name"] for row in rows if row["item_name"]}
+    if item_type == "Movie":  # the other versions too, which can be on another server
+        item_ids |= {row[0] for row in await db.execute_fetchall(
+            f"""SELECT item_id FROM movie_identity WHERE current = 1 AND movie_key IN (
+                   SELECT m.movie_key FROM history h JOIN movie_identity m ON m.item_id = h.item_id
+                        AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)
+                   WHERE h.item_type = 'Movie'{scope.sql})""",
+            scope.params,
+        )}
     return {"series_ids": item_ids, "series_names": item_names}
 
 

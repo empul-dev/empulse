@@ -212,6 +212,27 @@ nav a.active {
     color: var(--accent);
 }
 
+/* Server selector. If it does not fit beside the menu, the menu moves below it */
+nav.container-fluid:has(.nav-server) {
+    flex-wrap: wrap;
+}
+
+nav.container-fluid ul:has(.nav-server) {
+    min-width: 0;
+}
+
+.nav-server {
+    flex: 0 1 220px;
+    min-width: 0;
+}
+
+.nav-server .filter-select {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    text-overflow: ellipsis;
+}
+
 /* Hamburger menu */
 .nav-hamburger {
     display: none;
@@ -2930,6 +2951,11 @@ html[data-theme="light"] .login-poster-wall {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 0.75rem;
+}
+
+.library-server {
+    margin: 1.5rem 0 0.75rem;
+    font-size: 1.05em;
 }
 
 .library-type-card {

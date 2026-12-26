@@ -7,6 +7,7 @@ from empulse.db.cached import cached
 from empulse.db.servers import UNCLAIMED
 from empulse.emby.models import EmbyUser
 from empulse.models import Presence
+from empulse.play_scope import PlayScope
 
 logger = logging.getLogger("empulse.users")
 
@@ -154,11 +155,12 @@ async def update_user_stats(db: aiosqlite.Connection, user_id: str, duration: in
 def _user_select(only: str = "") -> str:
     """*only* limits the plays that are added up, so that one user does not cost as much as all."""
     return f"""
-    SELECT u.id, u.emby_user_id, u.username, u.is_admin, u.enabled, u.server_id, u.presence,
+    SELECT u.id, u.emby_user_id, u.username, u.is_admin, u.enabled, u.server_id, s.id AS server_number, u.presence,
            u.thumb_url, u.last_seen,
            COALESCE(cp.plays, 0) AS total_plays,
            COALESCE(cp.duration, 0) AS total_duration
     FROM users u
+    LEFT JOIN servers s ON s.emby_id = u.server_id
     LEFT JOIN (SELECT user_id, COUNT(*) AS plays, SUM(duration_seconds) AS duration
                FROM recorded_plays {only} GROUP BY user_id) cp
       ON cp.user_id = u.emby_user_id
@@ -176,12 +178,14 @@ USER_SORT_COLUMNS = {
 
 @cached
 async def get_all_users(
-    db: aiosqlite.Connection, sort_by: str = "plays", sort_order: str = "desc"
+    db: aiosqlite.Connection, scope: PlayScope, sort_by: str = "plays", sort_order: str = "desc"
 ) -> list[dict]:
+    """For admins only. Those on the chosen server, if there is one."""
     col = USER_SORT_COLUMNS.get(sort_by, USER_SORT_COLUMNS["plays"])
     direction = "ASC" if sort_order == "asc" else "DESC"
     cursor = await db.execute(
-        _user_select() + f" ORDER BY {col} {direction}, u.username COLLATE NOCASE"
+        _user_select() + " WHERE ? IS NULL OR s.id = ?"
+        f" ORDER BY {col} {direction}, u.username COLLATE NOCASE, u.id", [scope.server, scope.server]
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]

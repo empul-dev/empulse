@@ -31,10 +31,14 @@
         hx-target="#unwatched-results"
         hx-include="#unwatched-filters">
         <option value="">All libraries</option>
-        {% for lib in libraries %}
+        {% for server, server_libraries in libraries %}
+        {% if server %}<optgroup label="{{ server }}">{% endif %}
+        {% for lib in server_libraries %}
         <option value="{{ lib.emby_library_id }}" {% if library_id == lib.emby_library_id %}selected{% endif %}>
             {{ lib.name }}
         </option>
+        {% endfor %}
+        {% if server %}</optgroup>{% endif %}
         {% endfor %}
     </select>
     <select

@@ -341,7 +341,7 @@ class TestUsersCRUD:
                     "duration_seconds": 3600,
                 })
 
-        users = await users_db.get_all_users(db)
+        users = await users_db.get_all_users(db, EVERYONE)
         assert len(users) == 3
         assert users[0]["username"] == "Bob"
 
@@ -367,7 +367,7 @@ class TestUsersCRUD:
                 })
 
         async def names(sort_by, sort_order):
-            users = await users_db.get_all_users(db, sort_by, sort_order)
+            users = await users_db.get_all_users(db, EVERYONE, sort_by, sort_order)
             return [u["username"] for u in users]
 
         assert await names("duration", "desc") == ["Alice", "bob", "Charlie"]

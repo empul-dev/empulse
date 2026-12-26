@@ -20,6 +20,10 @@ _Avoid_: removed server (its data is still here), offline server
 The view that adds up the plays of every server. A movie or series that is on several servers counts as one title there.
 _Avoid_: global, combined, merged
 
+**Chosen server**:
+The single server that someone limited the pages to in the navigation. It narrows what they may see and never widens it. The pages of a single user or title and the year in review ignore it.
+_Avoid_: active server, current server
+
 ## Time
 
 **Display timezone**:
@@ -80,7 +84,7 @@ _Avoid_: removed user
 
 **Play scope**:
 Whose plays someone may see: everyone's for admins, only their own for everyone else. It covers every number, title and active stream. Libraries and their titles are visible to everyone who has a user on their server, and to admins.
-_Avoid_: user filter (a choice of admins in the history, which can only narrow the scope)
+_Avoid_: user filter (a choice of admins in the history, which can only narrow the scope, like the chosen server)
 
 ## Movies
 

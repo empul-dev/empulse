@@ -156,6 +156,9 @@ async def fetch_unwatched_items(
             "error": "",
         }
 
+    if normalized_library_id and scope.server is not None and client_for(request, normalized_library_id) not in clients:
+        normalized_library_id = ""  # it was selected before another server was chosen
+
     db = database.get_db()
     library_scope = await _load_library_scope(db, scope, normalized_library_id)
 

@@ -46,6 +46,8 @@ class Settings(BaseSettings):
         for number in sorted(numbers - {1}):
             url = os.getenv(f"EMBY_URL_{number}", "").strip()
             key = os.getenv(f"EMBY_API_KEY_{number}", "").strip()
+            if not url and not key:
+                continue  # Docker Compose and Unraid pass on variables that were left empty
             if not url or not key:
                 missing = "URL" if not url else "API_KEY"
                 raise ValueError(f"Missing EMBY_{missing}_{number} for Emby server {number}")

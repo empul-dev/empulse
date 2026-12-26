@@ -1,0 +1,212 @@
+"""One server chosen in the navigation, on a running Empulse."""
+
+import re
+from html import unescape
+
+import pytest
+
+from empulse.database import get_db
+from empulse.db import servers as servers_db
+from empulse.web.rate_limit import api_limiter
+from tests import test_own_data_only as own_data, test_same_title
+from tests.test_access_per_server import PUBLIC, SECRETS, libraries_synced, two  # noqa: F401
+from tests.test_login_per_server import another_browser, embys, enable, sign_in  # noqa: F401
+from tests.test_same_title import identified, movie, series
+from tests.test_server_outages import cinemas, start, streaming, synced, until  # noqa: F401
+
+SELECTOR = re.compile(r'<select name="(\w+)" class="filter-select" aria-label="Server".*?</select>', re.S)
+PAGES = "/", "/history", "/graphs", "/users", "/libraries", "/libraries/Movie", "/unwatched"
+SINGLE_PAGES = "/settings", "/users/ann", "/users/ann/review", "/reviews", "/item/42", "/item/60?type=series&name=Show"
+# These always tell about everything, or about the one thing in their address
+NOT_NARROWED = (
+    *PUBLIC, "/login", "/settings", "/reviews", "/users/", "/item/", "/api/img/", "/api/users/", "/api/charts/user/",
+    "/api/history-detail/", "/api/playback-import/", "/api/backup", "/api/play-time",
+)
+
+
+async def add_plays():
+    """A movie and an episode by Ann on North, and the same titles by Ben on South."""
+    await test_same_title.add_plays()
+    await servers_db.assign_plays(get_db())  # as after every sync of the users
+
+
+def choices(page: str) -> dict[str, str]:
+    """What the selector of a page offers, by name."""
+    found = SELECTOR.search(page)
+    options = re.findall(r'<option value="(\d*)"[^>]*>([^<]+)</option>', found[0]) if found else []
+    return {unescape(name): value for value, name in options}
+
+
+def chosen(page: str) -> str:
+    return re.search(r"<option[^>]* selected>([^<]+)<", SELECTOR.search(page)[0])[1]
+
+
+async def choose(browser, name: str) -> None:
+    page = (await browser.get("/")).text
+    browser.cookies.set(SELECTOR.search(page)[1], choices(page)[name])
+
+
+async def test_the_choice_is_remembered_and_shown_on_every_page(two):  # noqa: F811
+    async with two() as (admin, _):
+        for page in PAGES:
+            text = (await admin.get(page)).text
+            assert list(choices(text)) == ["All servers", "Cinema North", "Cinema South"], page
+            assert chosen(text) == "All servers", page
+        assert "import-panel" in (await admin.get("/")).text
+        await choose(admin, "Cinema South")
+        for page in PAGES:
+            assert chosen((await admin.get(page)).text) == "Cinema South", page
+        assert "import-panel" not in (await admin.get("/")).text  # it is about the first server
+        for page in SINGLE_PAGES:
+            answer = await admin.get(page)
+            assert answer.status_code == 200 and not SELECTOR.search(answer.text), page
+
+
+@pytest.mark.parametrize("name, other, item", [("South", "North", "s2-43"), ("North", "South", "42")])
+async def test_every_answer_is_only_about_the_chosen_server(embys, two, monkeypatch, name, other, item):  # noqa: F811
+    monkeypatch.setattr(api_limiter, "limit", 100_000)
+    for key, values in {
+        "user_id": ["ann", "s2-ben"], "item_id": ["42", "s2-43"], "history_id": ["1", "2"],
+        "session_key": ["ann_d_42"], "play_id": ["1"],
+    }.items():
+        monkeypatch.setitem(own_data.PATH_VALUES, key, values)
+    monkeypatch.setitem(own_data.QUERY_VALUES, "library_id", [None, "3", "s2-3"])
+    monkeypatch.setitem(own_data.QUERY_VALUES, "user_id", [None, "ann", "s2-ben"])
+    for emby in embys.values():
+        emby.is_playing = True
+    async with two() as (admin, _):
+        await identified("42", "s2-43")
+        await libraries_synced()
+        await streaming(admin, "Film North", "Film South")
+        await add_plays()
+        urls = [url for url in own_data.urls(admin.app) if not url.startswith(NOT_NARROWED)]
+
+        async def ask_all():
+            return {url: SELECTOR.sub("", (await admin.get(url)).text) for url in urls}
+
+        everything = await ask_all()  # fills every cache
+        await choose(admin, f"Cinema {name}")
+        for url, text in (await ask_all()).items():
+            found = [secret for secret in SECRETS[other] if re.search(secret, text) and not re.search(secret, url)]
+            assert not found, f"{url} names {found}"
+            if url.startswith("/api/export/history") and "?" not in url:
+                assert len(text.splitlines()) == 1 + 3, "the stream and two plays"
+        seen = " ".join(everything.values())
+        assert all(re.search(secret, seen) for secret in SECRETS[other] if "from" not in secret), "Would not be noticed"
+        assert f"/item/{item}" in (await admin.get("/api/stats-cards")).text
+        assert (await admin.get("/api/charts/plays-by-type?days=365")).json() != []
+
+        await choose(admin, "All servers")
+        for url in ("/api/export/history", "/libraries", "/users"):
+            assert SELECTOR.sub("", (await admin.get(url)).text).count("s2-") == everything[url].count("s2-"), url
+
+
+async def test_pages_of_one_title_or_user_ignore_the_choice(two):  # noqa: F811
+    async with two() as (admin, _):
+        await identified("42", "s2-43")
+        await add_plays()
+        await choose(admin, "Cinema South")
+        assert '<span class="stat-big accent">2</span>' in (await admin.get("/item/42")).text
+        assert (await admin.get("/api/img/42?w=300")).text == "North"
+        assert "Film" in (await admin.get("/users/ann")).text
+        assert (await admin.get("/api/users/ann/review?year=2026")).json()["server_name"] == "Cinema North"
+
+
+async def test_a_choice_never_shows_more(two, embys):  # noqa: F811
+    async with two() as (admin, ben):
+        await add_plays()
+        await libraries_synced()
+        north = choices((await admin.get("/")).text)["Cinema North"]
+        before = (await ben.get("/api/export/history")).text
+        for value in (north, "2", "99", "x", "-1", "1 OR 1=1"):
+            ben.cookies.set("empulse_server", value)
+            assert (await ben.get("/api/export/history")).text == before
+            for page in ("/", "/libraries"):
+                text = (await ben.get(page)).text
+                assert not SELECTOR.search(text) and "North" not in text
+
+
+@pytest.mark.parametrize("value", ["99", "x", "", "01"])
+async def test_an_unknown_choice_means_all_servers(two, value):  # noqa: F811
+    async with two() as (admin, _):
+        await add_plays()
+        admin.cookies.set("empulse_server", value)
+        assert chosen((await admin.get("/history")).text) == "All servers"
+        rows = (await admin.get("/api/export/history")).text
+        assert "ann" in rows and "s2-ben" in rows
+
+
+async def test_with_one_server_there_is_nothing_to_choose(embys, start):  # noqa: F811
+    async with start("North", "South") as admin:
+        await synced("ann", "s2-ben")
+        await add_plays()
+        south = choices((await admin.get("/")).text)["Cinema South"]
+    async with start("North") as admin:
+        admin.cookies.set("empulse_server", south)  # gone from the config
+        for page in PAGES:
+            assert not SELECTOR.search((await admin.get(page)).text), page
+        assert "ann" in (await admin.get("/api/export/history")).text
+
+
+async def test_a_server_that_is_down_can_still_be_chosen(embys, start):  # noqa: F811
+    async with start("North", "South") as admin:
+        await synced("ann", "s2-ben")
+        await add_plays()
+    embys["South"].is_down = True  # also at the start, when its address does not tell yet which one it is
+    async with start("North", "South") as admin:
+        await synced("ann")
+        await choose(admin, "Cinema South")
+        rows = (await admin.get("/api/export/history")).text
+        assert "ben" in rows and "ann" not in rows
+        assert "from North" not in (await admin.get("/api/unwatched-table")).text
+        assert "/item/" not in (await admin.get("/api/recently-added")).text
+
+
+async def test_libraries_and_users_name_their_server(two):  # noqa: F811
+    async with two() as (admin, _):
+        await libraries_synced()
+
+        def headings(page):
+            return re.findall(r"<h3[^>]*>([^<]+)</h3>", page)
+
+        assert headings((await admin.get("/libraries")).text) == ["Cinema North", "Cinema South"]
+        assert '<optgroup label="Cinema South">' in (await admin.get("/unwatched")).text
+        users = (await admin.get("/users")).text
+        assert "<th>Server</th>" in users and "<td>Cinema South</td>" in users
+        await choose(admin, "Cinema South")
+        assert headings((await admin.get("/libraries")).text) == []
+        assert "<optgroup" not in (await admin.get("/unwatched")).text
+        assert "<th>Server</th>" not in (await admin.get("/users")).text
+
+
+async def test_unwatched_means_nowhere_or_not_on_the_chosen_server(embys, two):  # noqa: F811
+    embys["North"].items = [
+        movie("42", "5", ""), movie("50", "7", "", name="Only seen North"), series("60", "Show", ""), series("62", "New", "")]
+    embys["South"].items = [
+        movie("43", "5", ""), movie("51", "7", "", name="Only seen North"), series("61", "Show", ""), series("63", "New", "")]
+    async with two() as (admin, _):
+        async def titles():
+            return [item["name"] for item in (await admin.get("/api/unwatched")).json()["items"]]
+
+        async def is_identified():
+            return "Only seen North" not in await titles()
+
+        await synced("ann", "s2-ben")
+        await test_same_title.add_play("50", "ann", 1, item_name="Only seen North")
+        await test_same_title.add_play(
+            "s2-71", "s2-ben", 2, item_type="Episode", item_name="Pilot", series_name="Show", series_id="s2-61")
+        await servers_db.assign_plays(get_db())
+        await until(is_identified)
+        assert await titles() == ["Film", "New"]
+        await choose(admin, "Cinema North")
+        assert await titles() == ["Film", "New", "Show"]
+        await choose(admin, "Cinema South")
+        assert await titles() == ["Film", "New", "Only seen North"]
+
+
+async def test_servers_with_equal_names_can_be_told_apart(embys, start):  # noqa: F811
+    async with start("North", "South") as admin:
+        await synced("ann", "s2-ben")
+    embys["South"].name = "North"
+    async with start("North", "South") as admin:
+        assert list(choices((await admin.get("/")).text)) == ["All servers", "Cinema North (1)", "Cinema North (2)"]

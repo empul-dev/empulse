@@ -28,6 +28,7 @@ from empulse.play_scope import PlayScope
 from empulse.safe_write import ChangeError
 from empulse.web.deps import (
     admin_only,
+    get_full_scope,
     get_period,
     get_scope,
     require_self_or_admin,
@@ -123,7 +124,8 @@ async def now_playing(request: Request, scope: PlayScope = Depends(get_scope)):
     state_tracker = getattr(request.app.state, "state_tracker", None)
     if state_tracker:
         sessions = [
-            SessionInfo(**s) for s in state_tracker.get_all_sessions() if scope.includes(s.get("user_id"))
+            SessionInfo(**s) for s in state_tracker.get_all_sessions() 
+            if scope.includes(s.get("user_id"), s.get("server_id"))
         ]
     return templates.TemplateResponse(
         request,
@@ -497,7 +499,7 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
 
 
 @router.get("/img/{item_id}")
-async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayScope = Depends(get_scope)):
+async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayScope = Depends(get_full_scope)):
     """Proxy Emby item images so the API key stays server-side."""
     if not _validate_id(item_id):
         return Response(content=b"", status_code=400)
@@ -517,7 +519,7 @@ async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayS
 
 
 @router.get("/img/backdrop/{item_id}")
-async def backdrop_proxy(request: Request, item_id: str, scope: PlayScope = Depends(get_scope)):
+async def backdrop_proxy(request: Request, item_id: str, scope: PlayScope = Depends(get_full_scope)):
     """Proxy Emby item backdrop images."""
     if not _validate_id(item_id):
         return Response(content=b"", status_code=400)

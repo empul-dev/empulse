@@ -209,11 +209,22 @@ class Connections:
 
     def login_servers(self) -> dict[str, str]:
         """The names of the servers someone can sign in to, by the key that the login page sends back."""
-        names = [client.server_name or f"Server {n}" for n, client in enumerate(self.clients, 1)]
         return {
-            key: name if names.count(name) == 1 else f"{name} ({position + 1})"
-            for position, (key, name) in enumerate(zip(self._login_keys, names)) if position not in self._refused
+            key: label for position, (key, label) in enumerate(zip(self._login_keys, self._labels()))
+            if position not in self._refused
         }
+
+    def _labels(self) -> list[str]:
+        """A different name for each configured server, by position."""
+        names = [client.server_name or f"Server {n}" for n, client in enumerate(self.clients, 1)]
+        return [name if names.count(name) == 1 else f"{name} ({n})" for n, name in enumerate(names, 1)]
+
+    def choices(self) -> dict[int, str]:
+        """The names of the servers a page can be limited to, by number: those in the config, and
+        until each of them has shown which one it is, also every other known one."""
+        labels = self._labels()
+        found = {known.number: labels[position] for position, (_, known) in sorted(self._recognised.items())}
+        return found if self._is_complete else self._names | found
 
     def client_for_login(self, key: str) -> EmbyClient | None:
         return self.clients[self._login_keys.index(key)] if key in self._login_keys else None

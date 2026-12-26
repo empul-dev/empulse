@@ -16,7 +16,7 @@
                 hx-include="#history-filters">
             <option value="">All users</option>
             {% for user in users %}
-            <option value="{{ user.emby_user_id }}">{{ user.username }}</option>
+            <option value="{{ user.emby_user_id }}">{{ user.username }}{{ server_suffix.get(user.server_number, "") }}</option>
             {% endfor %}
         </select>
     </div>

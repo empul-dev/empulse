@@ -317,6 +317,7 @@ class UserInfo(BaseModel):
     username: str | None = None
     is_admin: bool = False
     enabled: bool = False
+    server_number: int | None = None
     presence: Presence = "present"
     thumb_url: str | None = None
     last_seen: str | None = None

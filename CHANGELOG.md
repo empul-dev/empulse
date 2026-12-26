@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Empulse can watch several Emby servers.** Add `EMBY_URL_2` and `EMBY_API_KEY_2`, then `_3` and so on. A selector in the navigation switches the dashboard, history, graphs, users, libraries and "Unwatched" between all servers and a single one, and is remembered in the browser. The pages of a single user or title and the year in review always show everything. With one server, there is no selector.
+- A movie or series that is on several servers counts as one title when all servers are shown, and "Unwatched" then lists what nobody has watched on any of them.
+- With several servers, the login page asks which one to sign in to. The admins of the first server are the admins of Empulse. Everyone else sees nothing of a server they have no user on.
+- A server that is down does not disturb the others. One that is taken out of the settings keeps its plays and finds them again when it returns. The settings show the state of each.
+- Unwatched: a movie counts as watched if any of its versions was, also if their titles differ.
+- Posters and other images are sent as `private`, so that a proxy in between does not keep them for other people.
+- After a change to another Emby server, users who are not admins no longer see the libraries of the earlier one.
 - **Users who are not admins now see only their own data.** Before, only the history and the pages of other users were closed to them, while the dashboard, graphs and other pages showed what everyone watches. Now their active streams, statistics, graphs and the numbers on movie, series and library pages cover their own plays, and "Unwatched" lists what they have not watched themselves. The list of users, everything that compares users (such as "Most Active Users" and "Most Popular Movies"), the user filter of the history and the pictures of other users are for admins only, and the menu has "My Stats" instead of "Users". Libraries and recently added titles stay visible to everyone. Nothing changes for admins, including the login with `AUTH_PASSWORD`.
 - Settings: added "Import from Playback Reporting". It takes over the plays that this Emby plugin recorded before Empulse was installed, so that history, statistics and the year in review do not start empty. A check shows the plays per user first. Only plays from before the first one Empulse recorded itself are imported, so none counts twice. Importing again only adds what is missing, and a play you deleted does not come back.
 - The progress of imported plays is estimated from their play time and marked with "≈" in the history details. It is unknown if the title is no longer in Emby, and such plays are left out of the completion chart. Live TV and users who are no longer in Emby are not imported.
