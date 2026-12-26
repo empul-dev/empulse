@@ -169,6 +169,7 @@ class TestRead:
         (httpx.ConnectError("down"), "Emby could not be reached."),
         (httpx.ReadTimeout("slow"), "Emby could not be reached."),
         (httpx.Response(500), "Emby could not be reached."),
+        (httpx.Response(401), "Emby did not accept the API key."),
         (httpx.Response(200, text="<html>"), "Emby sent an unexpected answer."),
         (httpx.Response(200, json=["?"]), "Emby sent an unexpected answer."),
     ])

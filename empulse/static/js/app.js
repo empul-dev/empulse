@@ -13,6 +13,12 @@
         return m + '-' + d;
     }
 
+    // With the year, for charts that cover more than one
+    function formatDate(isoDate) {
+        var short = formatDateShort(isoDate), year = isoDate.slice(0, 4);
+        return short.indexOf('/') > 0 ? short + '/' + year : year + '-' + short;
+    }
+
     function formatHourLabel(hour) {
         if (D.time_format === '12h') {
             if (hour === 0) return '12AM';
@@ -45,6 +51,7 @@
 
     window.empulseFormat = {
         formatDateShort: formatDateShort,
+        formatDate: formatDate,
         formatHourLabel: formatHourLabel,
         getDowLabels: getDowLabels,
         getDowOrder: getDowOrder

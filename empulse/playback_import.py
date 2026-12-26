@@ -376,6 +376,8 @@ class PlaybackImport(SafeWriter):
             raise ChangeError(str(error)) from error
         except httpx.HTTPError as error:
             logger.warning("Could not read from Playback Reporting: %s", type(error).__name__)
+            if isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 401:
+                raise ChangeError("Emby did not accept the API key.") from error
             raise ChangeError("Emby could not be reached.") from error
         except (ValueError, TypeError, AttributeError) as error:
             logger.warning("Unexpected answer while reading from Playback Reporting: %s", type(error).__name__)

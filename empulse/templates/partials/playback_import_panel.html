@@ -13,12 +13,13 @@
         function bars(label, key, color) {
             return { label: label, data: days.map(function (d) { return d[key]; }), backgroundColor: C.soften(color), borderRadius: 2 };
         }
+        var format = days.length > 366 ? window.empulseFormat.formatDate : window.empulseFormat.formatDateShort;
         C.setupDefaults();
         C.destroyChart(chart);
         chart = new Chart(canvas, {
             type: "bar",
             data: {
-                labels: days.map(function (d) { return window.empulseFormat.formatDateShort(d.date); }),
+                labels: days.map(function (d) { return format(d.date); }),
                 datasets: [bars("Playback Reporting", "imported", C.COLORS[1]), bars("Empulse", "own", C.COLORS[0])]
             },
             options: C.baseOpts({
