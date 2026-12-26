@@ -18,6 +18,7 @@ from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
+from empulse.play_scope import EVERYONE
 from empulse.formatting import (
     format_date,
     format_time,
@@ -54,6 +55,8 @@ class EmpulseTemplates(Jinja2Templates):
         if request:
             context["server_names"] = shown_server_names(request)
             context["server_suffix"] = {number: f" · {name}" for number, name in context["server_names"].items()}
+            # Plays of a linked user stay when their server is closed. Its titles would open a 403.
+            context["may_see"] = getattr(request.state, "scope", EVERYONE).may_see
             # Set by get_scope, so only pages that follow the choice offer it
             context["choosable_servers"] = getattr(request.state, "choosable_servers", {})
             context["chosen_server"] = getattr(request.state, "chosen_server", None)

@@ -10,13 +10,13 @@ class PlayScope:
     """The plays a query may read. Part of the key of every cached result, so it must stay hashable.
 
     A query puts *sql* behind a condition of its own, and *params* in the same place among the
-    parameters. What someone may see needs no condition for the servers, because all plays of a user
-    are on theirs. Which users are the same person can change any time, so it is asked for with
+    parameters. What someone may see needs no condition for the servers, because they see all plays
+    of their users, also of one whose server is closed to them now. Which users are the same person can change any time, so it is asked for with
     every request. Another limit, such as the server someone chose, belongs in here.
     """
 
     user_ids: tuple[str, ...] | None = None  # all users of one person, None means everyone's
-    removed_ids: tuple[str, ...] = ()  # those of them who are gone from their server. Their plays stay
+    gone_ids: tuple[str, ...] = ()  # those of them who are not in Emby, as far as known. Their plays stay
     server: int | None = None  # the number of the chosen server, None means all. Says nothing about access
 
     @property
@@ -27,7 +27,7 @@ class PlayScope:
     @property
     def present_ids(self) -> tuple[str, ...] | None:
         """The users who open their server to this person. None means every server."""
-        return None if self.user_ids is None else tuple(i for i in self.user_ids if i not in self.removed_ids)
+        return None if self.user_ids is None else tuple(i for i in self.user_ids if i not in self.gone_ids)
 
     @property
     def sql(self) -> str:
@@ -39,7 +39,7 @@ class PlayScope:
         return [*(self.user_ids or ()), *([] if self.server is None else [self.server])]
 
     def may_see(self, owner_id: str | None) -> bool:
-        """Whether an item, library or user is on a server they have a user on. The IDs tell, also
+        """Whether an item, library or user is on a server where one of their users still is. The IDs tell, also
         while that server is down or disconnected. The chosen server does not matter."""
         return self.present_ids is None or any(is_same_server(owner_id or "", user_id) for user_id in self.present_ids)
 

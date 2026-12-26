@@ -83,7 +83,8 @@ async def get_full_scope(request: Request) -> PlayScope:
     user = getattr(request.state, "user", None)
     if not user:
         raise HTTPException(status_code=403)
-    return await scope_of(user)
+    request.state.scope = await scope_of(user)  # also for the links, see EmpulseTemplates
+    return request.state.scope
 
 
 async def get_scope(request: Request, scope: PlayScope = Depends(get_full_scope)) -> PlayScope:

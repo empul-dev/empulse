@@ -151,6 +151,7 @@ CREATE TABLE IF NOT EXISTS users (
     enabled INTEGER DEFAULT 0,
     presence TEXT NOT NULL DEFAULT 'present',
     was_removed INTEGER NOT NULL DEFAULT 0,  -- before their server was disconnected
+    is_missing INTEGER NOT NULL DEFAULT 0,  -- when their server last answered, also while it could be a copy of another
     server_id TEXT,  -- servers.emby_id
     thumb_url TEXT,
     last_seen TEXT,
@@ -387,6 +388,9 @@ async def _migrate(db: aiosqlite.Connection):
         await db.execute("ALTER TABLE users ADD COLUMN was_removed INTEGER NOT NULL DEFAULT 0")
         logger.info("Migration: added was_removed column to users")
 
+    if "is_missing" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN is_missing INTEGER NOT NULL DEFAULT 0")
+        logger.info("Migration: added is_missing column to users")
     if "person_id" not in user_cols:
         await db.execute("ALTER TABLE users ADD COLUMN person_id TEXT")
         logger.info("Migration: added person_id column to users")

@@ -56,7 +56,7 @@
 <div class="user-most-watched">
     {% for item in most_watched %}
     <div class="user-watched-item">
-        <img src="/api/img/{{ item.poster_id }}" alt="{{ item.title }}" loading="lazy">
+        {% if may_see(item.poster_id) %}<img src="/api/img/{{ item.poster_id }}" alt="{{ item.title }}" loading="lazy">{% endif %}
         <div class="watched-title" title="{{ item.title }}">{{ item.title }}</div>
         <div class="watched-plays">{{ item.plays }} plays</div>
     </div>
@@ -79,7 +79,7 @@
     <tbody>
         {% for h in history %}
         <tr class="history-row">
-            <td class="col-user"><a href="{{ h.item_link }}">{{ h.display_title }}</a>{{ server_suffix.get(h.server_id, "") }}</td>
+            <td class="col-user">{% if may_see(h.poster_id) %}<a href="{{ h.item_link }}">{{ h.display_title }}</a>{% else %}{{ h.display_title }}{% endif %}{{ server_suffix.get(h.server_id, "") }}</td>
             <td class="col-date">{{ h.item_type or "" }}</td>
             <td class="col-date">{{ h.duration_display }}</td>
             <td class="col-date">{{ h.started_at | fmt_datetime(display) }}</td>

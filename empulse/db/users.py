@@ -31,6 +31,7 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
                          THEN COALESCE(excluded.server_id, users.server_id) ELSE users.server_id END,
              presence = 'present',
              was_removed = 0,
+             is_missing = 0,
              last_seen = COALESCE(excluded.last_seen, users.last_seen)""",
         {"server_id": None, **data},
     )
@@ -48,7 +49,8 @@ async def mark_and_log_out_removed_users(
     gone, it is their server, even when it has a new ID or theirs is from before IDs were stored.
 
     *may_be_copy*: the server that has the final say about its users could be another one that is
-    down. Until that is settled, those who are missing are only logged out.
+    down. Until that is settled, those who are missing are only logged out and open their server to nobody
+    they are linked to.
     """
     emby_ids = {u.id for u in emby_users}
     server_id = next((u.server_id for u in emby_users if u.server_id), None)
@@ -61,6 +63,7 @@ async def mark_and_log_out_removed_users(
     ):
         groups[row["server_id"]].append(row)
     changes = []
+    found = []
     missing = []
     for old_server_id, known in groups.items():
         if pinned_server:
@@ -74,6 +77,7 @@ async def mark_and_log_out_removed_users(
         for row in known:
             presence: Presence
             if row["emby_user_id"] in emby_ids and (is_this_server or row["is_unclaimed"]):
+                found.append(row["emby_user_id"])
                 presence, new_server_id = "present", server_id
             elif is_this_server:
                 missing.append(row["emby_user_id"])
@@ -91,6 +95,10 @@ async def mark_and_log_out_removed_users(
             """UPDATE users SET presence = ?, server_id = ?,
                       was_removed = ? = 'other_server' AND (was_removed OR presence = 'removed')
                WHERE emby_user_id = ?""", changes)
+    # Only what changes, because every write empties the cache of the statistics
+    await db.executemany(
+        "UPDATE users SET is_missing = ? WHERE emby_user_id = ? AND is_missing IS NOT ?",
+        [(is_missing, i, is_missing) for is_missing, ids in enumerate((found, missing)) for i in ids])
     await db.executemany(
         "UPDATE login_sessions SET revoked = 1 WHERE revoked = 0 AND emby_user_id = ?", [(i,) for i in missing])
     await db.commit()
@@ -180,7 +188,7 @@ USER_SORT_COLUMNS = {
 
 async def _get_persons(db: aiosqlite.Connection, plays: str, where: str, params: list, order: str) -> list[dict]:
     """Each person under the ID and name of their main user, with the totals of the users *where* finds, and these as "users".
-    What only a single user has, such as their login, is right only in there.
+    What belongs to a single user, such as their login, is that of the first of these.
 
     *plays*, *where* and *order* are SQL from this module."""
     rows = await db.execute_fetchall(

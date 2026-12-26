@@ -146,23 +146,29 @@ async def get_most_popular_movies(
     return await with_visible_links(db, scope, await cursor.fetchall(), "item_id")
 
 
-async def _with_series_posters(db: aiosqlite.Connection, scope: PlayScope, rows, name: str) -> list[dict]:
-    """The rows, each with the series ID of its latest play as the poster, if there is one.
+async def _with_series_posters(
+    db: aiosqlite.Connection, scope: PlayScope, rows, name: str, plays: PlayScope | None = None
+) -> list[dict]:
+    """The rows, each with the series ID of its latest play as the poster, if there is one. Those they may open come first.
 
+    *plays* are those of one person, if *scope* only says what the viewer may open.
     Looked up here for the few rows shown, because a subquery would run for every series.
     """
+    plays = plays or scope
     result = [dict(r) for r in rows]
     for row in result:
+        if not row[name]:
+            continue  # a movie
         where, params = _in_series(row[name])
         # The + keeps SQLite from walking every episode through the item_type index
         cursor = await db.execute(
             f"""SELECT series_id FROM counted_plays
-                WHERE {where} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL{scope.sql}
-                ORDER BY started_at DESC LIMIT 1""",
-            [*params, *scope.params],
+                WHERE {where} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL{plays.sql}
+                GROUP BY series_id ORDER BY MAX(started_at) DESC, series_id""",
+            [*params, *plays.params],
         )
-        if found := await cursor.fetchone():
-            row["poster_id"] = found[0]
+        if found := [r[0] for r in await cursor.fetchall()]:
+            row["poster_id"] = next(filter(scope.may_see, found), found[0])
     return result
 
 
@@ -450,9 +456,9 @@ async def get_user_most_watched(
 ) -> list[dict]:
     person = await get_scope_of(db, user_id)
     cursor = await db.execute(
-        f"""WITH ranked AS (SELECT
+        f"""SELECT
                COALESCE(h.series_name, h.item_name) as title, h.series_name,
-               COALESCE(NULLIF(h.series_id, ''), h.link_id) as fallback,
+               COALESCE(NULLIF(h.series_id, ''), h.link_id) as poster_id,
                h.movie_key, h.item_id as played_id,
                COUNT(*) as plays,
                SUM(duration_seconds) as total_duration,
@@ -461,17 +467,11 @@ async def get_user_most_watched(
            WHERE h.started_at >= ? AND started_at < ?{person.sql}
            GROUP BY CASE WHEN h.item_type = 'Movie' THEN h.movie_key
                          ELSE COALESCE(h.series_name, h.item_name) END
-           ORDER BY plays DESC, title, movie_key LIMIT ?)
-           SELECT title, COALESCE((SELECT h2.series_id FROM counted_plays h2
-                                   WHERE h2.item_type = 'Episode'{person.sql}
-                                     AND h2.series_name = ranked.series_name
-                                     AND NULLIF(h2.series_id, '') IS NOT NULL
-                                   ORDER BY h2.started_at DESC, h2.id DESC LIMIT 1), fallback) as poster_id,
-                  movie_key, played_id, plays, total_duration, last_play
-           FROM ranked""",
-        [*period.bounds, *person.params, limit, *person.params],
+           ORDER BY plays DESC, title, movie_key LIMIT ?""",
+        [*period.bounds, *person.params, limit],
     )
-    return await with_visible_links(db, scope, await cursor.fetchall(), "poster_id")
+    rows = await with_visible_links(db, scope, await cursor.fetchall(), "poster_id")
+    return await _with_series_posters(db, scope, rows, "series_name", person)
 
 
 @cached

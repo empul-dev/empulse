@@ -195,7 +195,9 @@ def _daypart(hourly: list[int]) -> dict:
     return {"name": name, "start": start, "end": end, "share": round(100 * seconds[name] / total)}
 
 
-async def _series(db: aiosqlite.Connection, person: PlayScope, review_year: Period, hidden: Container) -> dict:
+async def _series(
+    db: aiosqlite.Connection, scope: PlayScope, person: PlayScope, review_year: Period, hidden: Container
+) -> dict:
     """The series with the most play time, and the binge record."""
     cursor = await db.execute(
         f"""SELECT series_name, local_date(started_at, ?) as day, {_EPISODE_KEY} as episode,
@@ -218,7 +220,9 @@ async def _series(db: aiosqlite.Connection, person: PlayScope, review_year: Peri
         entry["seconds"] += row["seconds"]
         entry["episodes"].add(row["episode"])
         entry["days"].setdefault(row["day"], set()).add(row["episode"])
-        entry["poster_id"] = row["series_id"] or entry["poster_id"] or row["item_id"]
+        poster_id = row["series_id"] or entry["poster_id"] or row["item_id"]
+        if entry["poster_id"] is None or scope.may_see(poster_id):
+            entry["poster_id"] = poster_id
         entry["play_id"] = row["play_id"]
     ranked = sorted(found.items(), key=lambda kv: kv[1]["seconds"], reverse=True)
     # max() keeps the first of equals, so a tie goes to the series with more play time.
@@ -335,7 +339,7 @@ async def get_year_review(
 
     hidden = await _hidden_titles(db, person.user_ids)
     movies = await _movies(db, scope, person, review_year)
-    series = await _series(db, person, review_year, hidden)
+    series = await _series(db, scope, person, review_year, hidden)
     named = [movie for key, movie in reversed(movies.items()) if ("Movie", key) not in hidden]
     left_out = [movie for key, movie in movies.items() if ("Movie", key) in hidden]
     return {

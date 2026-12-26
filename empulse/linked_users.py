@@ -1,7 +1,7 @@
 """Link users who are the same person, and undo it.
 
-Only person_id is ever changed, which says nothing that cannot be derived again: which user a play belongs to
-stays in history.user_id. That is why no backup is made, unlike for other changes to recorded data.
+Only person_id is ever changed. Which user a play belongs to stays in history.user_id, so no recorded play can be
+lost, and an admin can link or unlink again. That is why no backup is made, unlike for other changes to recorded data.
 """
 
 import logging

@@ -57,8 +57,16 @@ def _prefixed(*columns: str) -> str:
 _USERS = "(SELECT emby_user_id FROM users WHERE server_id = :emby_id)"
 _MOVIES = "(SELECT item_id, COALESCE(item_name, ''), COALESCE(year, 0) FROM history WHERE item_type = 'Movie' AND {})"
 _SERIES = "(SELECT series_id, series_name FROM history WHERE item_type = 'Episode' AND {})"
+_HIDDEN = """(SELECT 'Movie', item_id, COALESCE(item_name, ''), COALESCE(year, 0) FROM history
+              WHERE item_type = 'Movie' AND item_id <> '' AND {0}
+              UNION SELECT 'Episode', series_id, series_name, 0 FROM history
+              WHERE item_type = 'Episode' AND series_id <> '' AND series_name <> '' AND {0})"""
 _ITS_PLAYS = "server_id = :number"
 _OTHER_PLAYS = "server_id IS NOT :number"
+_IS_PLAYED_ELSEWHERE = f"(item_type, item_id, title, year) IN {_HIDDEN.format(_OTHER_PLAYS)}"
+# Of a title whose plays are deleted, only the user is left to tell the server
+_ITS_HIDDEN = f"""item_id <> '' AND ((item_type, item_id, title, year) IN {_HIDDEN.format(_ITS_PLAYS)}
+                  OR (user_id IN {_USERS} AND item_id NOT GLOB 's[0-9]*-*' AND NOT {_IS_PLAYED_ELSEWHERE}))"""
 
 # In this order: the identities need the old IDs of the plays, and the plays those of the users
 _CHANGES = [
@@ -81,11 +89,16 @@ _CHANGES = [
         AND (series_id, series_name) NOT IN {_SERIES.format(
             f"series_id <> '' AND series_name <> '' AND {_OTHER_PLAYS}")}""",
 
+    # A title is hidden for every user of a person, so its server can be another than that of the user
+    f"""INSERT OR IGNORE INTO review_hidden (user_id, item_type, item_id, title, year)
+        SELECT user_id, item_type, :prefix || item_id, title, year FROM review_hidden WHERE {_ITS_HIDDEN}""",
+    f"DELETE FROM review_hidden WHERE {_ITS_HIDDEN} AND NOT {_IS_PLAYED_ELSEWHERE}",
+
     # The main user of a person can be from this server, also for plays of the others
     f"UPDATE history SET {_prefixed('person_id')} WHERE person_id IN {_USERS}",
     f"UPDATE users SET {_prefixed('person_id')} WHERE person_id IN {_USERS}",
     f"UPDATE history SET {_prefixed('user_id', 'item_id', 'series_id')} WHERE {_ITS_PLAYS}",
-    f"UPDATE review_hidden SET {_prefixed('user_id', 'item_id')} WHERE user_id IN {_USERS}",
+    f"UPDATE review_hidden SET {_prefixed('user_id')} WHERE user_id IN {_USERS}",
     # An origin is "time|user|item", see playback_import.py
     f"""UPDATE play_origins SET user_id = :prefix || user_id,
                origin = replace(origin, '|' || user_id || '|', '|' || :prefix || user_id || '|' || :prefix)

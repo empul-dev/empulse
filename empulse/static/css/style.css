@@ -1495,7 +1495,7 @@ table a {
     color: inherit;
 }
 
-.title-link:hover .title-text {
+a.title-link:hover .title-text {
     color: var(--accent);
 }
 

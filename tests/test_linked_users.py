@@ -262,3 +262,17 @@ async def test_a_link_survives_new_ids_of_its_users(live, linked, sessions, tmp_
     assert [u["emby_user_id"] for u in (await users_db.get_person(live, "s2-ben"))["users"]] == [new, "s2-ben"]
     await linked.unlink(new)
     assert (await stats_db.get_user_stats(live, new))["total_plays"] == 2
+
+
+async def test_posters_of_series_are_ones_the_viewer_may_open(live, linked):  # noqa: F811
+    await fill(live)
+    await add_play(live, "ann", 9, "e1", series_id="s1", **SHOW)  # the latest one
+    await linked.link(["ann", "s2-ben"])
+    ben = PlayScope(("ann", "s2-ben"), gone_ids=("ann",))
+    for scope, poster in ((ben, "s2-s1"), (EVERYONE, "s1")):
+        for found in (
+            await stats_db.get_most_watched_shows(live, scope, JANUARY),
+            await stats_db.get_library_top_items(live, scope, "Episode", JANUARY),
+            await stats_db.get_user_most_watched(live, scope, "s2-ben", JANUARY),
+        ):
+            assert [row["poster_id"] for row in found if "Show" in row.values()] == [poster]

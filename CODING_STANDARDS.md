@@ -14,7 +14,7 @@ What a review checks beyond Ruff and `tests/test_conventions.py`.
 ## Database
 
 - **Values go into SQL as parameters.** Only constants from the code may be put into the text of a query.
-- **Changes to recorded plays by an admin use `safe_write.py`**: backup first, own connection, no running plays. Linking users needs no backup, because `person_id` can be derived again.
+- **Changes to recorded plays by an admin use `safe_write.py`**: backup first, own connection, no running plays. Linking users needs no backup, because it leaves every recorded play as it is.
 - **Never roll back on the shared connection.** Cached results would then be out of date.
 
 ## Caches

@@ -7,7 +7,7 @@ from itertools import product
 import pytest
 
 from empulse.database import get_db
-from empulse.db import servers as servers_db
+from empulse.db import servers as servers_db, users as users_db
 from empulse.web.rate_limit import api_limiter
 from tests import test_own_data_only as own_data
 from tests.test_access_per_server import PUBLIC, SECRETS, Socket, libraries_synced, two  # noqa: F401
@@ -268,6 +268,54 @@ async def test_login_belongs_to_the_user_on_the_chosen_server(two):  # noqa: F81
         page = (await admin.get("/users")).text
         assert '<a href="/users/sam">' in page
         assert 'data-user-id="s2-sam"' in page and 'data-user-id="sam"' not in page
+
+
+async def test_a_missing_user_opens_no_server_while_another_one_is_down(embys, start):  # noqa: F811
+    """North could be a copy of West, so Sam is only taken for missing until West has answered."""
+    embys["West"].is_down = True
+    async with start("North", "South", "West") as admin, another_browser(admin.app) as ben:
+        await synced("sam", "s2-ben")
+        await enable(admin, "s2-ben")
+        assert await sign_in(ben, "South", "ben", "South-ben") == "/"
+        await link(admin, "sam", "s2-ben")
+        assert (await ben.get("/item/42")).status_code == 200
+        north = admin.app.state.connections.clients[0]
+        everyone = await north.get_users()
+
+        async def sync(users):
+            assert north.may_be_copy()
+            await users_db.mark_and_log_out_removed_users(
+                get_db(), users, pinned_server=north.server_id, may_be_copy=north.may_be_copy())
+        await sync([user for user in everyone if user.id != "sam"])
+        assert (await users_db.get_user(get_db(), "sam"))["presence"] == "present"
+        assert (await ben.get("/item/42")).status_code == 403
+        assert "from North" not in (await ben.get("/api/recently-added")).text
+        await sync(everyone)
+        assert (await ben.get("/item/42")).status_code == 200
+
+
+async def test_titles_of_a_closed_server_have_no_link(two):  # noqa: F811
+    async with two() as (admin, ben):
+        await add_plays()
+        await add_play("70", "ann", 9, series_id="60", **SHOW)  # the latest one
+        await assign_plays()
+        await link(admin, "ann", "s2-ben")
+        play = "/api/history-detail/1"  # of Ann
+        pages = "/users/s2-ben", "/api/stats-cards", "/api/history-table", play
+        ids = r'(?:/item/|/api/img/)(?!user/)([\w-]+)'
+
+        async def linked(browser):
+            return {i for page in pages for i in re.findall(ids, (await browser.get(page)).text)}
+        assert {"42", "60"} <= await linked(ben)
+        await get_db().execute("UPDATE users SET presence = 'removed' WHERE emby_user_id = 'ann'")
+        await get_db().commit()
+        found = await linked(ben)
+        assert {"s2-43", "s2-61"} <= found and all(i.startswith("s2-") for i in found)
+        assert "Film" in (await ben.get(play)).text
+        assert {"42", "60"} <= await linked(admin)
+        # The series was played last on North, but its poster comes from where Ben may open it
+        review = (await ben.get("/api/users/s2-ben/review?year=2026")).json()
+        assert {s["poster_id"] for s in review["series"]} == {"s2-61"}
 
 
 @pytest.mark.parametrize("gone", ["presence = 'removed'", "presence = 'other_server', was_removed = 1"])

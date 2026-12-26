@@ -44,12 +44,13 @@
                 {{ r.device_name or "" }}
             </td>
             <td class="col-title">
-                <a href="{{ r.item_link }}" class="title-link">
+                {% set tag = "a" if may_see(r.poster_id) else "span" %}
+                <{{ tag }}{% if tag == "a" %} href="{{ r.item_link }}"{% endif %} class="title-link">
                     <span class="title-text">{{ r.title_short }}</span>
                     {% if r.item_name and r.series_name %}
                     <span class="episode-name">{{ r.item_name }}</span>
                     {% endif %}
-                </a>
+                </{{ tag }}>
             </td>
             <td class="col-duration">{{ r.duration_display }}</td>
         </tr>

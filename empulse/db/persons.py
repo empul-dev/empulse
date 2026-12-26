@@ -25,16 +25,19 @@ SETTLE = (_CHOOSE_MAIN_USERS, _SYNC_PLAYS)
 
 
 async def get_scope_of(db: aiosqlite.Connection, user_id: str) -> PlayScope:
-    """The plays of the person this user is. The main user comes first."""
+    """The plays of the person this user is. The main user comes first.
+
+    A user who is not in Emby opens no server, also if that is not certain: they were gone before their server was
+    disconnected, or it could be a copy of one that is down."""
     rows = await db.execute_fetchall(
-        """SELECT emby_user_id, presence = 'removed' OR was_removed AS is_removed FROM users
+        """SELECT emby_user_id, presence = 'removed' OR was_removed OR is_missing AS is_gone FROM users
            WHERE person_id = (SELECT person_id FROM users WHERE emby_user_id = ?)
            ORDER BY emby_user_id <> person_id, emby_user_id""",
         [user_id],
     )
     return PlayScope(
         tuple(row["emby_user_id"] for row in rows) or (user_id,),
-        tuple(row["emby_user_id"] for row in rows if row["is_removed"]),
+        tuple(row["emby_user_id"] for row in rows if row["is_gone"]),
     )
 
 

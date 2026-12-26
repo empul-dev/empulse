@@ -106,6 +106,33 @@ class TestRecognise:
         assert await rows(live, "SELECT item_id, current FROM movie_identity ORDER BY item_id") == [
             ("10", 1), ("s2-10", 0)]
 
+    @pytest.mark.parametrize("first, moved", [("A", "B"), ("B", "A")])
+    async def test_a_title_hidden_for_a_linked_user_keeps_its_own_server(self, live, returning, first, moved):  # noqa: F811
+        """Ann is on A and Ben on B. As a person, each has the hidden titles of both."""
+        await fill(live)
+        await live.execute("INSERT INTO review_hidden VALUES ('ann', 'Movie', '10', 'Alien', 1990), "
+                           "('ben', 'Movie', '10', 'Heat', 1990), ('ann', 'Movie', 's7-5', 'Up', 2009), "
+                           "('ben', 'Movie', 's7-5', 'Up', 2009), ('ann', 'Episode', '12', 'Dark', 0), "
+                           "('ben', 'Episode', '', 'Pluto', 0), ('ben', 'Movie', '99', 'Gone', 2000)")
+        await live.commit()
+        server = await returning.give_prefix(moved, [])
+        prefix = {first: "", moved: server.id_prefix}
+        ann, ben = prefix["A"] + "ann", prefix["B"] + "ben"
+        assert set(await rows(live, "SELECT user_id, item_id, title FROM review_hidden")) == {
+            *((user, prefix["A"] + "10", "Heat") for user in (ann, ben)),
+            *((user, prefix["B"] + "10", "Alien") for user in (ann, ben)),
+            *((user, "s7-5", "Up") for user in (ann, ben)),
+            (ann, prefix["B"] + "12", "Dark"), (ben, "", "Pluto"), (ben, prefix["B"] + "99", "Gone")}
+
+    async def test_a_title_hidden_on_both_servers_stays_hidden_on_both(self, live, returning):  # noqa: F811
+        await fill(live)
+        await live.execute("UPDATE history SET item_name = 'Heat' WHERE item_type = 'Movie'")
+        await live.execute("UPDATE review_hidden SET title = 'Heat'")
+        await live.commit()
+        await returning.give_prefix("B", [])
+        found = set(await rows(live, "SELECT user_id, item_id FROM review_hidden"))
+        assert {("ann", "10"), ("s2-ben", "s2-10")} <= found
+
     async def test_first_server_keeps_its_ids(self, live, returning, tmp_path):  # noqa: F811
         await fill(live)
         for others in (OtherServers(), OtherServers(frozenset("B")), OtherServers(is_complete=False)):

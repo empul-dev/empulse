@@ -75,7 +75,7 @@ One or more users that an admin has linked because they are the same human being
 _Avoid_: merged user, identity (used for movies and series)
 
 **Linked user**:
-A user who belongs to a person with other users. Whichever of them someone signs in to, they see the plays and servers of all.
+A user who belongs to a person with other users. Whichever of them someone signs in to, they see the plays of all and the servers these users are still on.
 _Avoid_: connected user (servers are connected)
 
 **Main user**:

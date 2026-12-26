@@ -74,7 +74,8 @@ async def with_visible_links(db: aiosqlite.Connection, scope: PlayScope, rows: I
     """The rows, each with an ID in the column *link* that *scope* may see, on the chosen server if there is one.
 
     link_id is the same for everyone and can lead to another server, such as after an outage. The rows need the
-    movie_key, and the ID that was played as played_id: that one is always on the user's own or the chosen server.
+    movie_key, and the ID that was played as played_id: that one is always on the server of the play. It stays
+    if nothing fits, also if that server is closed to them, see get_scope_of.
     """
     def fits(item_id: str, played_id: str) -> bool:
         return scope.may_see(item_id) and (scope.server is None or is_same_server(item_id or "", played_id or ""))

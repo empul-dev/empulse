@@ -6,11 +6,11 @@
 
 <div class="detail-inner">
     <div class="detail-poster">
-        <img src="/api/img/{{ record.poster_id }}?w=300" alt="{{ record.display_title }}" loading="lazy">
+        {% if may_see(record.poster_id) %}<img src="/api/img/{{ record.poster_id }}?w=300" alt="{{ record.display_title }}" loading="lazy">{% endif %}
     </div>
     <div class="detail-content">
         <div class="detail-title">
-            <a href="{{ record.item_link }}">{{ record.display_title }}</a>
+            {% if may_see(record.poster_id) %}<a href="{{ record.item_link }}">{{ record.display_title }}</a>{% else %}<span>{{ record.display_title }}</span>{% endif %}
             <span class="detail-user">{{ record.user_name }}</span>
             {% if record.imported %}<span class="detail-user">Imported from Playback Reporting</span>{% endif %}
         </div>
