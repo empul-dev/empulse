@@ -182,7 +182,9 @@ async def fetch_unwatched_items(
             signature = _item_signature(name, item.get("ProductionYear"), premiere_date, catalog_type)
             if item_id and item_id in watched_ids:
                 continue
-            if name and _canonical_name(name) in watched_names:
+            # Across catalogs a name alone is not evidence that two movies are the same.
+            match_name = len(clients) == 1 or catalog_type == "Series"
+            if match_name and name and _canonical_name(name) in watched_names:
                 continue
 
             candidate = {

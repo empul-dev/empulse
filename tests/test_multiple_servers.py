@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -19,7 +20,7 @@ def test_numbered_servers_require_pairs(monkeypatch, missing):
 
 
 @pytest.fixture
-async def two_servers(monkeypatch, sample_emby_session_data):
+async def two_servers(monkeypatch, sample_emby_session_data, request, tmp_path):
     from empulse.app import create_app, lifespan
     from empulse.config import settings
 
@@ -49,21 +50,36 @@ async def two_servers(monkeypatch, sample_emby_session_data):
             data = [{"Id": "3", "Name": name, "CollectionType": "movies"}]
         elif path == "/Items":
             if request.url.params.get("SortBy") == "SortName":
-                item = item | {"Id": "43", "Name": f"Unseen {name}"}
+                item = item | {"Id": "43", "Name": "Film North", "ProductionYear": 1984}
             data = {"Items": [item], "TotalRecordCount": 1}
-        elif "/Images/" in path:
+        elif path in ("/Items/42/Images/Primary", "/Users/user1/Images/Primary"):
             return httpx.Response(200, content=name.encode(), headers={"Content-Type": "image/jpeg"})
         else:
-            data = {"Id": name, "ServerName": name}
+            data = {"Id": name, "ServerName": f"Cinema {name}"}
         return httpx.Response(200, json=data)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answer)
+    monkeypatch.setattr("websockets.connect", Mock(side_effect=ConnectionRefusedError))
+    previous = getattr(request, "param", "")
+    if previous:
+        from empulse.database import init_db, get_db, close_db
+        from empulse.db import users
+
+        monkeypatch.setattr(settings, "db_path", str(tmp_path / "history.db"))
+        await init_db()
+        try:
+            await users.upsert_user(get_db(), {
+                "emby_user_id": "user1", "username": "North", "server_id": previous,
+                "is_admin": 0, "thumb_url": None, "last_seen": None,
+            })
+        finally:
+            await close_db()
     app = create_app()
     async with lifespan(app):
         async with asyncio.timeout(2):
             while len(app.state.state_tracker.get_all_sessions()) < 2:
                 await asyncio.sleep(0.01)
-        yield app, streams, stopped
+        yield app, streams, stopped, previous
 
 
 async def test_independent_streams_and_history(two_servers):
@@ -71,7 +87,7 @@ async def test_independent_streams_and_history(two_servers):
     from empulse.db import history, libraries, users
     from empulse.play_scope import EVERYONE
 
-    app, streams, _ = two_servers
+    app, streams, _, _ = two_servers
     db = get_db()
     assert {lib["emby_library_id"] for lib in await libraries.get_all_libraries(db)} == {"3", "s2-3"}
     for user in ("user1", "s2-user1"):
@@ -86,7 +102,7 @@ async def test_independent_streams_and_history(two_servers):
 
 
 async def test_pages_images_and_stop_reach_the_owner(two_servers):
-    app, _, stopped = two_servers
+    app, _, stopped, _ = two_servers
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://test"}
     ) as browser:
@@ -95,7 +111,7 @@ async def test_pages_images_and_stop_reach_the_owner(two_servers):
             response = await browser.get(path)
             assert response.status_code == 200
             assert "Film South" in response.text and "Film North" in response.text
-            assert response.text.count("South") >= 2 and response.text.count("North") >= 2
+            assert "Cinema South" in response.text and "Cinema North" in response.text
         for prefix, name in (("s2-", "South"), ("", "North")):
             assert (await browser.get(f"/api/img/{prefix}42?w=300")).content == name.encode()
             assert (await browser.get(f"/api/img/user/{prefix}user1")).content == name.encode()
@@ -106,7 +122,7 @@ async def test_pages_images_and_stop_reach_the_owner(two_servers):
 
 
 async def test_catalogs_include_both_servers_and_respect_library(two_servers):
-    app, _, _ = two_servers
+    app, _, _, _ = two_servers
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://test"}
     ) as browser:
@@ -115,3 +131,11 @@ async def test_catalogs_include_both_servers_and_respect_library(two_servers):
         assert "/item/s2-42" in recent and "/item/42" in recent
         catalog = (await browser.get("/api/unwatched?library_id=s2-3")).json()
         assert [item["item_id"] for item in catalog["items"]] == ["s2-43"]
+
+
+@pytest.mark.parametrize("two_servers", ["Earlier", "South"], indirect=True)
+async def test_known_server_keeps_its_users_after_reinstall_or_config_reordering(two_servers):
+    app, _, _, previous = two_servers
+    users = {s["item_name"]: s["user_id"] for s in app.state.state_tracker.get_all_sessions()}
+    assert set(users.values()) == {"user1", "s2-user1"}
+    assert users[f"Film {previous if previous == 'South' else 'North'}"] == "user1"

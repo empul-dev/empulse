@@ -85,7 +85,9 @@ class SessionPoller:
 
             # Sync users
             emby_users = await self.client.get_users()
-            await users_db.mark_and_log_out_removed_users(db, emby_users, multiple=self.client.pinned is True)
+            await users_db.mark_and_log_out_removed_users(
+                db, emby_users, pinned_server=self.client.server_id if self.client.pinned is True else None
+            )
             for u in emby_users:
                 is_admin = u.policy.is_administrator if u.policy else False
                 await users_db.upsert_user(db, {

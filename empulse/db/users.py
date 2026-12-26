@@ -27,7 +27,7 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
 
 
 async def mark_and_log_out_removed_users(
-    db: aiosqlite.Connection, emby_users: list[EmbyUser], *, multiple: bool = False
+    db: aiosqlite.Connection, emby_users: list[EmbyUser], *, pinned_server: str | None = None
 ) -> bool:
     """Note which known users are gone from Emby, given all its users. False if the answer is unusable.
 
@@ -46,8 +46,11 @@ async def mark_and_log_out_removed_users(
     changes = []
     for old_server_id, known in groups.items():
         is_this_server = any(row["emby_user_id"] in emby_ids for row in known)
-        if multiple and not is_this_server:
-            continue
+        if pinned_server:
+            if old_server_id == pinned_server:
+                is_this_server = True
+            elif old_server_id or not is_this_server:
+                continue
         new_server_id = server_id if is_this_server else old_server_id
         missing: Presence = "removed" if is_this_server else "other_server"
         for row in known:

@@ -52,9 +52,9 @@ class EmpulseTemplates(Jinja2Templates):
         context = dict(context or {})
         context.setdefault("request", request)
         if request:
-            context["server_names"] = {
-                number: client.server_name
-                for number, (_, client) in getattr(request.app.state, "server_clients", {}).items()
+            context["server_suffix"] = {
+                number: f" · {client.server_name}"
+                for number, client in getattr(request.app.state, "server_clients", {}).items()
             }
             if not context.get("current_user"):
                 context["current_user"] = getattr(request.state, "user", None)
@@ -135,7 +135,8 @@ async def _lifespan(app: FastAPI):
 
     from empulse.activity.session_state import AllSessions, SessionStateTracker
 
-    clients = [EmbyClient(config, partial(recognise, db, multiple=multiple)) for config in servers]
+    connected: set[str] = set()
+    clients = [EmbyClient(config, partial(recognise, db, connected=connected)) for config in servers]
     auth_emby_client = app.state.emby_client = clients[0]
     trackers = [SessionStateTracker() for _ in servers]
     state_tracker = AllSessions(trackers) if multiple else trackers[0]
@@ -143,16 +144,18 @@ async def _lifespan(app: FastAPI):
     if multiple:
         # Assign prefixes in order on a fresh database, before any background work uses IDs.
         try:
+            identities = await asyncio.gather(*(client.public_info() for client in clients))
+            connected.update(info.server_id for info in identities)
             prefixes = set()
-            for client in clients:
-                known = await client.recognise()
+            for client, info in zip(clients, identities):
+                known = await client.recognise(info=info)
                 if known.number in app.state.server_clients:
                     raise RuntimeError(f"Duplicate Emby server ID: {client.server_id}")
                 if known.id_prefix in prefixes:
                     raise RuntimeError("Two earlier Emby servers share unprefixed IDs. Cannot connect both safely.")
                 prefixes.add(known.id_prefix)
                 client.pinned = True
-                app.state.server_clients[known.number] = (known, client)
+                app.state.server_clients[known.number] = client
         except BaseException:
             await asyncio.gather(*(client.close() for client in clients))
             raise

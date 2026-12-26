@@ -13,6 +13,7 @@ from starlette.responses import Response
 from empulse.app import templates
 from empulse.database import get_db
 from empulse.db import libraries as libraries_db, review as review_db, users as users_db
+from empulse.web.servers import clients_for
 from empulse.web.deps import admin_only, display_tz, require_self_or_admin
 
 logger = logging.getLogger("empulse.review")
@@ -63,14 +64,16 @@ async def banner_posters(request: Request) -> list[str]:
 
 async def _movie_ratings(request: Request, movies: list[dict]) -> dict[str, float]:
     """Community ratings from Emby. The review also works without them."""
-    client = getattr(request.app.state, "emby_client", None)
-    if not client or not movies:
+    if not movies:
         return {}
-    try:
-        return await client.get_movie_ratings([m["poster_id"] for m in movies])
-    except (httpx.HTTPError, ValueError) as e:
-        logger.warning("Year in review without movie ratings: %s", type(e).__name__)
-        return {}
+    ids = [movie["poster_id"] for movie in movies]
+    ratings = {}
+    for client in clients_for(request):
+        try:
+            ratings.update(await client.get_movie_ratings(ids))
+        except (httpx.HTTPError, ValueError) as e:
+            logger.warning("Year in review without movie ratings from one server: %s", type(e).__name__)
+    return ratings
 
 
 @router.get("/reviews", dependencies=[Depends(admin_only)])

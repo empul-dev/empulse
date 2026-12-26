@@ -211,9 +211,9 @@ async def get_most_popular_shows(
 async def get_recently_watched(db: aiosqlite.Connection, scope: PlayScope, limit: int = 5) -> list[dict]:
     cursor = await db.execute(
         f"""SELECT link_id as item_id, item_name, series_name, series_id, season_number, episode_number,
-                  item_type, year, user_name, started_at
+                  item_type, year, user_name, started_at, server_id
            FROM counted_plays WHERE TRUE{scope.sql}
-           ORDER BY started_at DESC LIMIT ?""",
+           ORDER BY started_at DESC, id DESC LIMIT ?""",
         [*scope.params, limit],
     )
     rows = await cursor.fetchall()

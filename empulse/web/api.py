@@ -163,7 +163,7 @@ async def stop_session(session_key: str, request: Request):
 
     servers = getattr(request.app.state, "server_clients", {})
     if servers:
-        _, emby_client = servers[target["server_id"]]
+        emby_client = servers[target["server_id"]]
     success = await emby_client.stop_session(emby_session_id)
     if success:
         return JSONResponse({"ok": True, "message": "Stop command sent"})
@@ -531,11 +531,13 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
         return forbidden
     try:
         client = client_for(request, user_id)
-        image = client and await emby_cache.remember_for(
-            request.app, ("avatar", user_id), AVATAR_SECONDS,
-            lambda: client.get_user_image(user_id, 80),
-            limit=MAX_AVATARS,
-        )
+        image = None
+        if client:
+            image = await emby_cache.remember_for(
+                request.app, ("avatar", user_id), AVATAR_SECONDS,
+                lambda: client.get_user_image(user_id, 80),
+                limit=MAX_AVATARS,
+            )
     except EmbyImageError as e:
         _warn_image_failed(user_id, e)
         image = None

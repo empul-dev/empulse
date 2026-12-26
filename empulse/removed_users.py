@@ -47,7 +47,9 @@ class RemovedUsers(SafeWriter):
         except (httpx.HTTPError, ValueError) as error:
             logger.warning("Could not ask Emby for its users: %s", error)
             emby_users = []
-        if not await users_db.mark_and_log_out_removed_users(get_db(), emby_users, multiple=bool(self._servers)):
+        if not await users_db.mark_and_log_out_removed_users(
+            get_db(), emby_users, pinned_server=client.server_id if self._servers else None
+        ):
             raise ChangeError("Emby could not be reached, so nothing was deleted.")
 
 

@@ -10,7 +10,7 @@
         <div class="now-playing-info">
             <div>
                 <span class="user-name">{{ s.user_name or "Unknown" }}</span>
-                <span class="device-info">{{ s.client or "" }} · {{ s.device_name or "" }}{% if s.server_id in server_names %} · {{ server_names[s.server_id] }}{% endif %}</span>
+                <span class="device-info">{{ s.client or "" }} · {{ s.device_name or "" }}{{ server_suffix.get(s.server_id, "") }}</span>
             </div>
             <p class="title">{{ s.display_title }}</p>
             <div class="progress-info">
