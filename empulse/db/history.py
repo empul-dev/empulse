@@ -47,9 +47,11 @@ async def insert_history_returning_id(db: aiosqlite.Connection, data: dict) -> i
     return cursor.lastrowid
 
 
+TRANSCODING_COLUMNS = ("transcode_video_codec", "transcode_audio_codec", "video_decision", "audio_decision", "stream_info")
+STREAM_COLUMNS = ("play_method", *TRANSCODING_COLUMNS)
 _PROGRESS_COLUMNS = (
     "stopped_at", "duration_seconds", "paused_seconds", "pause_events", "percent_complete", "watched", "progress_ticks",
-    "play_method", "transcode_video_codec", "transcode_audio_codec", "video_decision", "audio_decision", "stream_info",
+    *STREAM_COLUMNS,
 )
 
 
@@ -58,11 +60,12 @@ async def write_progress(db: aiosqlite.Connection, history_id: int, data: dict):
     Does not commit."""
     await db.execute(
         f"UPDATE history SET {', '.join(f'{column} = :{column}' for column in _PROGRESS_COLUMNS)} WHERE id = :id",
-        {"id": history_id, "pause_events": "[]", **data},
+        {"id": history_id, **data},
     )
 
 
 async def update_active_history(db: aiosqlite.Connection, history_id: int, data: dict):
+    """The same for a single record, and commits."""
     await write_progress(db, history_id, data)
     await db.commit()
 

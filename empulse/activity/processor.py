@@ -17,9 +17,6 @@ LIVE_TV_ITEM_TYPES = {"TvChannel", "LiveTvChannel", "Program", "Recording"}
 WATCHED_PERCENT = 80
 MAX_RUNTIMES = 1.5  # longest play time of one play
 
-_TRANSCODING = ("transcode_video_codec", "transcode_audio_codec", "video_decision", "audio_decision", "stream_info")
-_STREAM = ("play_method", *_TRANSCODING)
-
 
 class ActivityProcessor:
     def __init__(self, state_tracker: SessionStateTracker, db_factory: Callable):
@@ -186,7 +183,7 @@ class ActivityProcessor:
             data = self._build_session_data(emby_session)
             earlier = self.state.get_session(key)
             self._settle_transcoding(data, earlier, is_reported=emby_session.transcoding_info is not None)
-            is_corrected = bool(earlier) and earlier["play_method"] != data["play_method"]
+            is_corrected = bool(earlier) and earlier["recorded_stream"] != data["recorded_stream"]
             transition = self.state.update_session(key, data)
             if transition == "new":
                 await self._start_history(key, data)
@@ -200,16 +197,29 @@ class ActivityProcessor:
 
     @staticmethod
     def _settle_transcoding(data: dict, earlier: dict | None, *, is_reported: bool) -> None:
-        """Fill in what Emby leaves out of a sighting.
+        """Fill in what Emby leaves out of a sighting, and decide what to record of the stream.
 
-        It calls a transcode "DirectPlay" until the player first reports its progress, and sends the
-        details of the transcode only now and then."""
+        Emby calls a transcode "DirectPlay" until the player first reports its progress, and sends the
+        details of the transcode only now and then. A play that was transcoded for a part of it is recorded
+        as a transcode, while the live view shows how it plays now."""
         earlier = earlier or {}
         data["play_method"] = data["play_method"] or earlier.get("play_method")
-        details = {key: data[key] for key in _TRANSCODING} if is_reported else earlier.get("last_transcoding")
+        details = {key: data[key] for key in history_db.TRANSCODING_COLUMNS} if is_reported else earlier.get("last_transcoding")
         data["last_transcoding"] = details
         if details and data["play_method"] == "Transcode":
             data.update(details)
+        recorded = earlier.get("recorded_stream")
+        is_kept = recorded and recorded["play_method"] == "Transcode" != data["play_method"]
+        data["recorded_stream"] = recorded if is_kept else {key: data[key] for key in history_db.STREAM_COLUMNS}
+
+    @staticmethod
+    def _take_over_transcode(session: dict, record: dict) -> None:
+        """When a play goes on, the first sightings say less than what is recorded."""
+        if record["play_method"] != "Transcode" or (session["play_method"] == "Transcode" and session["last_transcoding"]):
+            return
+        session["recorded_stream"] = {key: record[key] for key in history_db.STREAM_COLUMNS}
+        if '"transcode"' in (record["stream_info"] or ""):
+            session["last_transcoding"] = {key: record[key] for key in history_db.TRANSCODING_COLUMNS}
 
     def _calc_progress(self, session: dict) -> dict:
         """Calculate duration/progress stats from a session dict.
@@ -251,7 +261,7 @@ class ActivityProcessor:
             "percent_complete": percent,
             "watched": 1 if watched else 0,
             "progress_ticks": progress,
-            **{key: session.get(key) for key in _STREAM},
+            **session["recorded_stream"],
             "_session_duration": session_duration,  # just this session's portion
         }
 
@@ -276,7 +286,7 @@ class ActivityProcessor:
             "year": session.get("year"),
             "runtime_ticks": session.get("runtime_ticks", 0),
             "progress_ticks": stats["progress_ticks"],
-            **{key: stats[key] for key in _STREAM},
+            **session["recorded_stream"],
             "started_at": session.get("started_at"),
             "stopped_at": stats["stopped_at"],
             "duration_seconds": stats["duration_seconds"],
@@ -313,6 +323,7 @@ class ActivityProcessor:
 
         if existing:
             history_id = existing["id"]
+            self._take_over_transcode(session, existing)
             base_duration = existing.get("duration_seconds", 0)
             base_paused = existing.get("paused_seconds", 0)
             # Load existing pause events so they're not lost on merge

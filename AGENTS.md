@@ -80,6 +80,7 @@ Three patterns:
 | `empulse/play_scope.py` | Whose plays someone may see, and what of which servers; every statistics query takes it |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
 | `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |
+| `empulse/sign_in.py` | Which servers accept a name and password. A server only gets passwords of names it has, and nothing tells the outside which servers or users exist |
 | `empulse/connections.py` | The configured Emby servers: which one each address leads to, their state, the connection test |
 | `empulse/returning_server.py` | New IDs for the earlier plays of a server, if another one in the config has the same or could have them |
 | `empulse/linked_users.py` | Link users who are the same person, and undo it |

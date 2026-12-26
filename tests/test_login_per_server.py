@@ -8,7 +8,9 @@ from contextlib import asynccontextmanager
 import httpx
 import pytest
 
-from empulse.web.auth import login_limiter
+from empulse.database import get_db
+from empulse.sign_in import SignIn, WaitingSignIns
+from empulse.web.auth import LoginRateLimiter, login_limiter
 from tests.test_same_title import Library, movie, series
 from tests.test_server_outages import cinemas, start, synced, until  # noqa: F401
 
@@ -161,7 +163,6 @@ async def test_choice_is_limited_to_what_the_password_opened(embys, equal_passwo
         answer = await browser.post("/login", data={**hidden, "server": servers["Cinema South"]})
         assert answer.headers["location"] == "/login?error=disabled"
         await enable(admin, "s2-sam")
-        servers, hidden = await ask_sam(browser)
         monkeypatch.setattr("empulse.sign_in.CHOICE_SECONDS", -1)
         servers, hidden = await ask_sam(browser)
         answer = await browser.post("/login", data={**hidden, "server": servers["Cinema South"]})
@@ -225,19 +226,79 @@ async def test_fallback_password(embys, start, down, username):  # noqa: F811
         assert (await browser.get("/settings")).status_code == (200 if is_accepted else 302)
 
 
-async def test_own_login_does_not_help_to_guess_the_password_of_an_equal_name(embys, start, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(login_limiter, "max_attempts", 100)  # of one address
-    async with start("North", "South") as admin, another_browser(admin.app) as browser:
-        await synced("sam", "s2-sam")
-        await enable(admin, "sam")
-        await enable(admin, "s2-sam")
+@pytest.fixture
+def two_sams(embys, start, monkeypatch):  # noqa: F811
+    @asynccontextmanager
+    async def two_sams():
+        monkeypatch.setattr(login_limiter, "max_attempts", 100)  # of one address
+        async with start("North", "South") as admin, another_browser(admin.app) as browser:
+            await synced("sam", "s2-sam")
+            await enable(admin, "sam")
+            await enable(admin, "s2-sam")
+            yield browser
+    return two_sams
+
+
+async def test_own_login_does_not_help_to_guess_the_password_of_an_equal_name(embys, two_sams):
+    async with two_sams() as browser:
         for _ in range(4):
             await sign_in(browser, "sam", "wrong")
         assert await sign_in(browser, "SAM", "North-sam") == "/"  # South refuses this one too
         asked = len(embys["South"].passwords)
-        assert await sign_in(browser, "sam", "South-sam") == "/login?error=rate_limited"
+        # The message does not tell that the name is on another server
+        assert await sign_in(browser, "sam", "South-sam") == "/login?error=invalid"
         assert len(embys["South"].passwords) == asked
         assert await sign_in(browser, "sam", "North-sam") == "/"
+
+
+async def test_changing_the_own_password_does_not_help_either(embys, two_sams):
+    async with two_sams() as browser:
+        for number in range(5):
+            embys["North"].password = f"guess{number}"
+            assert await sign_in(browser, "sam", f"guess{number}") == "/"
+        assert await sign_in(browser, "sam", "South-sam") == "/login?error=invalid"
+
+
+async def test_signing_in_often_does_not_lock_an_equal_name(embys, two_sams):
+    async with two_sams() as browser:
+        for _ in range(10):
+            assert await sign_in(browser, "sam", "North-sam") == "/"
+        assert await sign_in(browser, "sam", "South-sam") == "/"
+
+
+@pytest.mark.parametrize("username", ["ann", "nobody"])
+async def test_a_wrong_api_key_does_not_tell_who_exists(embys, start, username):  # noqa: F811
+    async with start("North", "South") as admin, another_browser(admin.app) as browser:
+        await synced("ann", "s2-ben")
+        answer = embys["North"].answer
+        embys["North"].answer = lambda request: httpx.Response(401) if request.url.path == "/Users" else answer(request)
+        assert await sign_in(browser, username, "wrong") == "/login?error=partly_down"
+        assert await sign_in(browser, "ann", "North-ann") == "/"
+
+
+async def test_password_is_not_sent_where_the_user_was_missing(embys, start):  # noqa: F811
+    async with start("North", "South") as admin, another_browser(admin.app) as browser:
+        await synced("ann", "sam", "s2-sam")
+        await get_db().execute("UPDATE users SET is_missing = 1 WHERE emby_user_id = 's2-sam'")
+        await get_db().commit()
+        embys["South"].users.remove("sam")
+        await sign_in(browser, "sam", "wrong")
+        assert (embys["North"].passwords, embys["South"].passwords) == (["wrong"], [])
+
+
+def test_spellings_of_a_name_share_one_lock():
+    limiter = LoginRateLimiter(max_attempts=100)
+    for name in ("Strauß", "STRAUSS", "strauss ", "strauß", "Strauss"):
+        limiter.record("10.0.0.1", name)
+    assert limiter.is_limited("10.0.0.2", "strauß")
+
+
+def test_waiting_sign_ins_are_limited(monkeypatch):
+    monkeypatch.setattr("empulse.sign_in.MAX_WAITING", 1)
+    waiting = WaitingSignIns()
+    sam = SignIn(0, "sam", "Sam", is_admin=False, server_id="North")
+    first, second = waiting.add([sam]), waiting.add([sam])
+    assert (waiting.take(first, "0"), waiting.take(second, "0")) == (None, sam)
 
 
 async def test_nothing_counts_as_a_guess_that_nobody_checked(embys, start, monkeypatch):  # noqa: F811
@@ -249,7 +310,7 @@ async def test_nothing_counts_as_a_guess_that_nobody_checked(embys, start, monke
         for emby in embys.values():
             emby.is_down = True
         for _ in range(6):
-            assert await sign_in(browser, "ann", "North-ann") == "/login?error=emby_down"
+            assert await sign_in(browser, "ann", "North-ann") == "/login?error=partly_down"
         for emby in embys.values():
             emby.is_down = False
         assert await sign_in(browser, "ann", "North-ann") == "/"
@@ -260,7 +321,7 @@ async def test_guesses_of_the_fallback_password_count_while_emby_is_down(embys, 
         for emby in embys.values():
             emby.is_down = True
         for _ in range(5):
-            assert await sign_in(browser, "ben", "guess") == "/login?error=emby_down"
+            assert await sign_in(browser, "ben", "guess") == "/login?error=partly_down"
         assert await sign_in(browser, "ben", "admin") == "/login?error=rate_limited"
 
 

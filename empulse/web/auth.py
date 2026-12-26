@@ -11,6 +11,8 @@ from urllib.parse import urlparse
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
+from empulse.db.users import name_key
+
 COOKIE_NAME = "empulse_session"
 SESSION_MAX_AGE = 7 * 24 * 3600  # 7 days
 
@@ -69,7 +71,7 @@ def verify_session_token(token: str, secret: str) -> SessionUser | None:
         return None
 
 
-LoginTarget = tuple[str, str]  # the position of the server in the config, empty without any, and the lower-case name
+LoginTarget = tuple[str, str]  # the position of the server in the config, empty without any, and the name_key of the user
 
 
 class LoginRateLimiter:
@@ -98,6 +100,8 @@ class LoginRateLimiter:
         self._attempts: dict[str | LoginTarget, list[float]] = defaultdict(list)
         self._account_lockouts: dict[LoginTarget, float] = {}
         self._account_strikes: dict[LoginTarget, int] = defaultdict(int)
+        self._key = secrets.token_bytes(32)  # passwords are kept as hashes that mean nothing after a restart
+        self._accepted_elsewhere: set[tuple[str, bytes]] = set()
 
     def _key_limited(self, key: str | LoginTarget, max_att: int, window: int) -> bool:
         now = time.time()
@@ -111,23 +115,33 @@ class LoginRateLimiter:
         if self._key_limited(f"ip:{ip}", self.max_attempts, self.window):
             return True
         if username:
-            locked_until = self._account_lockouts.get((server, username.lower()))
+            locked_until = self._account_lockouts.get((server, name_key(username)))
             if locked_until and now < locked_until:
                 return True
         return False
 
     def record(self, ip: str, username: str = "", servers: Iterable[str] = ("",)):
-        """One failed attempt, on every server that was asked."""
+        """One failed attempt. *servers* are all that are not locked, also those that were not asked: a lock
+        must not tell where the name exists."""
         self._attempts[f"ip:{ip}"].append(time.time())
-        self.record_account(username, servers)
+        self._record_account(username, servers)
 
-    def record_account(self, username: str, servers: Iterable[str]):
-        """Only against the accounts, for servers that refused a password another one accepted.
+    def record_accepted_elsewhere(self, username: str, password: str, servers: Iterable[str]):
+        """One attempt on the servers that did not accept a password another one did.
 
-        Otherwise someone could guess the password of an equal name with their own login."""
+        Otherwise someone could guess the password of an equal name by changing their own. The same
+        password counts once, so that signing in often locks nobody."""
+        tried = hmac.new(self._key, f"{name_key(username)}\n{password}".encode(), hashlib.sha256).digest()
+        new = [server for server in servers if (server, tried) not in self._accepted_elsewhere]
+        if len(self._accepted_elsewhere) > self.MAX_TRACKED_KEYS:
+            self._accepted_elsewhere.clear()
+        self._accepted_elsewhere.update((server, tried) for server in new)
+        self._record_account(username, new)
+
+    def _record_account(self, username: str, servers: Iterable[str]):
         now = time.time()
         for server in servers if username else ():
-            account = server, username.lower()
+            account = server, name_key(username)
             self._attempts[account].append(now)
             if self._key_limited(account, self.max_account_attempts, self.account_window):
                 strike = self._account_strikes[account]
@@ -139,7 +153,7 @@ class LoginRateLimiter:
     def reset(self, ip: str, username: str = "", server: str = ""):
         self._attempts.pop(f"ip:{ip}", None)
         if username:
-            account = server, username.lower()
+            account = server, name_key(username)
             self._attempts.pop(account, None)
             self._account_lockouts.pop(account, None)
             self._account_strikes.pop(account, None)

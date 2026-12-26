@@ -136,7 +136,7 @@ def _sighting(data, method, is_transcoding):
     ([("DirectPlay", False), ("Transcode", True)], "Transcode", "h264"),
     ([("Transcode", True), ("Transcode", False)], "Transcode", "h264"),
     ([("Transcode", True), (None, False)], "Transcode", "h264"),
-    ([("Transcode", True), ("DirectPlay", False)], "DirectPlay", None),
+    ([("Transcode", True), ("DirectPlay", False)], "Transcode", "h264"),  # transcoded for a part of it
     ([("DirectPlay", False), ("DirectPlay", False)], "DirectPlay", None),
 ])
 async def test_history_has_the_play_method_emby_settled_on(db, sample_emby_session_data, sightings, method, codec):
@@ -156,3 +156,29 @@ async def test_play_method_is_corrected_while_it_plays(db, sample_emby_session_d
     await processor.process_sessions([_sighting(sample_emby_session_data, "Transcode", True)])
     [play] = await history_db.get_history(db, EVERYONE)
     assert play["play_method"] == "Transcode"
+
+
+@pytest.mark.parametrize("sighting", [("DirectPlay", False), ("Transcode", False)])
+@pytest.mark.parametrize("is_restarted", [False, True])
+async def test_resumed_transcode_stays_one(db, sample_emby_session_data, sighting, is_restarted):
+    """The first sightings after a break, or after a restart of Empulse, say less than what is recorded."""
+    processor = ActivityProcessor(SessionStateTracker(), lambda: db)
+    await processor.process_sessions([_sighting(sample_emby_session_data, "Transcode", True)])
+    if is_restarted:
+        processor = ActivityProcessor(SessionStateTracker(), lambda: db)
+    else:
+        await processor.process_sessions([])
+    for _ in range(2):
+        await processor.process_sessions([_sighting(sample_emby_session_data, *sighting)])
+    await processor.process_sessions([])
+    [play] = await history_db.get_history(db, EVERYONE)
+    assert (play["play_method"], play["transcode_video_codec"], play["video_decision"]) == ("Transcode", "h264", "Transcode")
+    assert "transcode" in json.loads(play["stream_info"])
+
+
+async def test_live_view_shows_how_it_plays_now(db, sample_emby_session_data):
+    tracker = SessionStateTracker()
+    processor = ActivityProcessor(tracker, lambda: db)
+    for sighting in (("Transcode", True), ("DirectPlay", False)):
+        await processor.process_sessions([_sighting(sample_emby_session_data, *sighting)])
+    assert tracker.get_all_sessions()[0]["play_method"] == "DirectPlay"

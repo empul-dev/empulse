@@ -21,7 +21,7 @@ from empulse.db import persons as persons_db, users as users_db, libraries as li
 from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
-from empulse.sign_in import Answers, SignIn, ask, ask_several, choices
+from empulse.sign_in import Answers, SignIn, ask, ask_several, waiting_sign_ins
 from empulse.web.auth import (
     check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, SESSION_MAX_AGE,
 )
@@ -417,10 +417,10 @@ _LOGIN_ERRORS = {
     "invalid": "Invalid username or password.",
     "rate_limited": "Too many attempts. Please try again later.",
     "rejected": "Request rejected.",
-    "expired": "This took too long. Please sign in again.",
+    "expired": "Please sign in again.",
     "emby_down": "Emby is unavailable right now. Try again later, or use the local admin password.",
     # For every name, also one that is on no server
-    "partly_down": "Sign-in failed. Check your username and password, or try again later: Emby is only partly available.",
+    "partly_down": "Sign-in failed. Check your username and password, or try again later: Emby is not fully available.",
     "unknown_server": "Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY.",
     "disabled": "Your account has not been enabled yet. Ask an admin to enable it.",
 }
@@ -459,7 +459,7 @@ async def login_submit(
     if not check_origin(request):
         return _refuse_login("rejected")
     if choice:
-        chosen = choices.take(choice, server)
+        chosen = waiting_sign_ins.take(choice, server)
         return await _open_session(request, chosen) if chosen else _refuse_login("expired")
 
     username = username.strip()  # or spaces would get around the lock of an account
@@ -480,7 +480,7 @@ async def login_submit(
     elif username and servers:
         answers = await ask(servers[0], username, password)
     if answers.accepted:
-        login_limiter.record_account(username, map(str, answers.refused))
+        login_limiter.record_accepted_elsewhere(username, password, map(str, answers.refused))
         return await _sign_in(request, answers.accepted)
 
     # Emby has the say about a user while it answers. As bytes, because it refuses strings with umlauts
@@ -494,23 +494,17 @@ async def login_submit(
         login_limiter.record(ip, username, open_keys)
     if is_unknown:
         return _refuse_login("unknown_server")
-    if len(open_keys) < len(keys):
-        return _refuse_login("rate_limited")
     if answers.problems:
-        return _refuse_login("partly_down" if answers.refused else "emby_down")
+        return _refuse_login("partly_down" if are_several else "emby_down")
     return _refuse_login("invalid")
 
 
-async def _sign_in(request: Request, accepted: dict[int, dict]) -> Response:
+async def _sign_in(request: Request, accepted: dict[int, SignIn]) -> Response:
     """Sign in on the servers that accepted the password. Only if they are several persons, someone has to choose."""
     db = get_db()
     persons: dict[str, SignIn] = {}
-    for position, login in sorted(accepted.items()):
-        sign_in = SignIn(
-            position, login["user_id"], login["username"],
-            is_admin=login["is_admin"] and position == 0, server_id=login.get("server_id"),
-        )
-        if await _is_enabled(sign_in):
+    for _, sign_in in sorted(accepted.items()):
+        if await _store_and_check(sign_in):
             # The first server comes first, where they can be an admin
             persons.setdefault((await persons_db.get_user_ids(db, sign_in.user_id))[0], sign_in)
     if not persons:
@@ -519,11 +513,11 @@ async def _sign_in(request: Request, accepted: dict[int, dict]) -> Response:
         return await _open_session(request, *persons.values())
     offered = list(persons.values())
     names = {sign_in.position: connections_of(request).name_at(sign_in.position) for sign_in in offered}
-    return _login_page(request, servers=names, choice=choices.offer(offered))
+    return _login_page(request, servers=names, choice=waiting_sign_ins.add(offered))
 
 
-async def _is_enabled(sign_in: SignIn, last_seen: str | None = None) -> bool:
-    """Whether they may use Empulse, after storing what Emby said about them."""
+async def _store_and_check(sign_in: SignIn, last_seen: str | None = None) -> bool:
+    """Store what Emby said about them. False if they may not use Empulse."""
     db = get_db()
     await users_db.upsert_user(db, {
         "emby_user_id": sign_in.user_id,
@@ -543,7 +537,7 @@ async def _open_session(request: Request, sign_in: SignIn | None, fallback_name:
     """Without *sign_in*, for the local admin password."""
     now = datetime.now(timezone.utc)
     # Before any session is written (E-6). Again after a choice, because an admin may have disabled them meanwhile
-    if sign_in and not await _is_enabled(sign_in, now.isoformat()):
+    if sign_in and not await _store_and_check(sign_in, now.isoformat()):
         return _refuse_login("disabled")
 
     role = "admin" if not sign_in or sign_in.is_admin else "viewer"
