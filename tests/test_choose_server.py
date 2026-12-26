@@ -108,6 +108,7 @@ async def test_every_answer_is_only_about_the_chosen_server(embys, two, monkeypa
 
 async def test_pages_of_one_title_or_user_ignore_the_choice(two):  # noqa: F811
     async with two() as (admin, _):
+        await synced("ann", "s2-ben")
         await identified("42", "s2-43")
         await add_plays()
         await choose(admin, "Cinema South")

@@ -212,6 +212,7 @@ async def test_history_filter_covers_the_person(two):  # noqa: F811
 
 async def test_review_and_its_hidden_titles_cover_the_person(two):  # noqa: F811
     async with two() as (admin, ben):
+        await synced("ann", "s2-ben")
         await identified("42", "s2-43")
         await add_plays()
 

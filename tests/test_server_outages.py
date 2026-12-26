@@ -93,8 +93,10 @@ async def until(condition):
 
 
 def synced(*user_ids):
+    """These users are stored, and what their servers say about themselves, which comes after the users."""
     async def condition():
-        found = await rows(get_db(), "SELECT emby_user_id FROM users WHERE presence = 'present'")
+        found = await rows(get_db(), """SELECT emby_user_id FROM users LEFT JOIN servers ON emby_id = server_id
+            WHERE presence = 'present' AND (emby_id IS NULL OR name IS NOT NULL)""")
         return {(user_id,) for user_id in user_ids} <= set(found)
     return until(condition)
 
@@ -401,6 +403,7 @@ async def test_removed_user_of_a_disconnected_server_is_no_evidence(cinemas, sta
     await add_users_from_before_servers_were_stored()
     async with start("North"):
         await gone("ben")
+        await synced("ann")
     async with start("West"):
         await synced("s2-cat")
     async with start("West", "South") as browser:
@@ -515,7 +518,7 @@ async def test_user_without_a_server_can_be_from_a_disconnected_one(cinemas, sta
             await browser.app.state.removed_users.delete("ghost")
 
 
-async def test_outage_during_the_search_for_users_on_no_server_leaves_the_sync_alone(cinemas, start):
+async def test_outage_during_the_search_for_users_on_no_server_leaves_the_sync_alone(cinemas, start, monkeypatch):
     await add_users_from_before_servers_were_stored()
     await init_db()
     await add_user(get_db(), "ghost")
@@ -524,6 +527,8 @@ async def test_outage_during_the_search_for_users_on_no_server_leaves_the_sync_a
     async with start("North", "South") as browser:
         await synced("ann")
         connections = browser.app.state.connections
+        monkeypatch.setattr("empulse.config.settings.poll_interval", 60)
+        await asyncio.sleep(0.1)  # no poll finds South in the moment in which it answers
         cinemas["South"].is_down = False
         await connections.test(1)
         cinemas["South"].is_down = True
