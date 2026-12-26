@@ -12,10 +12,10 @@ from urllib.parse import urlparse
 import httpx
 from empulse.config import settings
 from empulse.emby.models import (
-    EmbyLibrary, EmbyNowPlayingItem, EmbyRatedItem, EmbySessionInfo, EmbyUser, PlaybackReportingAnswer,
-    PlaybackReportingRow,
+    EmbyLibrary, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
+    PlaybackReportingAnswer, PlaybackReportingRow,
 )
-from empulse.emby.server import EmbyServer, KnownServer, UnknownServerError
+from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
 
 logger = logging.getLogger("empulse.emby")
 
@@ -104,8 +104,8 @@ class EmbyImageError(Exception):
     """Emby could not be asked for an image, as opposed to not having one."""
 
 
-# Given the ID of a server and a way to ask for the IDs of its users, see db/servers.py
-Recognise = Callable[[str, Callable[[], Awaitable[list[str]]]], Awaitable[KnownServer]]
+# Given the ID of a server and a way to ask for its users, see db/servers.py
+Recognise = Callable[[str, Callable[[], Awaitable[ServerUsers]]], Awaitable[KnownServer]]
 
 _ITEM_IDS = ("Id", "SeriesId", "SeasonId", "ParentId")
 
@@ -123,6 +123,7 @@ class EmbyClient:
         """Without *recognise*, the IDs stay as they are."""
         self._recognise = recognise
         self._known = None if recognise else KnownServer(None, "")
+        self._may_have_changed = False
         self.base_url = server.base_url
         self.api_key = server.api_key
         self._client = httpx.AsyncClient(
@@ -152,23 +153,31 @@ class EmbyClient:
             return self._known
         timeout = timeout or httpx.USE_CLIENT_DEFAULT
 
-        async def load_user_ids() -> list[str]:
-            if not self.api_key:  # Emby would refuse
-                return [user_id] if user_id else []
+        async def load_users() -> ServerUsers:
             r = await self._client.get(f"{self.base_url}/Users", timeout=timeout)
+            if user_id and r.status_code in (401, 403):  # a missing or wrong API key must not block the login
+                return ServerUsers([user_id], is_complete=False)
             r.raise_for_status()
-            return [u["Id"] for u in r.json()]
+            return ServerUsers([EmbyUser.model_validate(u).id for u in r.json()], is_complete=True)
 
         r = await self._client.get(f"{self.base_url}/System/Info/Public", timeout=timeout)
         r.raise_for_status()
-        emby_id = r.json().get("Id")
-        if not emby_id:
-            raise UnknownServerError("Emby did not send the ID of its server")
-        self._known = await self._recognise(emby_id, load_user_ids)
+        try:
+            info = EmbyPublicInfo.model_validate(r.json())
+        except ValueError as error:
+            raise UnknownServerError("Emby did not send the ID of its server") from error
+        self._known = await self._recognise(info.server_id, load_users)
+        self._may_have_changed = False
         return self._known
 
+    def check_server_again(self) -> None:
+        """Before the next ID is used, because after an outage another server can be at this address."""
+        self._may_have_changed = True
+
     async def _known_server(self, timeout: float | None = None) -> KnownServer:
-        return self._known or await self.recognise(timeout=timeout)
+        if self._known and not (self._may_have_changed and self._recognise):
+            return self._known
+        return await self.recognise(timeout=timeout)
 
     async def get_server_info(self) -> dict:
         r = await self._client.get(f"{self.base_url}/System/Info")
@@ -182,14 +191,15 @@ class EmbyClient:
         data = r.json()
         sessions = [EmbySessionInfo(**s) for s in data]
         for session in sessions:
-            session.user_id = session.user_id and known.add_prefix(session.user_id)
+            session.user_id = known.add_prefix(session.user_id)
             if item := session.now_playing_item:
                 item.id = known.add_prefix(item.id)
-                item.series_id = item.series_id and known.add_prefix(item.series_id)
+                item.series_id = known.add_prefix(item.series_id)
         return sessions
 
     async def get_users(self) -> list[EmbyUser]:
-        known = await self._known_server()
+        # Asked each time, because the server ID of the users gets stored and has to be a known one
+        known = await self.recognise()
         r = await self._client.get(f"{self.base_url}/Users")
         r.raise_for_status()
         data = r.json()
@@ -388,8 +398,8 @@ class EmbyClient:
             )
             for values in page:
                 row = PlaybackReportingRow.model_validate(values)
-                row.user_id = row.user_id and known.add_prefix(row.user_id)
-                row.item_id = row.item_id and known.add_prefix(row.item_id)
+                row.user_id = known.add_prefix(row.user_id)
+                row.item_id = known.add_prefix(row.item_id)
                 rows.append(row)
             if len(page) < PLAYBACK_REPORTING_PAGE:
                 return rows
@@ -498,7 +508,7 @@ class EmbyClient:
         r.raise_for_status()
         data = r.json()
         user = data["User"]
-        # Asked each time, because the account is stored under the ID with the prefix
+        # Asked each time, because the user is stored under the ID with the prefix
         known = await self.recognise(user["Id"])
         return {
             "user_id": known.add_prefix(user["Id"]),

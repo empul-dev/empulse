@@ -2,8 +2,10 @@
 
 import re
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
-_FURTHER_SERVER = re.compile(r"s\d+-")  # Emby's own IDs are numbers or hexadecimal
+# The prefix that recognise() in db/servers.py gives. Emby's own IDs are numbers or hexadecimal.
+_FURTHER_SERVER = re.compile(r"s\d+-")
 
 
 class UnknownServerError(ValueError):
@@ -20,6 +22,13 @@ class EmbyServer:
         return self.url.rstrip("/")
 
 
+class ServerUsers(NamedTuple):
+    """Users of a server, with the IDs Emby itself uses."""
+
+    ids: list[str]
+    is_complete: bool  # False if Emby does not list them, and only the one who logs in is known
+
+
 @dataclass(frozen=True)
 class KnownServer:
     """A row of the table servers. See docs/adr/0005-ids-carry-their-server.md."""
@@ -27,7 +36,7 @@ class KnownServer:
     id: int | None
     id_prefix: str  # empty for servers from before several were supported
 
-    def add_prefix(self, emby_id: str) -> str:
+    def add_prefix(self, emby_id: str | None) -> str | None:
         """The ID everything outside of EmbyClient uses."""
         return f"{self.id_prefix}{emby_id}" if emby_id else emby_id
 

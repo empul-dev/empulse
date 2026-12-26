@@ -5,40 +5,44 @@ from collections.abc import Awaitable, Callable
 
 import aiosqlite
 
-from empulse.emby.server import KnownServer, UnknownServerError
+from empulse.emby.server import KnownServer, ServerUsers, UnknownServerError
 
 logger = logging.getLogger("empulse.servers")
 
 
 async def recognise(
-    db: aiosqlite.Connection, emby_id: str, load_user_ids: Callable[[], Awaitable[list[str]]]
+    db: aiosqlite.Connection, emby_id: str, load_users: Callable[[], Awaitable[ServerUsers]]
 ) -> KnownServer:
     """The server with this ID, which is added if it is new.
 
-    *load_user_ids* gets the IDs of its users as Emby has them. Only an unknown server is asked:
-    one with users of a known server is that server, which got a new ID, such as by a new
-    installation.
+    Only an unknown server is asked for its users: one with users of a known server is that
+    server, which got a new ID, such as by a new installation.
     """
     known = await _find(db, emby_id)
     if known:
         return known
-    user_ids = await load_user_ids()
-    if not user_ids:
+    found = await load_users()
+    if not found.ids:
         raise UnknownServerError("Emby sent no users, so its server cannot be recognised")
 
     servers = await db.execute_fetchall("SELECT id, emby_id, id_prefix FROM servers ORDER BY id")
     users = {(r[0], r[1]) for r in await db.execute_fetchall("SELECT server_id, emby_user_id FROM users")}
     for number, old_id, prefix in servers:
-        if any((old_id, prefix + user_id) in users for user_id in user_ids):
+        server = KnownServer(number, prefix)
+        if any((old_id, server.add_prefix(user_id)) in users for user_id in found.ids):
             await db.execute("UPDATE users SET server_id = ? WHERE server_id = ?", [emby_id, old_id])
             await db.execute("UPDATE servers SET emby_id = ? WHERE id = ?", [emby_id, number])
             await db.commit()
             logger.info("Server %s has a new ID in Emby", number)
-            return KnownServer(number, prefix)
+            return server
 
     # Users can also be known from before the ID of their server was stored
-    known_users = {user_id for _, user_id in users}
-    is_further = bool(servers or users) and known_users.isdisjoint(user_ids)
+    earlier = {user_id for server_id, user_id in users if server_id is None}
+    if earlier:
+        # Someone new who logs in is no proof of another server
+        is_further = found.is_complete and earlier.isdisjoint(found.ids)
+    else:
+        is_further = bool(servers)
     # One statement, because several requests can meet a new server at the same time
     await db.execute(
         """INSERT OR IGNORE INTO servers (id, emby_id, id_prefix)

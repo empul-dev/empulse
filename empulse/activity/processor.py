@@ -154,7 +154,7 @@ class ActivityProcessor:
             "state": "paused" if (ps and ps.is_paused) else "playing",
         }
 
-    async def process_sessions(self, emby_sessions: list[EmbySessionInfo], server_id: int | None = None):
+    async def process_sessions(self, emby_sessions: list[EmbySessionInfo], server_id: int | None):
         """Process a fresh list of sessions from this server. Detect new, updated, and stopped sessions."""
         async with self.state.lock:
             await self._process_sessions(emby_sessions, server_id)

@@ -112,6 +112,12 @@ class EmbySessionInfo(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class EmbyPublicInfo(BaseModel):
+    """What Emby tells without an API key."""
+
+    server_id: str = Field(alias="Id", min_length=1)
+
+
 class EmbyUser(BaseModel):
     id: str = Field(alias="Id", default="")
     name: str = Field(alias="Name", default="")

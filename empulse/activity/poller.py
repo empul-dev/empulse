@@ -19,7 +19,6 @@ class SessionPoller:
         self.ws_manager = ws_manager
         self._poll_event = asyncio.Event()
         self._last_metadata_sync = 0.0
-        self._server_checked = False
 
     async def trigger_poll(self):
         """Trigger an immediate poll (called from WebSocket listener)."""
@@ -55,13 +54,10 @@ class SessionPoller:
                 pass
 
     async def _poll(self):
-        if not self._server_checked:
-            await self.client.recognise()
-            self._server_checked = True
         try:
             sessions = await self.client.get_sessions()
         except Exception:
-            self._server_checked = False  # after an outage, another server can be at this address
+            self.client.check_server_again()
             raise
         await self.processor.process_sessions(sessions, self.client.server_id)
 
@@ -69,10 +65,9 @@ class SessionPoller:
         """Sync users and libraries from Emby on startup."""
         try:
             from empulse.database import get_db
-            from empulse.db import users as users_db, libraries as libraries_db
+            from empulse.db import users as users_db, libraries as libraries_db, servers as servers_db
 
             db = get_db()
-            await self.client.recognise()
 
             # Sync server info
             info = await self.client.get_server_info()
@@ -97,6 +92,10 @@ class SessionPoller:
                     "last_seen": None,
                     "server_id": u.server_id,
                 })
+
+            # Imported plays and those of new users can be older than their user here
+            await servers_db.assign_plays(db)
+            await db.commit()
 
             # Sync libraries
             libs = await self.client.get_libraries()

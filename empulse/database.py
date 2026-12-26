@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS history (
 
 CREATE INDEX IF NOT EXISTS idx_history_item_id ON history(item_id);
 
--- Addresses and API keys stay out, because backups contain the database.
+-- API keys and the configured addresses stay out, because backups contain the database.
 CREATE TABLE IF NOT EXISTS servers (
     id INTEGER PRIMARY KEY,
     emby_id TEXT UNIQUE NOT NULL,
@@ -344,6 +344,11 @@ async def init_db() -> None:
     logger.info("Database ready at %s for release %s", db_path, release)
 
 
+def _statements(script: str) -> list[str]:
+    """For the migration, which executescript would commit halfway."""
+    return [statement for statement in script.split(";") if statement.strip()]
+
+
 async def _migrate(db: aiosqlite.Connection):
     """Upgrade older databases while preserving retained application data."""
     # Retired notification and newsletter tables are no longer used.
@@ -422,8 +427,7 @@ async def _migrate(db: aiosqlite.Connection):
         columns = {row[2] for row in await db.execute_fetchall(f"PRAGMA index_info({index})")}
         if "server_id" not in columns:
             await db.execute(f"DROP INDEX IF EXISTS {index}")
-    # Not executescript, which would commit the migration halfway
-    for statement in filter(str.strip, _INDEXES.split(";")):
+    for statement in _statements(_INDEXES):
         await db.execute(statement)
 
     # Ensure display_settings table exists (for pre-existing DBs)
@@ -443,9 +447,8 @@ async def _migrate(db: aiosqlite.Connection):
     await db.execute("DROP VIEW IF EXISTS counted_plays")
     await db.execute("DROP VIEW IF EXISTS recorded_plays")
     await db.execute("DROP VIEW IF EXISTS current_history")
-    await db.execute(f"CREATE VIEW {_CURRENT_HISTORY}")
-    await db.execute(f"CREATE VIEW {_COUNTED_PLAYS}")
-    await db.execute(f"CREATE VIEW {_RECORDED_PLAYS}")
+    for statement in _statements(_VIEWS):
+        await db.execute(statement)
 
     # Null out implausible stored transcode framerates (Emby sometimes reports
     # absurd values like 5792 fps). New captures are clamped in the processor;

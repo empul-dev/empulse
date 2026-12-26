@@ -13,16 +13,15 @@ from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
 from empulse.db import servers as servers_db, users as users_db
 from empulse.emby.client import EmbyClient, EmbyImageError
-from empulse.emby.models import EmbyUser
-from empulse.emby.server import EmbyServer, KnownServer, UnknownServerError
+from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
 from empulse.playback_import import PlaybackImport
 from tests.test_play_time_repair import live, sessions  # noqa: F401
 
 
-def answers(*user_ids):
+def answers(*user_ids, is_complete=True):
     """What an Emby server with these users says when it is asked for them."""
     async def load():
-        return list(user_ids)
+        return ServerUsers(list(user_ids), is_complete)
     return load
 
 
@@ -31,10 +30,6 @@ async def add_user(db, user_id, server_id=None):
         "emby_user_id": user_id, "username": user_id.title(), "is_admin": 0, "thumb_url": None,
         "last_seen": None, "server_id": server_id,
     })
-
-
-def on(server, name):
-    return EmbyUser(Id=name, Name=name.title(), ServerId=server)
 
 
 async def rows(db, sql):
@@ -158,9 +153,11 @@ class TestMigration:
         await database.init_db()
         db = database.get_db()
         assert await rows(db, "SELECT DISTINCT server_id FROM history") == [(None,)]
-        await servers_db.recognise(db, "B", answers("ann"))
-        await users_db.mark_and_log_out_removed_users(db, [on("B", "ann")])
-        assert await rows(db, "SELECT id FROM history WHERE server_id = 1 ORDER BY id") == [(1,), (2,), (3,), (4,)]
+        # "gone" is new to the database, but played before
+        for user in ("ann", "gone"):
+            await SessionPoller(await connect(db, FakeEmby("B", user)), None, None)._sync_metadata()
+        assert await rows(db, "SELECT id FROM history WHERE server_id = 1 ORDER BY id") == [
+            (1,), (2,), (3,), (4,), (5,)]
 
 
 MOVIE = {"Id": "10", "Name": "Heat", "Type": "Movie", "ParentId": "5", "RunTimeTicks": 60_000_000_000}
@@ -173,6 +170,7 @@ class FakeEmby:
     def __init__(self, server_id="B", user="zoe"):
         self.server_id, self.user = server_id, user
         self.down = False
+        self.rejects_key = False
         self.playing = MOVIE
         self.requests = []
 
@@ -193,6 +191,8 @@ class FakeEmby:
                 "RemoteAddress": "", "TranscodeReasons": "",
             }
             return httpx.Response(200, json={"colums": list(row), "results": [list(row.values())]})
+        if self.rejects_key and "/Images/" not in path:
+            return httpx.Response(401)
         if "/Images/" in path:
             return httpx.Response(200, content=b"poster", headers={"content-type": "image/jpeg"})
         return httpx.Response(200, json={
@@ -299,12 +299,37 @@ class TestConnection:
         emby.down = False
         assert (await client.get_sessions())[0].user_id == "zoe"
 
-    async def test_login_without_api_key(self, db, emby):
-        """Emby does not list its users then. The one who logs in is enough."""
-        await add_user(db, "zoe")
-        client = await connect(db, emby, api_key="")
+    @pytest.mark.parametrize("api_key", ["", "rejected"])
+    @pytest.mark.parametrize("known", ["zoe", "ann"])
+    async def test_login_while_emby_does_not_list_its_users(self, db, emby, api_key, known):
+        """A user who is new does not make it another server."""
+        await add_user(db, known)
+        emby.rejects_key = True
+        client = await connect(db, emby, api_key)
         assert (await client.authenticate_user("Zoe", "x"))["user_id"] == "zoe"
-        assert emby.asked("/Users") == []
+        emby.user = "ann"
+        assert (await client.authenticate_user("Ann", "x"))["user_id"] == "ann"
+
+    async def test_new_server_id_is_noticed_before_users_are_compared(self, db, further, emby):
+        """Deleting a removed user stores the server IDs of all users."""
+        await users_db.mark_and_log_out_removed_users(db, await further.get_users())
+        await add_user(db, "s2-zoe", "B")
+        emby.server_id = "new"
+        await users_db.mark_and_log_out_removed_users(db, await further.get_users())
+        assert await rows(db, "SELECT id, emby_id FROM servers") == [(1, "A"), (2, "new")]
+        assert await rows(db, "SELECT emby_user_id, server_id FROM users ORDER BY id") == [
+            ("ann", "A"), ("s2-zoe", "new")]
+
+    async def test_other_server_that_rejects_the_key_is_not_asked_for_old_ids(self, db, emby):
+        client = await connect(db, emby)
+        poller = SessionPoller(client, ActivityProcessor(SessionStateTracker(), lambda: db), None)
+        await poller._poll()
+        await add_user(db, "zoe", "B")
+        emby.server_id, emby.rejects_key = "C", True
+        with pytest.raises(httpx.HTTPStatusError):
+            await poller._poll()
+        with pytest.raises(EmbyImageError):
+            await client.get_item_image("10", "Primary", 80, retries=0)
 
     async def test_other_server_at_the_same_address(self, db, emby, monkeypatch):
         """Emby can only be replaced while it is down, so the poller asks again after a failure."""
