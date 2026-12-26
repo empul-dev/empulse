@@ -13,7 +13,9 @@ import aiosqlite
 
 from empulse.db import movies as movies_db
 from empulse.db.movies import MovieIdentity
+from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyClient
+from empulse.emby.server import is_same_server
 from empulse.identity_sync import run_hourly
 
 logger = logging.getLogger("empulse.movie_identity")
@@ -58,19 +60,35 @@ def _is_same_movie(played: dict, item: dict) -> bool:
     )
 
 
+def _as_item(row: MovieIdentity) -> dict:
+    """What Emby had when *row* was stored, as far as it is known."""
+    keys = [key.partition(":") for key in (row.movie_key, row.imdb_key)]
+    return {
+        "Id": row.item_id, "Name": row.title, "ProductionYear": row.year or None,
+        "ProviderIds": {provider: value for provider, _, value in keys if provider in ("tmdb", "imdb")},
+    }
+
+
 def resolve_identities(
-    played: list[dict], library: list[dict], known: dict[tuple[str, str, int], MovieIdentity]
+    played: list[dict], library: list[dict], known: dict[tuple[str, str, int], MovieIdentity],
+    is_gone: Callable[[str], bool] = lambda item_id: True,
 ) -> list[MovieIdentity]:
     """All identities, given everything Emby has right now and what was stored before.
+
+    *is_gone* tells whether an ID that is not in *library* no longer exists. Otherwise its server
+    could not be asked, and it counts as what it was. Only links prefer what is in *library*.
 
     Provider IDs seen once are remembered, because the version that had them may
     be deleted, and so is that two movies were played under one ID. Everything
     else is decided anew each time, so a match ends when the evidence for it does.
     """
     items = {str(item["Id"]): item for item in library}
+    away = {i: _as_item(row) for (i, _, _), row in known.items() if row.current and i not in items and not is_gone(i)}
+    items |= away
     pks = {i: (i, m.get("Name") or "", m.get("ProductionYear") or 0) for i, m in items.items()}
     remembered = [
-        row for row in known.values() if row.source in ("emby", "file") and not row.movie_key.startswith("item:")
+        row for row in known.values()
+        if row.source in ("emby", "file") and (row.item_id in away or not row.movie_key.startswith("item:"))
     ]
     remembered_by_id = defaultdict(list)
     for row in remembered:
@@ -106,10 +124,11 @@ def resolve_identities(
 
     found = {row.pk: replace(row, movie_key=unify(row.movie_key), current=False) for row in remembered}
     ids_by_key = defaultdict(list)
+    away_by_key = defaultdict(list)
     for item_id, (tmdb, imdb) in provider_keys.items():
         pk = pks[item_id]
         key = tmdb or unify(imdb) or f"item:{item_id}"
-        ids_by_key[key].append(item_id)
+        (away_by_key if item_id in away else ids_by_key)[key].append(item_id)
         found[pk] = MovieIdentity(*pk, key, item_id, "emby", imdb, current=True)
 
     keys_by_title = defaultdict(set)
@@ -135,9 +154,10 @@ def resolve_identities(
                 found[pk] = MovieIdentity(*pk, f"item:{item_id}:{pk[1]}:{pk[2]}", item_id, "none")
 
     def link(row: MovieIdentity) -> MovieIdentity:
-        ids = ids_by_key.get(row.movie_key)
-        if row.current or not ids:
+        ids = ids_by_key.get(row.movie_key) or away_by_key.get(row.movie_key)
+        if not ids or (row.current and row.item_id in ids):
             return row
+        ids = [i for i in ids if is_same_server(i, row.item_id)] or ids
         old = known.get(row.pk)
         return replace(row, link_id=old.link_id if old and old.link_id in ids else ids[-1])
 
@@ -150,27 +170,40 @@ class MovieIdentitySync:
     Separate from the poller: reading a large library must not delay a poll.
     """
 
-    def __init__(self, emby_client: EmbyClient, db_factory: Callable[[], aiosqlite.Connection]):
-        self.emby_client = emby_client
+    def __init__(self, clients: list[EmbyClient], db_factory: Callable[[], aiosqlite.Connection]):
+        self.clients = clients
         self.get_db = db_factory
 
     async def run(self) -> None:
         await run_hourly("Movie", self.sync)
 
+    async def _load_library(self, client: EmbyClient) -> tuple[EmbyClient, list[dict]]:
+        library = await client.get_all_movies()
+        if library:
+            listed = {str(item["Id"]) for item in library}
+            played = await movies_db.get_played_movies(self.get_db())
+            # The listing can leave out alternate versions that still exist
+            missing = sorted(i for i in {p["item_id"] for p in played} - listed if client.owns(i))
+            library += await client.get_movies_by_id(missing)
+        return client, library
+
     async def sync(self) -> int:
         """Returns the number of identities that were added, changed or removed."""
         db = self.get_db()
-        library = await self.emby_client.get_all_movies()
-        if not library:
-            return 0  # no movie library, or Emby is still starting
-        played = await movies_db.get_played_movies(db)
-        listed = {str(item["Id"]) for item in library}
-        # The listing can leave out alternate versions that still exist
-        missing = sorted({p["item_id"] for p in played} - listed)
-        library += await self.emby_client.get_movies_by_id(missing)
+        answers = await gather_answers(self._load_library(client) for client in self.clients)
+        # Without any movie, a server has no movie library or is still starting
+        answered = [client for client, library in answers if library]
+        if not answered:
+            return 0
+        library = [item for _, items in answers for item in items]
 
+        def is_gone(item_id: str) -> bool:
+            return any(client.owns(item_id) and not client.may_be_copy() for client in answered)
+
+        # Not before, because a server that returns can change the IDs of its plays, see returning_server.py
+        played = await movies_db.get_played_movies(db)
         known = await movies_db.get_identities(db)
-        identities = {row.pk: row for row in resolve_identities(played, library, known)}
+        identities = {row.pk: row for row in resolve_identities(played, library, known, is_gone)}
         changed = [row for pk, row in identities.items() if known.get(pk) != row]
         removed = [pk for pk in known if pk not in identities]
         if changed or removed:

@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from enum import Enum
@@ -11,9 +12,10 @@ import httpx
 
 from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import RedirectResponse
-from empulse.web.servers import client_for, connections_of, has_several_servers
+from empulse.web.servers import client_for, clients_for, connections_of, has_several_servers
 from empulse.app import templates
 from empulse.config import settings
+from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
@@ -127,6 +129,31 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
     return await cache.get_item(item_id), status
 
 
+async def _load_copy(
+    request: Request, item_id: str, status: EmbyStatus, find_copies: Callable[[EmbyClient], Awaitable[list[str]]]
+) -> tuple[dict, str] | None:
+    """The same title under another ID, on its own server or a connected one, with that ID."""
+    owner = client_for(request, item_id)
+    clients = sorted(clients_for(request), key=lambda client: client is not owner)
+    for client in clients:
+        if client is owner and status is EmbyStatus.UNREACHABLE:
+            continue
+        try:
+            copies = await find_copies(client)
+        except Exception as e:
+            logger.warning("Could not look for a copy of item %s: %s", item_id, type(e).__name__)
+            continue
+        for copy_id in copies:
+            if copy_id == item_id:
+                continue
+            item, copy_status = await _load_item(request, copy_id)
+            if copy_status is EmbyStatus.OK:
+                return item, copy_id
+            if copy_status is EmbyStatus.UNREACHABLE:
+                break
+    return None
+
+
 async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool, name: str) -> dict:
     """Rebuild basic metadata from the latest matching play, or {} if there is none."""
     if as_series and name:
@@ -197,13 +224,22 @@ async def item_detail(
                 item_data = series_item or item_data
                 item_id, status = series_id, series_status
 
-    elif status is EmbyStatus.MISSING:
-        # The movie may still be there under another ID
-        _, link_id = await movies_db.find_movie(db, scope, item_id)
-        if link_id != item_id:
-            current, link_status = await _load_item(request, link_id)
-            if link_status is EmbyStatus.OK:
-                item_data, item_id, status = current, link_id, link_status
+    if status is not EmbyStatus.OK:
+        if as_series or item_data.get("Type") == "Series":
+            title = name or item_data.get("SeriesName") or item_data.get("Name")
+
+            async def find_copies(client: EmbyClient) -> list[str]:
+                found = await client.find_series(title) if title else None
+                return [found] if found else []
+        else:
+            movie_key, link_id = await movies_db.find_movie(db, scope, item_id)
+            copies = list(dict.fromkeys([link_id, *await movies_db.get_copies(db, movie_key)]))
+
+            async def find_copies(client: EmbyClient) -> list[str]:
+                return [copy_id for copy_id in copies if client.owns(copy_id)]
+
+        if copy := await _load_copy(request, item_id, status, find_copies):
+            (item_data, item_id), status = copy, EmbyStatus.OK
 
     # Without an API key Emby refuses every request, which says nothing about the item
     notice = _ITEM_NOTICES.get(status) if settings.emby_api_key else None

@@ -3,7 +3,7 @@ import pytest
 
 from empulse.db import history as history_db, movies as movies_db, stats as stats_db
 from empulse.emby.client import EmbyClient
-from empulse.emby.server import EmbyServer
+from empulse.emby.server import EmbyServer, KnownServer
 from empulse.movie_identity import MovieIdentitySync, resolve_identities
 from empulse.period import Period
 from empulse.web import router as router_mod
@@ -28,8 +28,8 @@ class Syncs:
     def __init__(self):
         self.table = {}
 
-    def run(self, plays, library):
-        self.table = {row.pk: row for row in resolve_identities(plays, library, self.table)}
+    def run(self, plays, library, **kwargs):
+        self.table = {row.pk: row for row in resolve_identities(plays, library, self.table, **kwargs)}
         return self
 
     def key(self, item_id, name="Film", year=2020):
@@ -233,9 +233,62 @@ def test_changed_details_are_still_the_same_movie(syncs, play):
 # --- Sync ---
 
 
+# --- Several servers ---
+
+
+def south_is_away(item_id):
+    return not item_id.startswith("s2-")
+
+
+def test_same_movie_on_two_servers_shares_its_key_and_links_to_its_own(syncs):
+    syncs.run([], [movie("1", Tmdb="5"), movie("s2-1", name="Film (UK)", Tmdb="5"), movie("s2-2", Tmdb="6")])
+    assert syncs.key("1") == syncs.key("s2-1", "Film (UK)") == "tmdb:5"
+    assert syncs.key("s2-2") == "tmdb:6"
+    assert (syncs.link("1"), syncs.link("s2-1", "Film (UK)")) == ("1", "s2-1")
+
+
+def test_equal_titles_without_provider_id_stay_apart_on_two_servers(syncs):
+    syncs.run([], [movie("1", Tmdb="5"), movie("s2-1")])
+    assert (syncs.key("1"), syncs.key("s2-1")) == ("tmdb:5", "item:s2-1")
+
+
+@pytest.mark.parametrize("providers", [{"Tmdb": "5", "Imdb": "tt1"}, {"Imdb": "tt1"}, {}])
+def test_server_that_is_away_keeps_its_matches(syncs, providers):
+    file = {"RunTimeTicks": 100 * MIN + 1234567}
+    plays = [
+        played("s2-1", name="Wrong", year=1999) | {"runtime_ticks": file["RunTimeTicks"]},  # corrected later
+        played("s2-9"),  # imported again as s2-1
+        played("8"),  # was only there for a while
+    ]
+    north = [movie("1", name="Else", Tmdb="7")]
+    before = dict(syncs.run(plays, [*north, movie("s2-1", **providers) | file]).table)
+    assert syncs.key("s2-1", "Wrong", 1999) == syncs.key("s2-9") == syncs.key("8") == syncs.key("s2-1")
+    for _ in range(2):
+        syncs.run(plays, north, is_gone=south_is_away)
+        assert syncs.table == before
+
+
+def test_titles_of_a_server_that_is_away_still_make_a_match_ambiguous(syncs):
+    library = [movie("1", Tmdb="5"), movie("s2-1", Tmdb="6")]
+    syncs.run([played("9")], library).run([played("9")], library[:1], is_gone=south_is_away)
+    assert syncs.key("9") is None
+
+
+def test_link_leads_to_a_connected_copy_and_back(syncs):
+    library = [movie("1", Tmdb="5"), movie("s2-1", Tmdb="5")]
+    syncs.run([played("s2-9")], library)
+    assert (syncs.link("s2-1"), syncs.link("s2-9")) == ("s2-1", "s2-1")
+    syncs.run([played("s2-9")], library[:1], is_gone=south_is_away)
+    assert (syncs.link("s2-1"), syncs.link("s2-9")) == ("1", "1")
+    syncs.run([played("s2-9")], library)
+    assert (syncs.link("s2-1"), syncs.link("s2-9")) == ("s2-1", "s2-1")
+
+
 class FakeEmby:
-    def __init__(self, library, unlisted=()):
+    def __init__(self, library, unlisted=(), prefix="", may_be_copy=False):
         self.library, self.unlisted, self.asked = library, unlisted, None
+        self.may_be_copy = lambda: may_be_copy
+        self.owns = lambda item_id: KnownServer(1, prefix).strip_prefix(item_id) is not None
 
     async def get_all_movies(self):
         if self.library is None:
@@ -265,7 +318,7 @@ async def test_sync_groups_old_plays_without_touching_history(db):
     await add_play(db, "1", day=2)
     await add_play(db, "2", day=3, user="u2")
     before = await history_rows(db)
-    sync = MovieIdentitySync(FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5")]), lambda: db)
+    sync = MovieIdentitySync([FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5")])], lambda: db)
     assert await sync.sync() == 3
     assert await sync.sync() == 0  # nothing left to write
     assert await history_rows(db) == before
@@ -275,7 +328,7 @@ async def test_sync_groups_old_plays_without_touching_history(db):
 async def test_alternate_version_missing_from_the_listing_is_looked_up(db):
     await add_play(db, "2")
     emby = FakeEmby([movie("1", Tmdb="5")], unlisted=[movie("2", Tmdb="5")])
-    await MovieIdentitySync(emby, lambda: db).sync()
+    await MovieIdentitySync([emby], lambda: db).sync()
     assert emby.asked == ["2"]
     assert await movies_db.find_movie(db, EVERYONE, "2") == ("tmdb:5", "2")
 
@@ -283,15 +336,42 @@ async def test_alternate_version_missing_from_the_listing_is_looked_up(db):
 @pytest.mark.parametrize("library", [None, []])
 async def test_unavailable_or_empty_library_changes_nothing(db, library):
     await add_play(db, "9")
-    await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5")]), lambda: db).sync()
+    await MovieIdentitySync([FakeEmby([movie("1", Tmdb="5")])], lambda: db).sync()
     before = await movies_db.get_identities(db)
-    sync = MovieIdentitySync(FakeEmby(library), lambda: db)
+    sync = MovieIdentitySync([FakeEmby(library)], lambda: db)
     if library is None:
         with pytest.raises(httpx.ConnectError):
             await sync.sync()
     else:
         assert await sync.sync() == 0
     assert await movies_db.get_identities(db) == before
+
+
+async def test_sync_asks_every_server_and_leaves_one_that_is_down_as_it_was(db, period):
+    await add_play(db, "1")
+    await add_play(db, "s2-1", day=2, user="s2-u1")
+    await add_play(db, "s2-7", day=3, user="s2-u1", item_name="Alone", year=2001)
+    north = FakeEmby([movie("1", Tmdb="5")])
+    south = FakeEmby([movie("s2-1", Tmdb="5"), movie("s2-7", name="Alone", year=2001)], prefix="s2-")
+    sync = MovieIdentitySync([north, south], lambda: db)
+    await sync.sync()
+    [film, alone] = await stats_db.get_most_watched_movies(db, EVERYONE, period)
+    assert (film["item_id"], film["plays"], film["users"]) == ("s2-1", 2, 2)
+    for library in (None, []):  # down, or still starting
+        south.library = library
+        await sync.sync()
+        [film, again] = await stats_db.get_most_watched_movies(db, EVERYONE, period)
+        assert (film["item_id"], film["plays"]) == ("1", 2)
+        assert again == alone
+
+
+async def test_movies_missing_on_a_possible_copy_are_not_gone(db):
+    await add_play(db, "1")
+    await MovieIdentitySync([FakeEmby([movie("1"), movie("2", name="Other")])], lambda: db).sync()
+    copy = FakeEmby([movie("2", name="Other")], may_be_copy=True)
+    await MovieIdentitySync([FakeEmby(None), copy], lambda: db).sync()
+    row = (await movies_db.get_identities(db))["1", "Film", 2020]
+    assert (row.movie_key, row.current) == ("item:1", 1)
 
 
 async def test_client_pages_through_the_library_and_filters_ids():
@@ -328,7 +408,7 @@ async def grouped(db):
     for day in (5, 6):
         await add_play(db, "30", day=day, item_name="Other", year=2021)
     await MovieIdentitySync(
-        FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5"), movie("30", name="Other", year=2021, Tmdb="6")]),
+        [FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5"), movie("30", name="Other", year=2021, Tmdb="6")])],
         lambda: db,
     ).sync()
     return db
@@ -385,22 +465,22 @@ async def test_series_and_music_are_not_affected(db, period):
 async def test_plays_of_two_movies_under_one_id_are_counted_apart(db, period):
     await add_play(db, "1", item_name="Old", year=1990, runtime_ticks=90 * MIN)
     await add_play(db, "1", day=2)
-    await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5")]), lambda: db).sync()
+    await MovieIdentitySync([FakeEmby([movie("1", Tmdb="5")])], lambda: db).sync()
     watched = await stats_db.get_most_watched_movies(db, EVERYONE, period)
     assert {(m["item_name"], m["plays"]) for m in watched} == {("Film", 1), ("Old", 1)}
     assert (await stats_db.get_item_stats(db, EVERYONE, "1"))["all_time"]["plays"] == 1
 
 
 async def test_id_that_is_no_longer_a_movie_shows_its_own_plays(db):
-    await MovieIdentitySync(FakeEmby([movie("5", Tmdb="5")]), lambda: db).sync()
-    await MovieIdentitySync(FakeEmby([movie("1", name="Other", Tmdb="6")]), lambda: db).sync()
+    await MovieIdentitySync([FakeEmby([movie("5", Tmdb="5")])], lambda: db).sync()
+    await MovieIdentitySync([FakeEmby([movie("1", name="Other", Tmdb="6")])], lambda: db).sync()
     await add_play(db, "5", item_type="Video", item_name="Clip")
     assert (await stats_db.get_item_stats(db, EVERYONE, "5"))["all_time"]["plays"] == 1
 
 
 async def test_movie_never_played_shows_plays_of_its_other_version(db):
     await add_play(db, "1")
-    await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5")]), lambda: db).sync()
+    await MovieIdentitySync([FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5")])], lambda: db).sync()
     assert (await stats_db.get_item_stats(db, EVERYONE, "2"))["all_time"]["plays"] == 1
 
 
@@ -415,6 +495,9 @@ async def reimported(client, monkeypatch):  # noqa: F811
         down = False
         items = {"1": movie("1", Tmdb="5") | {"Overview": "Current overview"}}
 
+        def owns(self, item_id):
+            return True
+
         async def get_item(self, item_id):
             if self.down:
                 raise httpx.ConnectError("down")
@@ -423,7 +506,7 @@ async def reimported(client, monkeypatch):  # noqa: F811
     emby = Emby()
     client._test_app.state.emby_client = emby
     await add_play(client._test_db, "9")
-    await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5")]), lambda: client._test_db).sync()
+    await MovieIdentitySync([FakeEmby([movie("1", Tmdb="5")])], lambda: client._test_db).sync()
     return client, emby
 
 

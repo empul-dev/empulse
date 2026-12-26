@@ -60,6 +60,14 @@ async def update_identities(
     await db.commit()
 
 
+async def get_copies(db: aiosqlite.Connection, movie_key: str) -> list[str]:
+    """The IDs under which any server has this movie, as of the last sync."""
+    rows = await db.execute_fetchall(
+        "SELECT item_id FROM movie_identity WHERE movie_key = ? AND current = 1 ORDER BY item_id", [movie_key]
+    )
+    return [row[0] for row in rows]
+
+
 async def find_movie(db: aiosqlite.Connection, scope: PlayScope, item_id: str) -> tuple[str, str]:
     """(movie_key, link_id) of what Emby has under this ID, or else was last played under it."""
     cursor = await db.execute(

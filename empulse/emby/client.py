@@ -412,6 +412,18 @@ class EmbyClient:
             ]
         return items
 
+    async def find_series(self, name: str) -> str | None:
+        """The ID of the series with exactly this name, if there is only one."""
+        known = await self._known_server()
+        r = await self._client.get(
+            f"{self.base_url}/Items",
+            params={"Recursive": "true", "IncludeItemTypes": "Series", "SearchTerm": name, "Limit": "50"},
+            timeout=5,  # a page waits for it
+        )
+        r.raise_for_status()
+        ids = [i["Id"] for i in r.json().get("Items", []) if i.get("Name") == name]
+        return known.add_prefix(str(ids[0])) if len(ids) == 1 else None
+
     async def get_played_items(self, item_ids: list[str]) -> list[EmbyNowPlayingItem]:
         fields = "ProductionYear,RunTimeTicks,SeriesName,SeriesId,ParentIndexNumber,IndexNumber"
         items = await self.get_items_by_id(item_ids, None, fields=fields)
