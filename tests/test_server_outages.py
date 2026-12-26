@@ -531,3 +531,13 @@ async def test_outage_during_the_search_for_users_on_no_server_leaves_the_sync_a
         await poller._sync_metadata()
         assert poller._is_metadata_synced
         assert (await presence())["ghost"] == "present"
+
+
+@pytest.mark.parametrize("names", [["North"], ["North", "South"]])
+async def test_settings_show_the_poll_interval_once(cinemas, start, names):
+    async with start(*names) as browser:
+        await synced("ann")
+
+        async def is_shown():
+            return (await browser.get("/settings")).text.lower().count("poll interval") == 1
+        await until(is_shown)

@@ -19,7 +19,7 @@
         <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
                 <span class="chart-title">Emby Servers</span>
-                <span class="chart-desc">Asked for active streams every {{ settings.poll_interval }} s.</span>
+                {% if servers | length > 1 %}<span class="chart-desc">Poll interval: {{ settings.poll_interval }}s</span>{% endif %}
             </div>
             <div class="settings-card-body" id="servers">
                 {% include "partials/servers.html" %}
@@ -50,6 +50,10 @@
                         <span class="settings-info-value">{{ server_info.wan_address }}</span>
                     </div>
                     {% endif %}
+                    <div class="settings-info-item">
+                        <span class="settings-info-label">Poll Interval</span>
+                        <span class="settings-info-value">{{ settings.poll_interval }}s</span>
+                    </div>
                 </div>
             </div>
         </div>
