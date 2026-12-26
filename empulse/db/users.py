@@ -1,9 +1,11 @@
 import logging
 from collections import defaultdict
+from itertools import groupby
 
 import aiosqlite
 
 from empulse.db.cached import cached
+from empulse.db.persons import get_user_ids
 from empulse.db.servers import UNCLAIMED
 from empulse.emby.models import EmbyUser
 from empulse.models import Presence
@@ -155,7 +157,7 @@ async def update_user_stats(db: aiosqlite.Connection, user_id: str, duration: in
 def _user_select(only: str = "") -> str:
     """*only* limits the plays that are added up, so that one user does not cost as much as all."""
     return f"""
-    SELECT u.id, u.emby_user_id, u.username, u.is_admin, u.enabled, u.server_id, s.id AS server_number, u.presence,
+    SELECT u.id, u.emby_user_id, u.person_id, u.username, u.is_admin, u.enabled, u.server_id, s.id AS server_number, u.presence,
            u.thumb_url, u.last_seen,
            COALESCE(cp.plays, 0) AS total_plays,
            COALESCE(cp.duration, 0) AS total_duration
@@ -168,31 +170,68 @@ def _user_select(only: str = "") -> str:
 
 
 USER_SORT_COLUMNS = {
-    "user": "u.username COLLATE NOCASE",
-    "plays": "total_plays",
-    "duration": "total_duration",
+    "user": "person_name COLLATE NOCASE",
+    "plays": "person_plays",
+    "duration": "person_duration",
     # Normalise: logins store ISO "T…+00:00", playback stores "YYYY-MM-DD HH:MM:SS".
-    "last_seen": "datetime(u.last_seen)",
+    "last_seen": "person_last_seen",
 }
+
+
+async def _get_persons(db: aiosqlite.Connection, plays: str, where: str, params: list, order: str) -> list[dict]:
+    """Each person as the row of their main user, with the totals of all their users *where* finds, and these as "users".
+
+    *plays*, *where* and *order* are SQL from this module."""
+    rows = await db.execute_fetchall(
+        f"""WITH found AS ({_user_select(plays)} {where})
+            SELECT found.*, COALESCE(found.person_id, found.emby_user_id) AS person,
+                   COALESCE(main.username, found.username) AS person_name,
+                   SUM(found.total_plays) OVER person AS person_plays, SUM(found.total_duration) OVER person AS person_duration,
+                   MAX(datetime(found.last_seen)) OVER person AS person_last_seen, MIN(found.id) OVER person AS person_order
+            FROM found LEFT JOIN users main ON main.emby_user_id = found.person_id
+            WINDOW person AS (PARTITION BY COALESCE(found.person_id, found.emby_user_id))
+            ORDER BY {order}, person_order, server_number IS NULL, server_number, found.id""",
+        params,
+    )
+    persons = []
+    for person_id, group in groupby(rows, key=lambda row: row["person"]):
+        users = [dict(row) for row in group]
+        first = users[0]
+        persons.append({
+            **first, "emby_user_id": person_id, "username": first["person_name"],
+            "total_plays": first["person_plays"], "total_duration": first["person_duration"],
+            "last_seen": first["last_seen"] if len(users) == 1 else first["person_last_seen"],
+            "users": users,
+        })
+    return persons
 
 
 @cached
 async def get_all_users(
     db: aiosqlite.Connection, scope: PlayScope, sort_by: str = "plays", sort_order: str = "desc"
 ) -> list[dict]:
-    """For admins only. Those on the chosen server, if there is one."""
+    """For admins only. One row for each person, with their users on the chosen server, if there is one."""
     col = USER_SORT_COLUMNS.get(sort_by, USER_SORT_COLUMNS["plays"])
     direction = "ASC" if sort_order == "asc" else "DESC"
-    cursor = await db.execute(
-        _user_select() + " WHERE ? IS NULL OR s.id = ?"
-        f" ORDER BY {col} {direction}, u.username COLLATE NOCASE, u.id", [scope.server, scope.server]
+    return await _get_persons(
+        db, "", "WHERE ? IS NULL OR s.id = ?", [scope.server, scope.server],
+        f"{col} {direction}, person_name COLLATE NOCASE",
     )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+
+
+@cached
+async def get_person(db: aiosqlite.Connection, user_id: str) -> dict | None:
+    """The person this user is, with all their users."""
+    user_ids = await get_user_ids(db, user_id)
+    marks = ", ".join("?" * len(user_ids))
+    found = await _get_persons(
+        db, f"WHERE user_id IN ({marks})", f"WHERE u.emby_user_id IN ({marks})", [*user_ids, *user_ids], "person_name")
+    return found[0] if found else None
 
 
 @cached
 async def get_user(db: aiosqlite.Connection, emby_user_id: str) -> dict | None:
+    """Only this user, also if they are linked."""
     cursor = await db.execute(
         _user_select("WHERE user_id = ?")
         + " WHERE u.emby_user_id = ?", [emby_user_id, emby_user_id]

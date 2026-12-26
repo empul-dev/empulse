@@ -81,6 +81,9 @@ _CHANGES = [
         AND (series_id, series_name) NOT IN {_SERIES.format(
             f"series_id <> '' AND series_name <> '' AND {_OTHER_PLAYS}")}""",
 
+    # The main user of a person can be from this server, also for plays of the others
+    f"UPDATE history SET {_prefixed('person_id')} WHERE person_id IN {_USERS}",
+    f"UPDATE users SET {_prefixed('person_id')} WHERE person_id IN {_USERS}",
     f"UPDATE history SET {_prefixed('user_id', 'item_id', 'series_id')} WHERE {_ITS_PLAYS}",
     f"UPDATE review_hidden SET {_prefixed('user_id', 'item_id')} WHERE user_id IN {_USERS}",
     # An origin is "time|user|item", see playback_import.py

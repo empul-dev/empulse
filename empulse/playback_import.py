@@ -21,7 +21,7 @@ import httpx
 from empulse.activity.processor import LIVE_TV_ITEM_TYPES, MAX_RUNTIMES, WATCHED_PERCENT
 from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
-from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY
+from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY, insert_sql
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, PlaybackReportingError
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
@@ -394,11 +394,7 @@ class PlaybackImport(SafeWriter):
             return None
         now = datetime.now(timezone.utc).isoformat()
         for play in plays:
-            record = play.record()
-            history_id = db.execute(
-                f"INSERT INTO history ({', '.join(record)}) VALUES ({', '.join('?' * len(record))})",
-                list(record.values()),
-            ).lastrowid
+            history_id = db.execute(*insert_sql(play.record())).lastrowid
             db.executemany(
                 "INSERT INTO play_origins (origin, history_id, user_id, imported_at) VALUES (?, ?, ?, ?)",
                 [(p.origin, history_id, play.user_id, now) for p in play.parts],

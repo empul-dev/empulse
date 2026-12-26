@@ -10,6 +10,7 @@ import httpx
 from empulse.database import get_db
 from empulse.db import history as history_db, users as users_db
 from empulse.emby.client import EmbyClient
+from empulse.linked_users import leave_person
 from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.removed_users")
@@ -77,5 +78,6 @@ def _delete(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> int:
     db.execute("DELETE FROM play_origins WHERE user_id = ?", [user_id])
     db.execute("DELETE FROM review_hidden WHERE user_id = ?", [user_id])
     db.execute("DELETE FROM login_sessions WHERE emby_user_id = ?", [user_id])
+    leave_person(db, user_id)
     db.execute("DELETE FROM users WHERE emby_user_id = ?", [user_id])
     return db.execute("DELETE FROM history WHERE user_id = ?", [user_id]).rowcount

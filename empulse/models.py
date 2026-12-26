@@ -323,6 +323,11 @@ class UserInfo(BaseModel):
     last_seen: str | None = None
     total_plays: int = 0
     total_duration: int = 0
+    users: list["UserInfo"] = []  # of a person, also if it is only one
+
+    @property
+    def server_numbers(self) -> list[int]:
+        return list(dict.fromkeys(u.server_number for u in self.users if u.server_number is not None))
 
     @property
     def total_duration_display(self) -> str:

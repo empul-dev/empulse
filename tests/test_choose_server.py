@@ -20,7 +20,7 @@ SINGLE_PAGES = "/settings", "/users/ann", "/users/ann/review", "/reviews", "/ite
 # These always tell about everything, or about the one thing in their address
 NOT_NARROWED = (
     *PUBLIC, "/login", "/settings", "/reviews", "/users/", "/item/", "/api/img/", "/api/users/", "/api/charts/user/",
-    "/api/history-detail/", "/api/playback-import/", "/api/backup", "/api/play-time",
+    "/api/history-detail/", "/api/playback-import/", "/api/backup", "/api/play-time", "/api/linked-users",
 )
 
 

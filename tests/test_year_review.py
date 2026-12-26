@@ -224,7 +224,7 @@ async def test_banner_posters_are_the_most_played_titles_that_are_not_hidden(db)
     assert await review_db.hide_title(db, "u1", await _play_id(db, "a2"))
 
     assert await review_db.get_top_posters(db, EVERYONE, 2025, "UTC", NOW) == ["s1", "m1", "m2"]
-    assert await review_db.get_top_posters(db, PlayScope("u2"), 2025, "UTC", NOW) == ["m2"]
+    assert await review_db.get_top_posters(db, PlayScope(("u2",)), 2025, "UTC", NOW) == ["m2"]
 
 
 async def test_banner_and_video_show_the_same_poster(db):

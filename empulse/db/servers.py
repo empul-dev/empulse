@@ -1,7 +1,8 @@
 """The Emby servers this database knows, recognised by the ID Emby gives itself."""
 
+import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
 import aiosqlite
@@ -156,11 +157,12 @@ async def get_all(db: aiosqlite.Connection) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-async def get_name_of_user(db: aiosqlite.Connection, user_id: str) -> str | None:
-    """The name of the server this user is on."""
+async def get_numbers_of_users(db: aiosqlite.Connection, user_ids: Iterable[str]) -> dict[str, int | None]:
+    """The number of the server each of these users is on, None if it is unknown."""
     rows = await db.execute_fetchall(
-        "SELECT s.name FROM users u JOIN servers s ON s.emby_id = u.server_id WHERE u.emby_user_id = ?", [user_id])
-    return next((row[0] for row in rows), None)
+        """SELECT i.value, s.id FROM json_each(?) i LEFT JOIN users u ON u.emby_user_id = i.value
+           LEFT JOIN servers s ON s.emby_id = u.server_id""", [json.dumps(list(user_ids))])
+    return {user_id: number for user_id, number in rows}
 
 
 async def save_details(db: aiosqlite.Connection, emby_id: str, name: str, version: str, address: str) -> None:

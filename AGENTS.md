@@ -42,9 +42,9 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 
 **Emby integration:** `emby/client.py` (async httpx client, the only place that adds and removes the server prefix of IDs, except for `returning_server.py`), `emby/server.py` (address, key and prefix of a server), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items and avatars in memory for a short time), `emby/answers.py` (asks several servers at once, of which some can be down).
 
-**Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, movies, servers, stats).
+**Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, persons, libraries, movies, servers, stats).
 
-**Auth:** `web/auth.py` — `AuthMiddleware` with HMAC-signed session tokens, rate limiting (5/5min per IP, and a lock per server and name), CSRF origin checks, role-based access (admin/viewer). Viewers read only their own plays: `get_scope` in `web/deps.py`, tested for every route in `tests/test_own_data_only.py`. Of other servers than their own they get nothing: `PlayScope.may_see` tells by the prefix of an ID, and `require_visible` refuses before any cache is asked (`tests/test_access_per_server.py`). The server chosen in the navigation is a cookie that `get_scope` puts into the scope as `PlayScope.server`; it narrows queries but says nothing about access (`tests/test_choose_server.py`). `get_full_scope` ignores it. Of the Emby users, only admins of the first server are admins.
+**Auth:** `web/auth.py` — `AuthMiddleware` with HMAC-signed session tokens, rate limiting (5/5min per IP, and a lock per server and name), CSRF origin checks, role-based access (admin/viewer). Viewers read only their own plays: `get_scope` in `web/deps.py`, tested for every route in `tests/test_own_data_only.py`. If an admin has linked them to other users, those are their own too: `PlayScope.user_ids` holds all users of the person and is looked up with every request (`tests/test_linked_users_access.py`). Of other servers than their own they get nothing: `PlayScope.may_see` tells by the prefix of an ID, and `require_visible` refuses before any cache is asked (`tests/test_access_per_server.py`). The server chosen in the navigation is a cookie that `get_scope` puts into the scope as `PlayScope.server`; it narrows queries but says nothing about access (`tests/test_choose_server.py`). `get_full_scope` ignores it. Of the Emby users, only admins of the first server are admins.
 
 **Config:** `config.py` — pydantic-settings loading from env vars / `.env`. Key vars: `EMBY_URL`, `EMBY_API_KEY` (further servers with `_2`, `_3`), `AUTH_PASSWORD`, `SECRET_KEY`, `POLL_INTERVAL`, `DB_PATH`.
 
@@ -82,8 +82,10 @@ Three patterns:
 | `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |
 | `empulse/connections.py` | The configured Emby servers: which one each address leads to, their state, the connection test |
 | `empulse/returning_server.py` | New IDs for the earlier plays of a server, if another one in the config has the same or could have them |
+| `empulse/linked_users.py` | Link users who are the same person, and undo it |
 | `empulse/removed_users.py` | Delete the data of users who no longer exist in Emby |
 | `empulse/safe_write.py` | Base for changes to recorded data: backup, own connection, no running plays |
+| `empulse/web/linked_users.py` | Settings partial for linked users |
 | `empulse/web/play_time.py` | Settings partials for the play time repair |
 | `empulse/web/playback_import.py` | Import: dashboard timeline and settings partials |
 | `empulse/web/review.py` | Year in review: pages, data, hidden titles, dashboard banner |

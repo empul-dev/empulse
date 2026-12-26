@@ -1,5 +1,7 @@
 import aiosqlite
 
+from empulse.db.servers import get_numbers_of_users
+from empulse.emby.server import is_same_server
 from empulse.play_scope import PlayScope
 
 
@@ -23,15 +25,18 @@ async def get_all_libraries(db: aiosqlite.Connection, scope: PlayScope) -> list[
     """Those on the servers someone may see, or on the chosen one."""
     # Their number too, because servers from before the update can share IDs without a prefix
     cursor = await db.execute(
-        """SELECT * FROM libraries
-           WHERE (server_id IS NULL OR server_id = COALESCE(
-               (SELECT s.id FROM users u JOIN servers s ON s.emby_id = u.server_id WHERE u.emby_user_id = ?), server_id))
-               AND (? IS NULL OR server_id = ?)
+        """SELECT * FROM libraries WHERE ? IS NULL OR server_id = ?
            ORDER BY name, emby_library_id""",
-        [scope.user_id, scope.server, scope.server],
+        [scope.server, scope.server],
     )
     rows = await cursor.fetchall()
-    return [dict(r) for r in rows if scope.may_see(r["emby_library_id"])]
+    if scope.user_ids is None:
+        return [dict(r) for r in rows]
+    numbers = await get_numbers_of_users(db, scope.user_ids)
+    return [dict(r) for r in rows if any(
+        is_same_server(r["emby_library_id"], user_id) and (r["server_id"] is None or number in (None, r["server_id"]))
+        for user_id, number in numbers.items()
+    )]
 
 
 async def upsert_server_info(db: aiosqlite.Connection, data: dict):

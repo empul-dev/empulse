@@ -63,23 +63,24 @@ async def users_page(
     db = get_db()
     all_users = await users_db.get_all_users(db, scope, sort_by, sort_order)
     user_list = [UserInfo(**u) for u in all_users]
+    accounts = [user for person in all_users for user in person["users"]]
     # After a return to the earlier server, users of the other one stay, but they came later.
-    first = {u["presence"]: u["id"] for u in sorted(all_users, key=lambda u: u["id"], reverse=True)}
+    first = {u["presence"]: u["id"] for u in sorted(accounts, key=lambda u: u["id"], reverse=True)}
     return templates.TemplateResponse(request, "users.html", {
         # With several servers, the settings show which one is not connected any more
         "server_changed": not has_several_servers(request) and "other_server" in first and first["other_server"] < first.get("present", math.inf),
         "active": "users", "users": user_list,
-        "names_in_emby": {(u.username or "").casefold() for u in user_list if u.presence == "present"},
+        "names_in_emby": {(u["username"] or "").casefold() for u in accounts if u["presence"] == "present"},
         "sort_by": sort_by, "sort_order": sort_order,
     })
 
 
 @router.get("/users/{user_id}")
 async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends(get_full_scope)):
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+    if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     db = get_db()
-    user_data = await users_db.get_user(db, user_id)
+    user_data = await users_db.get_person(db, user_id)
     if not user_data:
         user_data = {"emby_user_id": user_id, "username": "Unknown", "total_plays": 0, "total_duration": 0}
     user = UserInfo(**user_data)

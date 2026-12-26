@@ -5,7 +5,9 @@
 - **Empulse can watch several Emby servers.** Add `EMBY_URL_2` and `EMBY_API_KEY_2`, then `_3` and so on. A selector in the navigation switches the dashboard, history, graphs, users, libraries and "Unwatched" between all servers and a single one, and is remembered in the browser. The pages of a single user or title and the year in review always show everything. With one server, there is no selector.
 - A movie or series that is on several servers counts as one title when all servers are shown, and "Unwatched" then lists what nobody has watched on any of them.
 - With several servers, the login page asks which one to sign in to. The admins of the first server are the admins of Empulse. Everyone else sees nothing of a server they have no user on.
+- **Users can be linked to one person.** With several servers, admins do this in the settings, where users with the same name are suggested. A linked person counts once in all statistics and rankings, has one user page and one year in review, and sees their own plays from all their servers, whichever they sign in to. Unlinking undoes all of it.
 - A server that is down does not disturb the others. One that is taken out of the settings keeps its plays and finds them again when it returns. The settings show the state of each.
+- Graphs: "User Stream Decisions" no longer adds up two users who have the same name.
 - Unwatched: a movie counts as watched if any of its versions was, also if their titles differ.
 - Unwatched: a series or song is no longer missing because someone watched a movie of the same name, and the other way round.
 - Posters and other images are sent as `private`, so that a proxy in between does not keep them for other people.

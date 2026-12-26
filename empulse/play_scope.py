@@ -11,36 +11,42 @@ class PlayScope:
 
     A query puts *sql* behind a condition of its own, and *params* in the same place among the
     parameters. What someone may see needs no condition for the servers, because all plays of a user
-    are on theirs. Another limit, such as the server someone chose, belongs in here.
+    are on theirs. Which users are the same person can change any time, so it is asked for with
+    every request. Another limit, such as the server someone chose, belongs in here.
     """
 
-    user_id: str | None = None  # None means everyone's
+    user_ids: tuple[str, ...] | None = None  # all users of one person, None means everyone's
     server: int | None = None  # the number of the chosen server, None means all. Says nothing about access
 
     @property
     def is_everyone(self) -> bool:
         """Whether they are an admin, also one who chose a server."""
-        return self.user_id is None
+        return self.user_ids is None
 
     @property
     def sql(self) -> str:
-        return ("" if self.is_everyone else " AND user_id = ?") + ("" if self.server is None else " AND server_id = ?")
+        users = "" if self.user_ids is None else f" AND user_id IN ({', '.join('?' * len(self.user_ids))})"
+        return users + ("" if self.server is None else " AND server_id = ?")
 
     @property
     def params(self) -> list[str | int]:
-        return [value for value in (self.user_id, self.server) if value is not None]
+        return [*(self.user_ids or ()), *([] if self.server is None else [self.server])]
 
     def may_see(self, owner_id: str | None) -> bool:
         """Whether an item, library or user is on a server they have a user on. The IDs tell, also
         while that server is down or disconnected. The chosen server does not matter."""
-        return self.is_everyone or is_same_server(owner_id or "", self.user_id)
+        return self.user_ids is None or any(is_same_server(owner_id or "", user_id) for user_id in self.user_ids)
+
+    def is_own(self, user_id: str | None) -> bool:
+        """Whether they may see what belongs to this user, on whatever server."""
+        return self.user_ids is None or user_id in self.user_ids
 
     def includes(self, user_id: str | None, server: int | None) -> bool:
-        return (self.is_everyone or user_id == self.user_id) and self.server in (None, server)
+        return self.is_own(user_id) and self.server in (None, server)
 
-    def narrowed_to(self, user_id: str) -> "PlayScope":
-        """Only the plays of this user, if given. Someone limited to their own keeps those."""
-        return replace(self, user_id=user_id) if user_id and self.is_everyone else self
+    def narrowed_to(self, user_ids: tuple[str, ...]) -> "PlayScope":
+        """Only the plays of these users. Someone limited to their own keeps those."""
+        return replace(self, user_ids=user_ids) if self.is_everyone else self
 
 
 EVERYONE = PlayScope()

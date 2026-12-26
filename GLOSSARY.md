@@ -51,7 +51,7 @@ The part of the day that describes a user's habit: night, dawn, day or dusk. It 
 _Avoid_: viewer type (a viewer is a role)
 
 **Hidden title**:
-A series or movie that an admin keeps out of one user's year in review. It is not named or shown, but its plays still count in the totals. The dashboard banner of admins, which covers everyone's plays, leaves out what is hidden for any user.
+A series or movie that an admin keeps out of one person's year in review. It is not named or shown, but its plays still count in the totals. The dashboard banner of admins, which covers everyone's plays, leaves out what is hidden for any user.
 _Avoid_: excluded, deleted
 
 ## Plays
@@ -74,6 +74,14 @@ _Avoid_: account
 One or more users that an admin has linked because they are the same human being. The link can be undone, and equal names alone never make a person.
 _Avoid_: merged user, identity (used for movies and series)
 
+**Linked user**:
+A user who belongs to a person with other users. Whichever of them someone signs in to, they see the plays and servers of all.
+_Avoid_: connected user (servers are connected)
+
+**Main user**:
+The user of a person whose name and picture stand for the person: the one on the first of the servers.
+_Avoid_: primary account, owner
+
 **Removed user**:
 A user who no longer exists on their server while Empulse still holds their data. Only that server can say so, and only while it is connected. A user who is disabled in Emby is not removed, someone created again under the same name is a new user, and a user of another server is not removed either.
 _Avoid_: deleted user (their data is still here), inactive user, orphan
@@ -83,7 +91,7 @@ A user whose server is disconnected: it was taken out of the config, or its addr
 _Avoid_: removed user
 
 **Play scope**:
-Whose plays someone may see: everyone's for admins, only their own for everyone else. It covers every number, title and active stream. Libraries and their titles are visible to everyone who has a user on their server, and to admins.
+Whose plays someone may see: everyone's for admins, only their own for everyone else, which includes those of the users they are linked to. It covers every number, title and active stream. Libraries and their titles are visible to everyone who has a user on their server, and to admins.
 _Avoid_: user filter (a choice of admins in the history, which can only narrow the scope, like the chosen server)
 
 ## Movies

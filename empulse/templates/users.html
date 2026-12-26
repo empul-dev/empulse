@@ -9,6 +9,21 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
 {%- if user.username and user.username.casefold() in names_in_emby %} Another user named {{ user.username }} still exists in Emby and is not affected.{% endif %}
 {%- endmacro %}
 
+{% macro login(user) %}
+{% if user.presence == 'removed' %}
+<button class="delete-user" data-user-id="{{ user.emby_user_id }}"
+        data-question="{{ delete_question(user) }}">Delete data</button>
+{% elif user.is_admin %}
+<small>Admin</small>
+{% else %}
+<button class="toggle-enabled {% if user.enabled %}enabled{% else %}disabled{% endif %}"
+        data-user-id="{{ user.emby_user_id }}"
+        data-enabled="{{ 'true' if user.enabled else 'false' }}">
+    {{ "Enabled" if user.enabled else "Disabled" }}
+</button>
+{% endif %}
+{% endmacro %}
+
 {% macro sort_header(label, col) %}
 {% set is_active = sort_by == col %}
 {% set next_order = 'asc' if (is_active and sort_order == 'desc') else 'desc' %}
@@ -50,23 +65,25 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
         {% for user in users %}
         <tr>
             <td><a href="/users/{{ user.emby_user_id }}">{{ user.username or "Unknown" }}</a>
-                {%- if user.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
-            {% if server_names %}<td>{{ server_names.get(user.server_number, "") }}</td>{% endif %}
+                {%- if user.users | length == 1 and user.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
+            {% if server_names %}<td>{% if user.users | length == 1 %}{{ server_names.get(user.server_number, "") }}{% else %}
+                {% for u in user.users %}<div class="linked-user">{{ server_names.get(u.server_number, "") }}
+                    {%- if u.username != user.username %} ({{ u.username }}){% endif %}</div>{% endfor %}
+            {% endif %}</td>{% endif %}
             <td>{{ user.total_plays }}</td>
             <td>{{ user.total_duration_display }}</td>
             <td>{{ user.last_seen | fmt_last_seen(display) if user.last_seen else "Never" }}</td>
             <td>
-                {% if user.presence == 'removed' %}
-                    <button class="delete-user" data-user-id="{{ user.emby_user_id }}"
-                            data-question="{{ delete_question(user) }}">Delete data</button>
-                {% elif user.is_admin %}
-                    <small>Admin</small>
+                {% if user.users | length == 1 %}
+                    {{ login(user) }}
                 {% else %}
-                    <button class="toggle-enabled {% if user.enabled %}enabled{% else %}disabled{% endif %}"
-                            data-user-id="{{ user.emby_user_id }}"
-                            data-enabled="{{ 'true' if user.enabled else 'false' }}">
-                        {{ "Enabled" if user.enabled else "Disabled" }}
-                    </button>
+                    {% for u in user.users %}
+                    <div class="linked-user">
+                        {{ login(u) }}
+                        {% if not server_names %}<small>{{ u.username or "Unknown" }}</small>{% endif %}
+                        {% if u.presence == 'removed' %}<span class="badge">Not in Emby</span>{% endif %}
+                    </div>
+                    {% endfor %}
                 {% endif %}
             </td>
         </tr>

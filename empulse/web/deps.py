@@ -4,7 +4,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, HTTPException, Request
 from starlette.responses import Response
 
+from empulse import database
 from empulse.database import get_db
+from empulse.db import persons as persons_db
 from empulse.formatting import DEFAULT_DISPLAY
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
@@ -45,15 +47,10 @@ def forbidden_response(request: Request) -> Response:
     return templates.TemplateResponse(request, "403.html", status_code=403)
 
 
-def require_self_or_admin(request: Request, user_id: str) -> Response | None:
+def require_self_or_admin(request: Request, scope: PlayScope, user_id: str) -> Response | None:
     """Return a 403 response unless the current session user is an admin or
-    is viewing their own data, else None."""
-    user = getattr(request.state, "user", None)
-    if not user:
-        return forbidden_response(request)
-    if user.role == "admin" or user.user_id == user_id:
-        return None
-    return forbidden_response(request)
+    is viewing their own data, also that of a user they are linked to, else None."""
+    return None if scope.is_own(user_id) else forbidden_response(request)
 
 
 async def admin_only(request: Request) -> None:
@@ -75,26 +72,24 @@ def require_visible(request: Request, scope: PlayScope, owner_id: str) -> Respon
     return None if scope.may_see(owner_id) else forbidden_response(request)
 
 
-def scope_of(user: SessionUser) -> PlayScope:
-    return EVERYONE if user.role == "admin" else PlayScope(user.user_id)
+async def scope_of(user: SessionUser) -> PlayScope:
+    """Asked for with every request and message, because an admin can link or unlink them any time."""
+    return EVERYONE if user.role == "admin" else await persons_db.get_scope_of(database.get_db(), user.user_id)
 
 
 async def get_full_scope(request: Request) -> PlayScope:
     """Route dependency for pages that show everything whatever server was chosen, such as those of
-    a single title, and for images: admins read everyone's plays, everyone else only their own.
-
-    Async, because FastAPI would run it in a thread otherwise, which takes longer than the check.
-    """
+    a single title, and for images: admins read everyone's plays, everyone else only their own."""
     user = getattr(request.state, "user", None)
     if not user:
         raise HTTPException(status_code=403)
-    return scope_of(user)
+    return await scope_of(user)
 
 
 async def get_scope(request: Request, scope: PlayScope = Depends(get_full_scope)) -> PlayScope:
     """Route dependency: the same, but only on the server chosen in the navigation. A page that
     takes it also shows the selector, see EmpulseTemplates."""
-    servers = choosable_servers(request, scope)
+    servers = await choosable_servers(request, scope)
     wanted = request.cookies.get(SERVER_COOKIE)
     chosen = next((number for number in servers if str(number) == wanted), None)
     request.state.choosable_servers, request.state.chosen_server = servers, chosen

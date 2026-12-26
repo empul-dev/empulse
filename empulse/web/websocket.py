@@ -4,7 +4,8 @@ from collections import defaultdict
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from empulse.emby.client import EmbyClient
-from empulse.play_scope import EVERYONE, PlayScope
+from empulse.web.auth import SessionUser
+from empulse.web.deps import scope_of
 from empulse.web.servers import may_see_server
 
 logger = logging.getLogger("empulse.ws")
@@ -16,14 +17,14 @@ class BrowserWSManager:
     MAX_PER_IP = 5
 
     def __init__(self):
-        self.connections: dict[WebSocket, PlayScope] = {}
+        self.connections: dict[WebSocket, SessionUser | None] = {}
         self._ip_counts: dict[str, int] = defaultdict(int)
 
     def _get_ip(self, ws: WebSocket) -> str:
         client = ws.client
         return client.host if client else "unknown"
 
-    async def connect(self, ws: WebSocket, scope: PlayScope):
+    async def connect(self, ws: WebSocket, user: SessionUser | None):
         if len(self.connections) >= self.MAX_CONNECTIONS:
             await ws.close(code=1013)  # Try Again Later
             return
@@ -32,7 +33,7 @@ class BrowserWSManager:
             await ws.close(code=1013)
             return
         await ws.accept()
-        self.connections[ws] = scope
+        self.connections[ws] = user
         self._ip_counts[ip] += 1
         logger.debug(f"Browser WS connected ({len(self.connections)} total, {self._ip_counts[ip]} from {ip})")
 
@@ -48,8 +49,9 @@ class BrowserWSManager:
     async def broadcast(self, target: str, server: EmbyClient):
         """Tell the browsers of everyone who may see this server that something changed there."""
         msg = json.dumps({"type": "refresh", "target": target})
-        for ws, scope in list(self.connections.items()):
-            if not may_see_server(scope, server):
+        for ws, user in list(self.connections.items()):
+            # Without any login, there is nothing to see
+            if user and not may_see_server(await scope_of(user), server):
                 continue
             try:
                 await ws.send_text(msg)
@@ -64,10 +66,9 @@ manager = BrowserWSManager()
 async def websocket_endpoint(ws: WebSocket):
     # Authenticate WebSocket connections when auth is enabled
     from empulse.config import settings
-    scope = EVERYONE  # without any login, there is nothing to see
+    user = None
     if settings.auth_password or settings.emby_api_key:
         from empulse.web.auth import verify_session_token, hash_token, COOKIE_NAME
-        from empulse.web.deps import scope_of
         from empulse.database import get_db
 
         token = ws.cookies.get(COOKIE_NAME)
@@ -88,9 +89,7 @@ async def websocket_endpoint(ws: WebSocket):
             await ws.close(code=1008)
             return
 
-        scope = scope_of(user)
-
-    await manager.connect(ws, scope)
+    await manager.connect(ws, user)
     try:
         while True:
             await ws.receive_text()
