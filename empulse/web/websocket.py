@@ -1,6 +1,5 @@
 import json
 import logging
-from collections import defaultdict
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from empulse.emby.client import EmbyClient
@@ -13,38 +12,34 @@ router = APIRouter()
 
 
 class BrowserWSManager:
-    MAX_CONNECTIONS = 100
-    MAX_PER_IP = 5
+    MAX_CONNECTIONS = 500
+    # Not per address: behind a proxy, everyone has the same one
+    MAX_PER_USER = 20
 
     def __init__(self):
         self.connections: dict[WebSocket, SessionUser | None] = {}
-        self._ip_counts: dict[str, int] = defaultdict(int)
+        self._opening: list[SessionUser | None] = []  # count too, or several tabs at once would all be the last one
 
-    def _get_ip(self, ws: WebSocket) -> str:
-        client = ws.client
-        return client.host if client else "unknown"
-
-    async def connect(self, ws: WebSocket, user: SessionUser | None):
-        if len(self.connections) >= self.MAX_CONNECTIONS:
+    async def connect(self, ws: WebSocket, user: SessionUser | None) -> bool:
+        """False if there are too many, then it is closed."""
+        user_id = user and user.user_id
+        taken = [other and other.user_id for other in (*self.connections.values(), *self._opening)]
+        if len(taken) >= self.MAX_CONNECTIONS or taken.count(user_id) >= self.MAX_PER_USER:
             await ws.close(code=1013)  # Try Again Later
-            return
-        ip = self._get_ip(ws)
-        if self._ip_counts[ip] >= self.MAX_PER_IP:
-            await ws.close(code=1013)
-            return
-        await ws.accept()
+            return False
+        self._opening.append(user)
+        try:
+            await ws.accept()
+        finally:
+            self._opening.remove(user)
         self.connections[ws] = user
-        self._ip_counts[ip] += 1
-        logger.debug(f"Browser WS connected ({len(self.connections)} total, {self._ip_counts[ip]} from {ip})")
+        logger.debug(f"Browser WS connected ({len(self.connections)} total)")
+        return True
 
     def disconnect(self, ws: WebSocket):
-        if self.connections.pop(ws, None) is None:
-            return
-        ip = self._get_ip(ws)
-        self._ip_counts[ip] -= 1
-        if self._ip_counts[ip] <= 0:
-            del self._ip_counts[ip]
-        logger.debug(f"Browser WS disconnected ({len(self.connections)} total)")
+        if ws in self.connections:
+            del self.connections[ws]
+            logger.debug(f"Browser WS disconnected ({len(self.connections)} total)")
 
     async def broadcast(self, target: str, server: EmbyClient):
         """Tell the browsers of everyone who may see this server that something changed there."""
@@ -89,7 +84,8 @@ async def websocket_endpoint(ws: WebSocket):
             await ws.close(code=1008)
             return
 
-    await manager.connect(ws, user)
+    if not await manager.connect(ws, user):
+        return
     try:
         while True:
             await ws.receive_text()

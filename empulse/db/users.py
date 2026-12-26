@@ -38,6 +38,18 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
     await db.commit()
 
 
+def name_key(username: str) -> str:
+    """Equal for two spellings of a name that Emby takes for the same user."""
+    return username.strip().casefold()
+
+
+async def get_servers_with_name(db: aiosqlite.Connection, username: str) -> set[str]:
+    """The Emby IDs of the servers that had a user with this name when they were last asked."""
+    rows = await db.execute_fetchall(
+        "SELECT server_id, username FROM users WHERE presence = 'present' AND NOT is_missing AND server_id IS NOT NULL AND username IS NOT NULL")
+    return {row["server_id"] for row in rows if name_key(row["username"]) == name_key(username)}
+
+
 async def revoke_sessions(db: aiosqlite.Connection, user_ids: list[str], role: str | None = None) -> None:
     """Log these users out, or only where they are signed in with this role. Does not commit."""
     await db.executemany(

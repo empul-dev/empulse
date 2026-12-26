@@ -4,7 +4,7 @@
 
 - **Empulse can watch several Emby servers.** Add `EMBY_URL_2` and `EMBY_API_KEY_2`, then `_3` and so on. A selector in the navigation switches the dashboard, history, graphs, users, libraries and "Unwatched" between all servers and a single one, and is remembered in the browser. The pages of a single user or title and the year in review always show everything. With one server, there is no selector.
 - A movie or series that is on several servers counts as one title when all servers are shown, and "Unwatched" then lists what nobody has watched on any of them.
-- With several servers, the login page asks which one to sign in to. The admins of the first server are the admins of Empulse. Everyone else sees nothing of a server they have no user on.
+- With several servers, everyone signs in with their name and password as before, and the login page does not reveal the servers. A server only gets passwords of names it has a user for. If the same name and password fit several servers, Empulse asks which one is meant, unless these users are linked or only one of them is enabled. The admins of the first server are the admins of Empulse. Everyone else sees nothing of a server they have no user on.
 - **Users can be linked to one person.** With several servers, admins do this in the settings, where users with the same name are suggested. A linked person counts once in all statistics and rankings, has one user page and one year in review, and sees their own plays from all their servers, whichever they sign in to. Unlinking undoes it. Only titles hidden from the year in review or shown again meanwhile stay so.
 - A server that is down does not disturb the others. One that is taken out of the settings keeps its plays and finds them again when it returns. The settings show the state of each.
 - Graphs: "User Stream Decisions" no longer adds up two users who have the same name.
@@ -23,8 +23,11 @@
 - Login page: when a proxy in front of Emby answers with an error page instead of a poster, it is left out of the poster wall. Before, the page was kept and served as if it were a poster.
 - Settings: the Emby server is shown with its state and, if it does not work, the reason. The connection test updates it.
 - Login: someone who is no longer an admin in Emby is logged out within an hour and can sign in again as a normal user. Before, they stayed an admin until their session ended.
+- Login: while Emby is down, a wrong `AUTH_PASSWORD` no longer leads to "Invalid username or password". The message says that Emby is unavailable.
 - Login: `AUTH_PASSWORD` can contain umlauts and other special characters, and also works when Emby breaks off the connection or a proxy answers for it.
 - Libraries that were deleted in Emby disappear from Empulse. The plays stay.
+- History and graphs: a transcoded stream is no longer recorded as "DirectPlay". Emby often reports it like that for the first seconds, and Empulse kept what it saw first. A play that was transcoded for a part of it counts as a transcode. Plays that are already recorded stay as they are.
+- Live updates work in up to 20 open tabs per user. Before, it was five per IP address, which everyone shared behind a reverse proxy.
 - If Emby is down when Empulse starts, users and libraries now appear as soon as it is back. Before, that could take up to an hour.
 
 ## 0.2.26

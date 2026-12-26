@@ -156,6 +156,9 @@ class SessionStateTracker:
     def get_all_sessions(self) -> list[dict]:
         return list(self._sessions.values())
 
+    def get_session(self, session_key: str) -> dict | None:
+        return self._sessions.get(session_key)
+
     def get_active_keys(self) -> set[str]:
         return set(self._sessions.keys())
 
