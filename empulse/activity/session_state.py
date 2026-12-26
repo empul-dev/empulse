@@ -161,3 +161,16 @@ class SessionStateTracker:
 
     def clear(self):
         self._sessions.clear()
+
+
+class AllSessions:
+    """One view for the dashboard and safe writes, with independent state for each poller."""
+
+    def __init__(self, trackers: list[SessionStateTracker]):
+        self.trackers = trackers
+        self.lock = asyncio.Lock()
+        for tracker in trackers:
+            tracker.lock = self.lock
+
+    def get_all_sessions(self) -> list[dict]:
+        return [session for tracker in self.trackers for session in tracker.get_all_sessions()]

@@ -118,6 +118,7 @@ class EmbyPublicInfo(BaseModel):
     """What Emby tells without an API key."""
 
     server_id: str = Field(alias="Id", min_length=1)
+    server_name: str | None = Field(alias="ServerName", default=None)
 
 
 class EmbyUser(BaseModel):

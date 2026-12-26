@@ -19,14 +19,13 @@ from pathlib import Path
 import httpx
 
 from empulse.activity.processor import LIVE_TV_ITEM_TYPES, MAX_RUNTIMES, WATCHED_PERCENT
-from empulse.activity.session_state import SessionStateTracker
 from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
 from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, PlaybackReportingError
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
-from empulse.safe_write import ChangeError, SafeWriter
+from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.playback_import")
 
@@ -320,7 +319,7 @@ def _find(db: sqlite3.Connection, source: _Source) -> ImportCheck:
 class PlaybackImport(SafeWriter):
     _backup_kind = "import"
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker, client: EmbyClient):
+    def __init__(self, db_path: Path, secret_key: str, sessions: ActiveSessions, client: EmbyClient):
         super().__init__(db_path, secret_key, sessions)
         self._client = client
         self._changes = 0

@@ -6,11 +6,10 @@ from pathlib import Path
 
 import httpx
 
-from empulse.activity.session_state import SessionStateTracker
 from empulse.database import get_db
 from empulse.db import history as history_db, users as users_db
 from empulse.emby.client import EmbyClient
-from empulse.safe_write import ChangeError, SafeWriter
+from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.removed_users")
 
@@ -18,26 +17,38 @@ logger = logging.getLogger("empulse.removed_users")
 class RemovedUsers(SafeWriter):
     _backup_kind = "deletion"
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker, client: EmbyClient):
+    def __init__(
+        self, db_path: Path, secret_key: str, sessions: ActiveSessions,
+        client: EmbyClient, *, servers: dict[str, EmbyClient] | None = None,
+    ):
+        self._servers = servers
         super().__init__(db_path, secret_key, sessions)
         self._client = client
 
     async def delete(self, user_id: str) -> None:
         """Delete the user and all their plays, if Emby confirms right now that they are gone."""
         async with self._exclusive():
-            await self._refresh_presence()
+            await self._refresh_presence(user_id)
             user = await users_db.get_user(get_db(), user_id)
             _check_deletable(user, user_id, self._sessions.get_all_sessions())
             plays = await self._write_with_backup(_delete, user_id)
             logger.info("Deleted removed user %s with %s plays", user_id, plays)
 
-    async def _refresh_presence(self) -> None:
+    async def _refresh_presence(self, user_id: str) -> None:
+        client = self._client
+        if self._servers:
+            user = await users_db.get_user(get_db(), user_id)
+            if not user or user["server_id"] not in self._servers:
+                raise ChangeError("This user's server cannot be checked. Nothing was deleted.")
+            client = self._servers[user["server_id"]]
         try:
-            emby_users = await self._client.get_users()
+            emby_users = await client.get_users()
         except (httpx.HTTPError, ValueError) as error:
             logger.warning("Could not ask Emby for its users: %s", error)
             emby_users = []
-        if not await users_db.mark_and_log_out_removed_users(get_db(), emby_users):
+        if not await users_db.mark_and_log_out_removed_users(
+            get_db(), emby_users, pinned_server=client.server_id if self._servers else None
+        ):
             raise ChangeError("Emby could not be reached, so nothing was deleted.")
 
 

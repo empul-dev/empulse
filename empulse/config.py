@@ -1,9 +1,12 @@
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings
+
+from empulse.emby.server import EmbyServer
 
 # Find .env by walking up from this file
 _THIS_DIR = Path(__file__).resolve().parent
@@ -34,6 +37,22 @@ class Settings(BaseSettings):
     # these only unlock the genuinely risky cases.
     emby_allow_insecure: bool = False  # allow http:// to a public host (key in clear)
     emby_allow_private: bool = False  # allow link-local/metadata (169.254.0.0/16)
+
+    @property
+    def servers(self) -> list[EmbyServer]:
+        servers = [EmbyServer(self.emby_url, self.emby_api_key)]
+        numbers = {int(match[1]) for name in os.environ
+                   if (match := re.fullmatch(r"EMBY_(?:URL|API_KEY)_([1-9]\d*)", name))}
+        for number in sorted(numbers - {1}):
+            url = os.getenv(f"EMBY_URL_{number}", "").strip()
+            key = os.getenv(f"EMBY_API_KEY_{number}", "").strip()
+            if not url or not key:
+                missing = "URL" if not url else "API_KEY"
+                raise ValueError(f"Missing EMBY_{missing}_{number} for Emby server {number}")
+            servers.append(EmbyServer(url, key))
+        if len(servers) > 1 and not self.emby_api_key:
+            raise ValueError("Missing EMBY_API_KEY for the first Emby server")
+        return servers
 
     model_config = {"env_file_encoding": "utf-8"}
 

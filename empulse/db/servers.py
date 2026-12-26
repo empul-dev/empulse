@@ -11,7 +11,8 @@ logger = logging.getLogger("empulse.servers")
 
 
 async def recognise(
-    db: aiosqlite.Connection, emby_id: str, load_users: Callable[[], Awaitable[ServerUsers]]
+    db: aiosqlite.Connection, emby_id: str, load_users: Callable[[], Awaitable[ServerUsers]],
+    *, connected: set[str] | None = None,
 ) -> KnownServer:
     """The server with this ID, which is added if it is new.
 
@@ -26,19 +27,30 @@ async def recognise(
     if not found.ids:
         raise UnknownServerError("Emby sent no users, so its server cannot be recognised")
 
-    servers = await db.execute_fetchall("SELECT id, emby_id, id_prefix FROM servers ORDER BY id")
+    servers = list(await db.execute_fetchall("SELECT id, emby_id, id_prefix FROM servers ORDER BY id"))
     users = {(r[0], r[1]) for r in await db.execute_fetchall("SELECT server_id, emby_user_id FROM users")}
+    # A clone can have every user of a server that is still connected.
+    matches = []
     for number, old_id, prefix in servers:
+        if connected and old_id in connected:
+            continue
         server = KnownServer(number, prefix)
         if any((old_id, server.add_prefix(user_id)) in users for user_id in found.ids):
-            await db.execute("UPDATE users SET server_id = ? WHERE server_id = ?", [emby_id, old_id])
-            await db.execute("UPDATE servers SET emby_id = ? WHERE id = ?", [emby_id, number])
-            await db.commit()
-            logger.info("Server %s has a new ID in Emby", number)
-            return server
+            matches.append((old_id, server))
+    if len(matches) > 1:
+        raise UnknownServerError("Users match multiple earlier Emby servers. Cannot determine ownership.")
+    if matches:
+        old_id, server = matches[0]
+        number = server.number
+        await db.execute("UPDATE users SET server_id = ? WHERE server_id = ?", [emby_id, old_id])
+        await db.execute("UPDATE servers SET emby_id = ? WHERE id = ?", [emby_id, number])
+        await db.commit()
+        logger.info("Server %s has a new ID in Emby", number)
+        return server
 
     # Users can also be known from before the ID of their server was stored
-    has_earlier_users = any((None, user_id) in users for user_id in found.ids)
+    unprefixed_claimed = any(not prefix for _, _, prefix in servers)
+    has_earlier_users = not unprefixed_claimed and any((None, user_id) in users for user_id in found.ids)
     is_further = bool(servers or users) and not has_earlier_users
     if is_further and not found.is_complete:
         # Someone new who logs in can be on the known server as well

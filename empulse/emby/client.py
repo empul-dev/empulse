@@ -121,6 +121,9 @@ class EmbyClient:
 
     def __init__(self, server: EmbyServer, recognise: Recognise | None = None):
         """Without *recognise*, the IDs stay as they are."""
+        self.pinned = False
+        self.server_name = ""
+        self.server_id = ""
         self._recognise = recognise
         self._known = None if recognise else KnownServer(None, "")
         self._may_have_changed = False
@@ -142,26 +145,37 @@ class EmbyClient:
                 self.base_url,
             )
 
-    async def recognise(self, user_id: str = "", timeout: float | None = None) -> KnownServer:
+    def owns(self, owner_id: str) -> bool:
+        return self._known is not None and self._known.strip_prefix(owner_id) is not None
+
+    async def public_info(self, timeout: float | None = None) -> EmbyPublicInfo:
+        r = await self._client.get(f"{self.base_url}/System/Info/Public", timeout=timeout or httpx.USE_CLIENT_DEFAULT)
+        r.raise_for_status()
+        try:
+            return EmbyPublicInfo.model_validate(r.json())
+        except ValueError as error:
+            raise UnknownServerError("Emby did not send the ID of its server") from error
+
+    async def recognise(
+        self, user_id: str = "", timeout: float | None = None, *, info: EmbyPublicInfo | None = None
+    ) -> KnownServer:
         """Ask Emby which server it is. *user_id* is a user it is known to have, without a prefix."""
         if self._recognise is None:
             return self._known
-        timeout = timeout or httpx.USE_CLIENT_DEFAULT
 
         async def load_users() -> ServerUsers:
-            r = await self._client.get(f"{self.base_url}/Users", timeout=timeout)
+            r = await self._client.get(f"{self.base_url}/Users", timeout=timeout or httpx.USE_CLIENT_DEFAULT)
             if user_id and r.status_code in (401, 403):  # a missing or wrong API key must not block the login
                 return ServerUsers([user_id], is_complete=False)
             r.raise_for_status()
             return ServerUsers([EmbyUser.model_validate(u).id for u in r.json()], is_complete=True)
 
-        r = await self._client.get(f"{self.base_url}/System/Info/Public", timeout=timeout)
-        r.raise_for_status()
-        try:
-            info = EmbyPublicInfo.model_validate(r.json())
-        except ValueError as error:
-            raise UnknownServerError("Emby did not send the ID of its server") from error
+        info = info or await self.public_info(timeout)
+        if self.pinned and self.server_id != info.server_id:
+            raise UnknownServerError("The Emby server at this address changed. Restart Empulse.")
         self._known = await self._recognise(info.server_id, load_users)
+        self.server_id = info.server_id
+        self.server_name = info.server_name or info.server_id
         self._may_have_changed = False
         return self._known
 
@@ -202,6 +216,8 @@ class EmbyClient:
         users = [EmbyUser(**u) for u in data]
         for user in users:
             user.id = known.add_prefix(user.id)
+            if self.pinned:
+                user.server_id = self.server_id
         return users
 
     async def get_libraries(self) -> list[EmbyLibrary]:
@@ -518,6 +534,9 @@ class EmbyClient:
     async def stop_session(self, session_id: str) -> bool:
         """Send a stop command to an active Emby session. Returns True on success."""
         try:
+            # A failed poll leaves the last stream visible even if the address changes hands.
+            if self.server_id and (await self.public_info()).server_id != self.server_id:
+                raise UnknownServerError("Emby server changed before playback could be stopped")
             r = await self._client.post(
                 f"{self.base_url}/Sessions/{session_id}/Playing/Stop",
             )

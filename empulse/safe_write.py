@@ -10,15 +10,22 @@ import shutil
 import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import AsyncIterator, Callable, Iterator, TypeVar
+from typing import AsyncIterator, Callable, Iterator, Protocol, TypeVar
 
-from empulse.activity.session_state import SessionStateTracker
 from empulse.backups import BackupKind, backup_root, create_backup, run_io
 from empulse.version import get_version
 
 logger = logging.getLogger("empulse.safe_write")
 
 T = TypeVar("T")
+
+
+class ActiveSessions(Protocol):
+    """The snapshot safe writes need and the lock that keeps it stable."""
+
+    lock: asyncio.Lock
+
+    def get_all_sessions(self) -> list[dict]: ...
 
 
 class ChangeError(Exception):
@@ -31,7 +38,7 @@ class SafeWriter:
 
     _backup_kind: BackupKind
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: SessionStateTracker):
+    def __init__(self, db_path: Path, secret_key: str, sessions: ActiveSessions):
         self._db_path = db_path.resolve()
         self._secret_key = secret_key
         self._sessions = sessions

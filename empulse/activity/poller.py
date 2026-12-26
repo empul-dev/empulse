@@ -13,7 +13,10 @@ METADATA_SYNC_INTERVAL = 3600  # Re-sync libraries/users every hour
 
 
 class SessionPoller:
-    def __init__(self, client: EmbyClient, processor: ActivityProcessor, ws_manager: BrowserWSManager):
+    def __init__(
+        self, client: EmbyClient, processor: ActivityProcessor, ws_manager: BrowserWSManager, *, first: bool = True
+    ):
+        self.first = first
         self.client = client
         self.processor = processor
         self.ws_manager = ws_manager
@@ -70,18 +73,21 @@ class SessionPoller:
             db = get_db()
 
             # Sync server info
-            info = await self.client.get_server_info()
-            await libraries_db.upsert_server_info(db, {
-                "server_name": info.get("ServerName", ""),
-                "version": info.get("Version", ""),
-                "local_address": info.get("LocalAddress", ""),
-                "wan_address": info.get("WanAddress", ""),
-                "os": info.get("OperatingSystem", ""),
-            })
+            if self.first:  # Settings still shows only the first server
+                info = await self.client.get_server_info()
+                await libraries_db.upsert_server_info(db, {
+                    "server_name": info.get("ServerName", ""),
+                    "version": info.get("Version", ""),
+                    "local_address": info.get("LocalAddress", ""),
+                    "wan_address": info.get("WanAddress", ""),
+                    "os": info.get("OperatingSystem", ""),
+                })
 
             # Sync users
             emby_users = await self.client.get_users()
-            await users_db.mark_and_log_out_removed_users(db, emby_users)
+            await users_db.mark_and_log_out_removed_users(
+                db, emby_users, pinned_server=self.client.server_id if self.client.pinned is True else None
+            )
             for u in emby_users:
                 is_admin = u.policy.is_administrator if u.policy else False
                 await users_db.upsert_user(db, {
