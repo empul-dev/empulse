@@ -291,6 +291,9 @@ async def test_memory_database_has_no_cache(tmp_path, monkeypatch):
 
 
 class FakeEmbyClient:
+    def owns(self, item_id):
+        return True
+
     def __init__(self, items):
         self.items = items
         self.down = False

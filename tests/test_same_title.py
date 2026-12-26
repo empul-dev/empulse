@@ -95,7 +95,7 @@ async def test_item_pages_show_the_plays_from_all_servers(libraries, start):  # 
 
 
 @pytest.mark.parametrize("is_disconnected", [False, True])
-async def test_title_opens_its_copy_on_a_connected_server(libraries, start, is_disconnected):  # noqa: F811
+async def test_title_opens_on_a_connected_server(libraries, start, is_disconnected):  # noqa: F811
     async with start("North", "South") as browser:
         await synced("ann", "s2-ben")
         await identified("42", "s2-43")
@@ -115,15 +115,25 @@ async def assert_opens_north(browser):
         assert text in page and ALL_PLAYS in page and "item-notice" not in page, path
 
 
-async def test_title_without_a_connected_copy_is_built_from_the_history(libraries, start):  # noqa: F811
+@pytest.mark.parametrize("is_disconnected", [False, True])
+async def test_title_on_no_connected_server_is_built_from_the_history(libraries, start, is_disconnected):  # noqa: F811
     async with start("North", "South") as browser:
         await synced("ann", "s2-ben")
         await identified("42", "s2-43")
         await add_plays()
         libraries["South"].is_down = True
-        # Gone there, and another title with a similar name is no copy
+        # Gone there, and another title with a similar name is not the same
         libraries["North"].items = libraries["North"].items[1:2] + libraries["North"].items[3:]
-        for path, title in ((MOVIE, "Film"), (SERIES, "Show")):
-            page = (await browser.get(path)).text
-            assert f"{title}</h1>" in page and ALL_PLAYS in page and "item-notice" in page, path
-            assert "Another" not in page and "Wrong show" not in page
+        if not is_disconnected:
+            await assert_built_from_history(browser, "Emby is currently unreachable.")
+    if is_disconnected:
+        async with start("North") as browser:
+            await synced("ann")
+            await assert_built_from_history(browser, "The Emby server of this item is not connected.")
+
+
+async def assert_built_from_history(browser, notice):
+    for path, title in ((MOVIE, "Film"), (SERIES, "Show")):
+        page = (await browser.get(path)).text
+        assert f"{title}</h1>" in page and ALL_PLAYS in page and notice in page, path
+        assert "Another" not in page and "Wrong show" not in page

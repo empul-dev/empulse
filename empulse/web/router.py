@@ -103,11 +103,13 @@ class EmbyStatus(Enum):
     OK = "ok"
     MISSING = "missing"  # Emby answered, but does not have the item
     UNREACHABLE = "unreachable"
+    NOT_CONNECTED = "not connected"  # no connected server has IDs like this
 
 
 _ITEM_NOTICES = {
     EmbyStatus.MISSING: "This item is no longer in Emby.",
     EmbyStatus.UNREACHABLE: "Emby is currently unreachable.",
+    EmbyStatus.NOT_CONNECTED: "The Emby server of this item is not connected.",
 }
 
 
@@ -115,7 +117,7 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
     """Item metadata from Emby, or the copy saved when it was last loaded."""
     cache = request.app.state.media_cache
     emby_client = client_for(request, item_id)
-    status = EmbyStatus.UNREACHABLE
+    status = EmbyStatus.UNREACHABLE if emby_client else EmbyStatus.NOT_CONNECTED
     if emby_client and ask_emby:
         try:
             item = await emby_client.get_item(item_id)
@@ -125,7 +127,8 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
             if item:
                 await cache.put_item(item_id, item)
                 return item, EmbyStatus.OK
-            status = EmbyStatus.MISSING
+            # A single server is asked for every ID
+            status = EmbyStatus.MISSING if emby_client.owns(item_id) else EmbyStatus.NOT_CONNECTED
     return await cache.get_item(item_id), status
 
 

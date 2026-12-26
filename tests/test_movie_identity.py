@@ -6,7 +6,7 @@ import pytest
 from empulse import identity_sync
 from empulse.db import history as history_db, movies as movies_db, stats as stats_db
 from empulse.emby.client import EmbyClient
-from empulse.emby.server import EmbyServer, KnownServer
+from empulse.emby.server import DuplicateServerError, EmbyServer, KnownServer
 from empulse.movie_identity import MovieIdentitySync, resolve_identities
 from empulse.period import Period
 from empulse.series_identity import SeriesIdentitySync
@@ -307,7 +307,39 @@ def test_match_follows_its_movie_while_its_server_is_away(syncs):
     assert syncs.key("s2-9") == syncs.key("1") == "tmdb:5"
 
 
-def test_link_leads_to_a_connected_copy_and_back(syncs):
+@pytest.mark.parametrize("now", [
+    [movie("1", name="Other")],  # the ID belongs to another movie
+    [movie("2", Tmdb="6")],  # another movie with this title
+    [movie("1", name="Other"), movie("2", Tmdb="6")],
+])
+def test_match_does_not_move_to_another_movie_while_its_server_is_away(syncs, now):
+    syncs.run([played("s2-9")], [movie("1")])
+    for _ in range(2):
+        syncs.run([played("s2-9")], now, is_gone=south_is_away)
+        others = {row.movie_key for row in syncs.table.values() if row.item_id != "s2-9"}
+        assert syncs.key("s2-9") not in others
+
+
+def test_reused_id_keeps_the_match_of_its_old_plays_while_its_server_is_away(syncs):
+    plays = [played("s2-1", name="Old", year=1990)]
+    old = movie("1", name="Old", year=1990, Tmdb="7")
+    syncs.run(plays, [old, movie("s2-1", name="New", Tmdb="5")])
+    syncs.run(plays, [old, movie("2", name="Old", year=1990, Tmdb="8")], is_gone=south_is_away)
+    assert syncs.key("s2-1", "Old", 1990) == "tmdb:7"
+
+
+@pytest.mark.parametrize("providers", [{"Tmdb": "5"}, {}])
+def test_play_under_a_new_title_waits_for_its_server(syncs, providers):
+    north = [movie("1", name="Else", Tmdb="9")]
+    syncs.run([], [*north, movie("s2-1", **providers)])
+    play = played("s2-1", name="Else")
+    syncs.run([play], north, is_gone=south_is_away)
+    assert syncs.key("s2-1", "Else") not in ("tmdb:9", syncs.key("s2-1"), None)
+    syncs.run([play], [*north, movie("s2-1", name="Else", **providers)])
+    assert syncs.key("s2-1", "Else") == ("tmdb:5" if providers else "item:s2-1")
+
+
+def test_link_leads_to_a_connected_server_and_back(syncs):
     library = [movie("1", Tmdb="5"), movie("s2-1", Tmdb="5")]
     syncs.run([played("s2-9")], library)
     assert (syncs.link("s2-1"), syncs.link("s2-9")) == ("s2-1", "s2-1")
@@ -401,27 +433,54 @@ async def test_sync_asks_every_server_and_leaves_one_that_is_down_as_it_was(db, 
         assert again == alone
 
 
-@pytest.mark.parametrize("sync_class", [MovieIdentitySync, SeriesIdentitySync])
-async def test_sync_is_repeated_soon_until_every_server_has_answered(db, monkeypatch, sync_class):
-    class Down(FakeEmby):
-        async def get_items_by_id(self, ids, item_type):
-            if self.library is None:
-                raise httpx.ConnectError("down")
-            return []
-
+async def delays_of(sync, monkeypatch, south, answers):
+    """How long *sync* waits after each round. *answers* are the libraries of *south*, or its errors."""
     delays = []
-    south = Down(None, prefix="s2-")
+    answers = iter(answers)
+    south.library = next(answers)
 
     async def sleep(delay):
         delays.append(delay)
-        south.library = []
-        if len(delays) == 2:
+        south.library = next(answers, asyncio.CancelledError)
+        if south.library is asyncio.CancelledError:
             raise asyncio.CancelledError
 
     monkeypatch.setattr(identity_sync.asyncio, "sleep", sleep)
     with pytest.raises(asyncio.CancelledError):
-        await sync_class([Down([movie("1")]), south], lambda: db).run()
-    assert delays == [identity_sync.RETRY_INTERVAL, identity_sync.SYNC_INTERVAL]
+        await sync.run()
+    return delays
+
+
+class Failing(FakeEmby):
+    async def get_all_movies(self):
+        if isinstance(self.library, Exception):
+            raise self.library
+        return self.library
+
+    async def get_items_by_id(self, ids, item_type):
+        await self.get_all_movies()
+        return []
+
+
+DOWN = httpx.ConnectError("down")
+
+
+@pytest.mark.parametrize("sync_class", [MovieIdentitySync, SeriesIdentitySync])
+async def test_sync_is_repeated_soon_after_an_outage_but_not_forever(db, monkeypatch, sync_class):
+    south = Failing(None, prefix="s2-")
+    sync = sync_class([Failing([movie("1")]), south], lambda: db)
+    answers = [DOWN, [movie("s2-1")], *[DOWN] * 6]
+    assert await delays_of(sync, monkeypatch, south, answers) == [300, 3600, 300, 600, 1200, 2400, 3600, 3600]
+
+
+@pytest.mark.parametrize("answer, expected", [
+    (DuplicateServerError("twin"), 3600),  # only a change of the config helps
+    ([], 300),  # still starting
+])
+async def test_wait_for_a_refused_or_starting_server(db, monkeypatch, answer, expected):
+    south = Failing(None, prefix="s2-")
+    sync = MovieIdentitySync([Failing([movie("1")]), south], lambda: db)
+    assert await delays_of(sync, monkeypatch, south, [answer]) == [expected]
 
 
 async def test_movies_missing_on_a_possible_copy_are_not_gone(db):

@@ -5,15 +5,12 @@ by series name, so earlier plays have to follow to the new one.
 """
 
 import logging
-from collections.abc import Callable
 
-import aiosqlite
 
 from empulse.db import series as series_db
 from empulse.db.series import SeriesPk
-from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyClient
-from empulse.identity_sync import run_hourly
+from empulse.identity_sync import IdentitySync
 
 logger = logging.getLogger("empulse.series_identity")
 
@@ -36,23 +33,14 @@ def _is_same_file(play: dict, episode: dict | None) -> bool:
     return runtime % _MINUTE != 0 or title == (play["item_name"] or "").strip().casefold() != ""
 
 
-class SeriesIdentitySync:
+class SeriesIdentitySync(IdentitySync):
     """Keeps the current names of played series up to date in the background."""
 
-    def __init__(self, clients: list[EmbyClient], db_factory: Callable[[], aiosqlite.Connection]):
-        self.clients = clients
-        self.get_db = db_factory
-        self.is_complete = False  # whether every server answered the last sync
-
-    async def run(self) -> None:
-        await run_hourly("Series", self.sync, lambda: self.is_complete)
+    name = "Series"
 
     async def sync(self) -> int:
-        """Returns the number of old names that were added, changed or removed."""
         # Each server on its own: it knows only its own IDs, and the names of one that is down stay
-        answers = await gather_answers(self._sync_server(client) for client in self.clients)
-        self.is_complete = len(answers) == len(self.clients)
-        return sum(answers)
+        return sum(await self.ask_servers(self._sync_server))
 
     async def _sync_server(self, client: EmbyClient) -> int:
         db = self.get_db()

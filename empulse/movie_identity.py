@@ -9,14 +9,12 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import replace
 
-import aiosqlite
 
 from empulse.db import movies as movies_db
 from empulse.db.movies import MovieIdentity
-from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyClient
 from empulse.emby.server import is_same_server
-from empulse.identity_sync import run_hourly
+from empulse.identity_sync import IdentitySync
 
 logger = logging.getLogger("empulse.movie_identity")
 
@@ -137,6 +135,22 @@ def resolve_identities(
         if row.source == "emby" and row.title and row.year:
             keys_by_title[_normal(row.title), row.year].add(row.movie_key)
 
+    def stand_alone(pk: tuple[str, str, int]) -> MovieIdentity:
+        return MovieIdentity(*pk, f"item:{pk[0]}:{pk[1]}:{pk[2]}", pk[0], "none")
+
+    def follow(pk: tuple[str, str, int]) -> MovieIdentity | None:
+        """What was stored for a play whose server is away, unless it leads to another movie now."""
+        old = known.get(pk)
+        if not old or old.source != "title" or not old.movie_key.startswith("item:"):
+            return old and replace(old, movie_key=unify(old.movie_key))
+        # Without a provider ID, the match is with an ID, which can belong to another movie by now
+        match_id = old.movie_key.removeprefix("item:")
+        match = items.get(match_id)
+        if not match:
+            return old
+        is_same = _same_title(pk[1], pk[2], match.get("Name"), match.get("ProductionYear"))
+        return replace(old, movie_key=found[pks[match_id]].movie_key) if is_same else None
+
     for play in played:
         item_id = play["item_id"]
         pk = (item_id, play["item_name"] or "", play["year"] or 0)
@@ -148,16 +162,17 @@ def resolve_identities(
                 found[pk] = replace(now, title=pk[1], year=pk[2], source="file", current=False)
         elif pk not in found:
             keys = keys_by_title.get((_normal(pk[1]), pk[2]), ())
-            if not item and not is_gone(item_id):
-                # Its server will tell. Until then, it follows only the movie it is already matched to
-                if old := known.get(pk):
-                    is_clear = old.source == "title" and len(keys) == 1
-                    found[pk] = replace(old, movie_key=next(iter(keys)) if is_clear else unify(old.movie_key))
+            if item_id in away or (not item and not is_gone(item_id)):
+                # Its server will tell. Until then, it gets no new match
+                if row := follow(pk):
+                    found[pk] = row
+                elif item:
+                    found[pk] = stand_alone(pk)
             elif len(keys) == 1:
                 found[pk] = MovieIdentity(*pk, next(iter(keys)), item_id, "title")
             elif item or (pk in known and known[pk].source == "none"):
                 # Must not be added to the other movie that has or had this ID
-                found[pk] = MovieIdentity(*pk, f"item:{item_id}:{pk[1]}:{pk[2]}", item_id, "none")
+                found[pk] = stand_alone(pk)
 
     def link(row: MovieIdentity) -> MovieIdentity:
         ids = ids_by_key.get(row.movie_key) or away_by_key.get(row.movie_key)
@@ -170,19 +185,13 @@ def resolve_identities(
     return [link(row) for row in found.values()]
 
 
-class MovieIdentitySync:
+class MovieIdentitySync(IdentitySync):
     """Keeps the identities up to date in the background.
 
     Separate from the poller: reading a large library must not delay a poll.
     """
 
-    def __init__(self, clients: list[EmbyClient], db_factory: Callable[[], aiosqlite.Connection]):
-        self.clients = clients
-        self.get_db = db_factory
-        self.is_complete = False  # whether every server answered the last sync
-
-    async def run(self) -> None:
-        await run_hourly("Movie", self.sync, lambda: self.is_complete)
+    name = "Movie"
 
     async def _load_library(self, client: EmbyClient) -> tuple[EmbyClient, list[dict]]:
         library = await client.get_all_movies()
@@ -195,12 +204,11 @@ class MovieIdentitySync:
         return client, library
 
     async def sync(self) -> int:
-        """Returns the number of identities that were added, changed or removed."""
         db = self.get_db()
-        answers = await gather_answers(self._load_library(client) for client in self.clients)
-        self.is_complete = len(answers) == len(self.clients)
+        answers = await self.ask_servers(self._load_library)
         # Without any movie, a server has no movie library or is still starting
         answered = [client for client, library in answers if library]
+        self.is_complete = self.is_complete and len(answered) == len(answers)
         if not answered:
             return 0
         library = [item for _, items in answers for item in items]
