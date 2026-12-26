@@ -47,23 +47,23 @@ async def insert_history_returning_id(db: aiosqlite.Connection, data: dict) -> i
     return cursor.lastrowid
 
 
-async def update_active_history(db: aiosqlite.Connection, history_id: int, data: dict):
-    """Update an in-progress history record with current progress/duration."""
+_PROGRESS_COLUMNS = (
+    "stopped_at", "duration_seconds", "paused_seconds", "pause_events", "percent_complete", "watched", "progress_ticks",
+    "play_method", "transcode_video_codec", "transcode_audio_codec", "video_decision", "audio_decision", "stream_info",
+)
+
+
+async def write_progress(db: aiosqlite.Connection, history_id: int, data: dict):
+    """Update an in-progress history record. Also how it is played, which Emby corrects after the start.
+    Does not commit."""
     await db.execute(
-        "UPDATE history SET stopped_at = ?, duration_seconds = ?, paused_seconds = ?, "
-        "pause_events = ?, percent_complete = ?, watched = ?, progress_ticks = ?, stream_info = ? WHERE id = ?",
-        [
-            data["stopped_at"],
-            data["duration_seconds"],
-            data["paused_seconds"],
-            data.get("pause_events", "[]"),
-            data["percent_complete"],
-            data["watched"],
-            data.get("progress_ticks", 0),
-            data.get("stream_info", "{}"),
-            history_id,
-        ],
+        f"UPDATE history SET {', '.join(f'{column} = :{column}' for column in _PROGRESS_COLUMNS)} WHERE id = :id",
+        {"id": history_id, "pause_events": "[]", **data},
     )
+
+
+async def update_active_history(db: aiosqlite.Connection, history_id: int, data: dict):
+    await write_progress(db, history_id, data)
     await db.commit()
 
 

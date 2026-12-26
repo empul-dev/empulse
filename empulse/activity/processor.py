@@ -17,6 +17,9 @@ LIVE_TV_ITEM_TYPES = {"TvChannel", "LiveTvChannel", "Program", "Recording"}
 WATCHED_PERCENT = 80
 MAX_RUNTIMES = 1.5  # longest play time of one play
 
+_TRANSCODING = ("transcode_video_codec", "transcode_audio_codec", "video_decision", "audio_decision", "stream_info")
+_STREAM = ("play_method", *_TRANSCODING)
+
 
 class ActivityProcessor:
     def __init__(self, state_tracker: SessionStateTracker, db_factory: Callable):
@@ -181,16 +184,32 @@ class ActivityProcessor:
         # New or updated sessions
         for key, emby_session in active.items():
             data = self._build_session_data(emby_session)
+            earlier = self.state.get_session(key)
+            self._settle_transcoding(data, earlier, is_reported=emby_session.transcoding_info is not None)
+            is_corrected = bool(earlier) and earlier["play_method"] != data["play_method"]
             transition = self.state.update_session(key, data)
             if transition == "new":
                 await self._start_history(key, data)
 
             # Queue in-progress history updates (state changes flush immediately)
             if transition in ("updated", "paused", "resumed"):
-                self._queue_history_update(key, force=transition != "updated")
+                self._queue_history_update(key, force=is_corrected or transition != "updated")
 
         # Flush all queued updates in a single transaction
         await self._flush_history_updates()
+
+    @staticmethod
+    def _settle_transcoding(data: dict, earlier: dict | None, *, is_reported: bool) -> None:
+        """Fill in what Emby leaves out of a sighting.
+
+        It calls a transcode "DirectPlay" until the player first reports its progress, and sends the
+        details of the transcode only now and then."""
+        earlier = earlier or {}
+        data["play_method"] = data["play_method"] or earlier.get("play_method")
+        details = {key: data[key] for key in _TRANSCODING} if is_reported else earlier.get("last_transcoding")
+        data["last_transcoding"] = details
+        if details and data["play_method"] == "Transcode":
+            data.update(details)
 
     def _calc_progress(self, session: dict) -> dict:
         """Calculate duration/progress stats from a session dict.
@@ -232,7 +251,7 @@ class ActivityProcessor:
             "percent_complete": percent,
             "watched": 1 if watched else 0,
             "progress_ticks": progress,
-            "stream_info": session.get("stream_info", "{}"),
+            **{key: session.get(key) for key in _STREAM},
             "_session_duration": session_duration,  # just this session's portion
         }
 
@@ -257,12 +276,7 @@ class ActivityProcessor:
             "year": session.get("year"),
             "runtime_ticks": session.get("runtime_ticks", 0),
             "progress_ticks": stats["progress_ticks"],
-            "play_method": session.get("play_method"),
-            "transcode_video_codec": session.get("transcode_video_codec"),
-            "transcode_audio_codec": session.get("transcode_audio_codec"),
-            "video_decision": session.get("video_decision"),
-            "audio_decision": session.get("audio_decision"),
-            "stream_info": stats["stream_info"],
+            **{key: stats[key] for key in _STREAM},
             "started_at": session.get("started_at"),
             "stopped_at": stats["stopped_at"],
             "duration_seconds": stats["duration_seconds"],
@@ -371,21 +385,7 @@ class ActivityProcessor:
                 if not history_id:
                     continue
                 stats = self._calc_progress(session)
-                await db.execute(
-                    "UPDATE history SET stopped_at = ?, duration_seconds = ?, paused_seconds = ?, "
-                    "pause_events = ?, percent_complete = ?, watched = ?, progress_ticks = ?, stream_info = ? WHERE id = ?",
-                    [
-                        stats["stopped_at"],
-                        stats["duration_seconds"],
-                        stats["paused_seconds"],
-                        stats.get("pause_events", "[]"),
-                        stats["percent_complete"],
-                        stats["watched"],
-                        stats.get("progress_ticks", 0),
-                        stats.get("stream_info", "{}"),
-                        history_id,
-                    ],
-                )
+                await history_db.write_progress(db, history_id, stats)
                 session["last_db_write"] = now_iso
             await db.commit()
         except Exception as e:

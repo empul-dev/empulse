@@ -1,3 +1,5 @@
+import json
+
 import pytest
 import pytest_asyncio
 
@@ -118,3 +120,39 @@ class TestActivityProcessor:
         assert len(rows) == 1
         info = json.loads(rows[0]["stream_info"])
         assert info["transcode"]["reasons"] == ["ContainerNotSupported"]
+
+
+def _sighting(data, method, is_transcoding):
+    details = {"VideoCodec": "h264", "AudioCodec": "aac", "Container": "ts", "IsVideoDirect": False, "IsAudioDirect": False}
+    return EmbySessionInfo(**{
+        **data, "PlayState": {**data["PlayState"], "PlayMethod": method},
+        "TranscodingInfo": details if is_transcoding else None,
+    })
+
+
+@pytest.mark.parametrize("sightings, method, codec", [
+    # Emby 4.10 at the start of a transcode, until the player first reports its progress
+    ([("DirectPlay", False), ("DirectPlay", True), ("DirectPlay", False), ("Transcode", False)], "Transcode", "h264"),
+    ([("DirectPlay", False), ("Transcode", True)], "Transcode", "h264"),
+    ([("Transcode", True), ("Transcode", False)], "Transcode", "h264"),
+    ([("Transcode", True), (None, False)], "Transcode", "h264"),
+    ([("Transcode", True), ("DirectPlay", False)], "DirectPlay", None),
+    ([("DirectPlay", False), ("DirectPlay", False)], "DirectPlay", None),
+])
+async def test_history_has_the_play_method_emby_settled_on(db, sample_emby_session_data, sightings, method, codec):
+    processor = ActivityProcessor(SessionStateTracker(), lambda: db)
+    for sighting in sightings:
+        await processor.process_sessions([_sighting(sample_emby_session_data, *sighting)])
+    await processor.process_sessions([])
+    [play] = await history_db.get_history(db, EVERYONE)
+    assert (play["play_method"], play["transcode_video_codec"]) == (method, codec)
+    assert play["video_decision"] == ("Transcode" if codec else "Direct Play")
+    assert ("transcode" in json.loads(play["stream_info"])) == bool(codec)
+
+
+async def test_play_method_is_corrected_while_it_plays(db, sample_emby_session_data):
+    processor = ActivityProcessor(SessionStateTracker(), lambda: db)
+    await processor.process_sessions([_sighting(sample_emby_session_data, "DirectPlay", False)])
+    await processor.process_sessions([_sighting(sample_emby_session_data, "Transcode", True)])
+    [play] = await history_db.get_history(db, EVERYONE)
+    assert play["play_method"] == "Transcode"
