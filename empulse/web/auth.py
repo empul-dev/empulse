@@ -4,6 +4,7 @@ import hmac
 import secrets
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -68,7 +69,7 @@ def verify_session_token(token: str, secret: str) -> SessionUser | None:
         return None
 
 
-LoginTarget = tuple[str, str]  # the chosen server, empty if there is only one, and the lower-case name
+LoginTarget = tuple[str, str]  # the position of the server in the config, empty without any, and the lower-case name
 
 
 class LoginRateLimiter:
@@ -115,10 +116,17 @@ class LoginRateLimiter:
                 return True
         return False
 
-    def record(self, ip: str, username: str = "", server: str = ""):
+    def record(self, ip: str, username: str = "", servers: Iterable[str] = ("",)):
+        """One failed attempt, on every server that was asked."""
+        self._attempts[f"ip:{ip}"].append(time.time())
+        self.record_account(username, servers)
+
+    def record_account(self, username: str, servers: Iterable[str]):
+        """Only against the accounts, for servers that refused a password another one accepted.
+
+        Otherwise someone could guess the password of an equal name with their own login."""
         now = time.time()
-        self._attempts[f"ip:{ip}"].append(now)
-        if username:
+        for server in servers if username else ():
             account = server, username.lower()
             self._attempts[account].append(now)
             if self._key_limited(account, self.max_account_attempts, self.account_window):

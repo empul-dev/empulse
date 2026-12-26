@@ -35,11 +35,12 @@ def client_for(request: Request, owner_id: str) -> EmbyClient | None:
     return servers.get(None) or next((client for client in servers.values() if client.owns(owner_id)), None)
 
 
-def client_for_login(request: Request, key: str) -> EmbyClient | None:
-    """The only server that may see the password. None if there are several and none was chosen."""
+def clients_for_login(request: Request) -> dict[int, EmbyClient]:
+    """By position in the config."""
     if has_several_servers(request):
-        return connections_of(request).client_for_login(key)
-    return getattr(request.app.state, "emby_client", None)
+        return connections_of(request).login_clients()
+    client = getattr(request.app.state, "emby_client", None)
+    return {0: client} if client else {}
 
 
 def client_for_server(request: Request, number: int | None) -> EmbyClient | None:

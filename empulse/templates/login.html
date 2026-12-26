@@ -31,14 +31,15 @@
                 {% endif %}
                 <form method="post" action="/login">
                     {%- if servers %}
+                    <input type="hidden" name="choice" value="{{ choice }}">
                     <label for="server">Server</label>
-                    <select id="server" name="server">
-                        <option value="">Choose a server</option>
-                        {% for key, name in servers.items() %}
-                        <option value="{{ key }}"{% if key == chosen %} selected{% endif %}>{{ name }}</option>
+                    <select id="server" name="server" autofocus>
+                        {% for position, name in servers.items() %}
+                        <option value="{{ position }}">{{ name }}</option>
                         {% endfor %}
                     </select>
-                    {%- endif %}
+                    <button type="submit">Continue</button>
+                    {%- else %}
                     <label for="username">Username</label>
                     <input type="text" id="username" name="username"
                            placeholder="Emby username" autofocus>
@@ -46,8 +47,9 @@
                     <input type="password" id="password" name="password"
                            placeholder="Password" required>
                     <button type="submit">Sign in with Emby</button>
+                    {%- endif %}
                 </form>
-                {% if has_fallback %}
+                {% if has_fallback and not servers %}
                 <small class="login-hint">Or use your local admin password</small>
                 {% endif %}
                 {% endif %}
