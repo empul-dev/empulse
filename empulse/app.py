@@ -194,7 +194,10 @@ async def _lifespan(app: FastAPI):
             app.state.state_tracker = state_tracker
             for config, client, tracker in zip(servers, clients, trackers):
                 processor = ActivityProcessor(tracker, get_db)
-                poller = SessionPoller(client, processor, ws_manager, first=client is auth_emby_client)
+                poller = SessionPoller(
+                    client, processor, ws_manager, first=client is auth_emby_client,
+                    after_user_sync=connections.mark_users_on_no_server if multiple else None,
+                )
                 emby_ws = EmbyWebSocket(poller, config)
                 tasks.append(asyncio.create_task(poller.run()))
                 tasks.append(asyncio.create_task(emby_ws.run()))

@@ -123,6 +123,8 @@ class EmbyClient:
     def __init__(self, server: EmbyServer, recognise: Recognise | None = None):
         """Without *recognise*, the IDs stay as they are."""
         self.pinned = False  # once recognised, no other server is accepted at this address
+        # Whether a configured server that is down could be the original of this one
+        self.may_be_copy: Callable[[], bool] = lambda: False
         self.problem: str | None = NOT_ASKED  # why it does not work right now, None if it does
         self.server_name = ""
         self.server_id = ""

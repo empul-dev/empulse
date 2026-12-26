@@ -168,6 +168,8 @@ async def test_clone_waits_until_the_server_it_could_be_has_answered(db):
 async def test_columns_are_added_to_a_table_from_before(live):  # noqa: F811
     for column in ("name", "version", "address"):
         await live.execute(f"ALTER TABLE servers DROP COLUMN {column}")
+    await live.execute("ALTER TABLE users DROP COLUMN was_removed")
     for _ in range(2):
         await database._migrate(live)
     assert await rows(live, "SELECT name, version, address FROM servers") == []
+    assert await rows(live, "SELECT was_removed FROM users") == []

@@ -40,6 +40,8 @@ class RemovedUsers(SafeWriter):
         client = self._client
         if self._client_of:
             user = await users_db.get_user(get_db(), user_id)
+            if user and not user["server_id"]:
+                raise ChangeError("The server of this user is not known. Nothing was deleted.")
             client = self._client_of(user["server_id"]) if user else None
             if not client:
                 raise ChangeError("This user's server is not connected. Nothing was deleted.")
@@ -49,7 +51,8 @@ class RemovedUsers(SafeWriter):
             logger.warning("Could not ask Emby for its users: %s", error)
             emby_users = []
         if not await users_db.mark_and_log_out_removed_users(
-            get_db(), emby_users, pinned_server=client.server_id if self._client_of else None
+            get_db(), emby_users, pinned_server=client.server_id if self._client_of else None,
+            may_be_copy=bool(self._client_of) and client.may_be_copy(),
         ):
             raise ChangeError("Emby could not be reached, so nothing was deleted.")
 

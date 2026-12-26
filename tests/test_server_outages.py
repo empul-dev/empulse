@@ -388,3 +388,146 @@ async def test_failed_takeover_is_not_tried_with_every_poll(cinemas, start, monk
         assert len(tried) == 1
         assert "could not be taken over" in (await browser.get("/settings")).text
         assert "Film South" not in (await browser.get("/api/now-playing")).text
+
+
+async def gone(user_id):
+    async def is_removed():
+        return (await presence()).get(user_id) == "removed"
+    await until(is_removed)
+
+
+async def test_removed_user_of_a_disconnected_server_is_no_evidence(cinemas, start):
+    """South has a user who was only taken for a removed one of North, which does not make it North."""
+    await add_users_from_before_servers_were_stored()
+    async with start("North"):
+        await gone("ben")
+    async with start("West"):
+        await synced("s2-cat")
+    async with start("West", "South") as browser:
+        await synced("s2-cat", "ben")
+        assert (await presence())["ann"] == "other_server"
+        with pytest.raises(ChangeError):
+            await browser.app.state.removed_users.delete("ann")
+        settings = (await browser.get("/settings")).text
+        assert "Cinema North" in settings and "Cinema South" in settings
+    async with start("North", "West", "South"):
+        await synced("ann", "s2-cat", "s3-ben")
+        assert set(await presence()) == {"ann", "s2-cat", "s3-ben"}
+        assert await rows(get_db(), OLD_PLAYS) == [("ann", "7", 1), ("s3-ben", "s3-7", 3)]
+
+
+async def test_copy_cannot_tell_who_was_removed_while_the_original_is_down(cinemas, start):
+    cinemas["North"].users = ["ann", "eve"]
+    async with start("North"):
+        await synced("ann", "eve")
+    cinemas["South"].id, cinemas["South"].users = "North", ["ann"]
+    cinemas["North"].is_down = True
+    async with start("North", "South") as browser:
+        await streaming(browser, "Film South")
+        await browser.app.state.poller._sync_metadata()
+        with pytest.raises(ChangeError):
+            await browser.app.state.removed_users.delete("eve")
+        assert (await presence())["eve"] == "present"
+        cinemas["North"].users = ["ann"]
+        cinemas["North"].is_down = False
+        await gone("eve")  # now the original says so
+
+
+@pytest.mark.parametrize("stray_server", [None, "North"])
+async def test_known_server_gets_all_of_its_earlier_users_back(cinemas, start, stray_server):
+    cinemas["South"].users = ["ben", "dan"]
+    await add_users_from_before_servers_were_stored()
+    await init_db()
+    await add_user(get_db(), "dan", stray_server)
+    await get_db().execute("UPDATE users SET server_id = 'North' WHERE emby_user_id = 'ann'")
+    await get_db().execute("UPDATE users SET server_id = 'South' WHERE emby_user_id = 'ben'")
+    if stray_server:
+        await get_db().execute("UPDATE users SET presence = 'removed' WHERE emby_user_id = 'dan'")
+    await get_db().execute(
+        "INSERT INTO history (session_key, user_id, item_id, item_type, started_at, stopped_at)"
+        " VALUES ('s', 'dan', '7', 'Movie', '2024-01-01', '2024-01-01')")
+    await get_db().commit()
+    await close_db()
+    async with start("North", "South"):
+        await synced("ann", "s2-ben", "s2-dan")
+        assert set(await presence()) == {"ann", "s2-ben", "s2-dan"}
+        assert await rows(get_db(), OLD_PLAYS) == [
+            ("ann", "7", 1), ("s2-ben", "s2-7", 2), ("s2-dan", "s2-7", 2)]
+
+
+@pytest.mark.parametrize("is_stored", [True, False])
+async def test_single_server_keeps_its_ids_beside_a_disconnected_one(cinemas, start, tmp_path, is_stored):
+    """Nothing is rewritten until both are in the config, so that an earlier release still works."""
+    await add_users_from_before_servers_were_stored()
+    if is_stored:
+        await init_db()
+        await get_db().execute("UPDATE users SET server_id = 'North' WHERE emby_user_id = 'ann'")
+        await get_db().commit()
+        await close_db()
+    else:
+        async with start("North"):  # Ben is taken for a removed user of it
+            await gone("ben")
+    async with start("South"):
+        await synced("ben")
+
+        async def is_assigned():
+            return await rows(get_db(), OLD_PLAYS) == [("ann", "7", 1), ("ben", "7", 2)]
+        await until(is_assigned)
+        assert await presence() == {"ann": "other_server", "ben": "present"}
+    root = backup_root((tmp_path / "empulse.db").resolve())
+    assert not list(root.glob("server-*"))
+    async with start("North", "South"):
+        await synced("ann", "s2-ben")
+        assert await rows(get_db(), OLD_PLAYS) == [("ann", "7", 1), ("s2-ben", "s2-7", 2)]
+    assert len(list(root.glob("server-*"))) == 1
+
+
+async def test_user_on_none_of_the_servers_is_removed_once_all_have_answered(cinemas, start):
+    await add_users_from_before_servers_were_stored()
+    await init_db()
+    await add_user(get_db(), "ghost")
+    await close_db()
+    cinemas["South"].is_down = True
+    async with start("North", "South") as browser:
+        await synced("ann")
+        await browser.app.state.poller._sync_metadata()
+        assert (await presence())["ghost"] == "present"
+        cinemas["South"].is_down = False
+        await gone("ghost")
+        assert await presence() == {"ann": "present", "s2-ben": "present", "ghost": "removed"}
+        await browser.app.state.removed_users.delete("ghost")
+        assert "ghost" not in await presence()
+
+
+async def test_user_without_a_server_can_be_from_a_disconnected_one(cinemas, start):
+    async with start("North", "West"):
+        await synced("ann", "s2-cat")
+    await init_db()
+    await add_user(get_db(), "ghost")
+    await close_db()
+    async with start("South", "West") as browser:
+        await synced("s3-ben", "s2-cat")
+        for client in browser.app.state.connections.clients:
+            assert client.server_id
+        await browser.app.state.poller._sync_metadata()
+        assert (await presence())["ghost"] == "present"
+        with pytest.raises(ChangeError, match="not known"):
+            await browser.app.state.removed_users.delete("ghost")
+
+
+async def test_outage_during_the_search_for_users_on_no_server_leaves_the_sync_alone(cinemas, start):
+    await add_users_from_before_servers_were_stored()
+    await init_db()
+    await add_user(get_db(), "ghost")
+    await close_db()
+    cinemas["South"].is_down = True
+    async with start("North", "South") as browser:
+        await synced("ann")
+        connections = browser.app.state.connections
+        cinemas["South"].is_down = False
+        await connections.test(1)
+        cinemas["South"].is_down = True
+        poller = browser.app.state.poller
+        await poller._sync_metadata()
+        assert poller._is_metadata_synced
+        assert (await presence())["ghost"] == "present"

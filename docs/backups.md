@@ -6,7 +6,7 @@
 | `repair-*` | before a repair under "Settings > Database Check" | the last one |
 | `deletion-*` | before an admin deletes a user | the last one |
 | `import-*` | before an import from Playback Reporting or its removal | the last one |
-| `server-*` | before the earlier plays of an Emby server get new IDs, because it is connected together with another one | the last one |
+| `server-*` | before the earlier plays of an Emby server get new IDs, because the config has another one whose earlier plays use the same IDs, or one that has not answered yet and could be it | the last one |
 
 They are in `/app/data/backups/empulse.db/`, in the same volume as the database. Keep a copy off the host so you can recover if the volume is lost.
 

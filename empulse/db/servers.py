@@ -23,6 +23,10 @@ class OtherServers:
     is_complete: bool = True  # all of them have answered
 
 
+# Nothing shows that these users were ever on the server stored for them: it is missing, or they were
+# only noticed as missing there. While one server is connected, users of another look the same.
+UNCLAIMED = "(server_id IS NULL OR presence = 'removed' OR was_removed)"
+
 GivePrefix = Callable[[str, list[str]], Awaitable[KnownServer]]
 
 
@@ -45,36 +49,40 @@ async def recognise(
     another connected server, see returning_server.py.
     """
     known = await _find(db, emby_id)
+    found = None
+    earlier_users = []
     if not known:
         found = await load_users()
         if not found.ids:
             raise UnknownServerError("Emby sent no users, so its server cannot be recognised")
         known = await _find_by_users(db, emby_id, found, others)
         if not known:
-            is_earlier = await _has_unclaimed_users(db, found)
-            if is_earlier and await _other_servers_without_prefix(db, emby_id):
-                if not found.is_complete:  # the others would stay behind
-                    raise UnknownServerError("Emby does not list its users. Check EMBY_API_KEY.")
-                return await give_prefix(emby_id, found.ids)
-            known = await _add(db, emby_id, found, is_earlier)
-    if not known.id_prefix:
-        rivals = await _other_servers_without_prefix(db, emby_id)
-        # The first server keeps its IDs if it can. A further one changes them even if the other
-        # might not come back, because the first would have to change its own when it does.
-        if rivals & (others.recognised if is_first else others.answered) or (
-            rivals and not is_first and not others.is_complete
-        ):
-            return await give_prefix(emby_id, [])
-    return known
+            earlier_users = await _unclaimed_users(db, emby_id, found)
+    has_no_prefix = not known.id_prefix if known else bool(earlier_users)
+    if has_no_prefix and await _shares_ids(db, emby_id, others, is_first):
+        found = found or await load_users()
+        if not found.is_complete:  # the others would stay behind
+            raise UnknownServerError("Emby does not list its users. Check EMBY_API_KEY.")
+        return await give_prefix(emby_id, await _unclaimed_users(db, emby_id, found))
+    return known or await _add(db, emby_id, found, is_earlier=bool(earlier_users))
+
+
+async def _shares_ids(db: aiosqlite.Connection, emby_id: str, others: OtherServers, is_first: bool) -> bool:
+    """Whether another server in the config has no prefix either, or could have none."""
+    rivals = await _other_servers_without_prefix(db, emby_id)
+    # The first server keeps its IDs if it can. A further one changes them even if the other
+    # might not come back, because the first would have to change its own when it does.
+    if is_first:
+        return bool(rivals & others.recognised)
+    return bool(rivals & others.answered) or (bool(rivals) and not others.is_complete)
 
 
 async def _find_by_users(
     db: aiosqlite.Connection, emby_id: str, found: ServerUsers, others: OtherServers
 ) -> KnownServer | None:
     """The known server that has this ID now, which is stored."""
-    # A removed user is no evidence, see _has_unclaimed_users
     users = {(r[0], r[1]) for r in await db.execute_fetchall(
-        "SELECT server_id, emby_user_id FROM users WHERE presence <> 'removed'")}
+        f"SELECT server_id, emby_user_id FROM users WHERE NOT {UNCLAIMED}")}
     # A clone can have every user of a server that is still connected.
     matches = []
     for number, old_id, prefix in await db.execute_fetchall("SELECT id, emby_id, id_prefix FROM servers ORDER BY id"):
@@ -98,15 +106,15 @@ async def _find_by_users(
     return server
 
 
-async def _has_unclaimed_users(db: aiosqlite.Connection, found: ServerUsers) -> bool:
-    """Whether it has users from before the ID of their server was stored.
+async def _unclaimed_users(db: aiosqlite.Connection, emby_id: str, found: ServerUsers) -> list[str]:
+    """Those of its users who are stored without a server, or were taken for removed ones of another.
 
-    Those can also be removed users of another server: while only that one was connected, nothing
-    showed that they are not from there. A copy has users in common that are not removed as well.
+    None if it also has users who were seen on another server, because then it is a copy of that one.
     """
     ids = set(found.ids)
-    rows = [r for r in await db.execute_fetchall("SELECT emby_user_id, server_id, presence FROM users") if r[0] in ids]
-    return bool(rows) and all(server_id is None or presence == "removed" for _, server_id, presence in rows)
+    rows = [r for r in await db.execute_fetchall(
+        f"SELECT emby_user_id, server_id, {UNCLAIMED} FROM users") if r[0] in ids and r[1] != emby_id]
+    return [user_id for user_id, _, _ in rows] if all(is_unclaimed for _, _, is_unclaimed in rows) else []
 
 
 async def _other_servers_without_prefix(db: aiosqlite.Connection, emby_id: str) -> set[str]:
@@ -165,9 +173,10 @@ async def add_earlier_servers(db: aiosqlite.Connection) -> None:
 
 
 async def assign_plays(db: aiosqlite.Connection) -> None:
-    """Give plays without a server that of their user, if it is known. Does not commit."""
+    """Give plays the server of their user, if it is known. It can have been unknown, or guessed
+    wrongly as in UNCLAIMED. Does not commit."""
     await db.execute(
         """UPDATE history SET server_id = u.number
            FROM (SELECT emby_user_id, s.id AS number FROM users JOIN servers s ON s.emby_id = users.server_id) u
-           WHERE history.server_id IS NULL AND history.user_id = u.emby_user_id"""
+           WHERE history.user_id = u.emby_user_id AND history.server_id IS NOT u.number"""
     )

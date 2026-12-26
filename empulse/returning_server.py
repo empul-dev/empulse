@@ -8,7 +8,7 @@ See docs/adr/0005-ids-carry-their-server.md.
 import logging
 import sqlite3
 
-from empulse.db.servers import NEXT_FURTHER_NUMBER
+from empulse.db.servers import NEXT_FURTHER_NUMBER, UNCLAIMED
 from empulse.emby.server import PREFIX_FORMAT, KnownServer
 from empulse.safe_write import ChangeError, SafeWriter
 
@@ -19,8 +19,8 @@ class ReturningServer(SafeWriter):
     _backup_kind = "server"
 
     async def give_prefix(self, emby_id: str, user_ids: list[str]) -> KnownServer:
-        """Change every recorded ID of this server. *user_ids* are its users in Emby, to find
-        those whose server was not stored or guessed wrongly."""
+        """Change every recorded ID of this server. *user_ids* are those of its users whose server
+        was not stored or guessed wrongly."""
         async with self._exclusive():
             server = await self._write_with_backup(_give_prefix, emby_id, user_ids)
             logger.info("Server %s got its earlier plays and users back with the prefix %s", server.number, server.id_prefix)
@@ -29,7 +29,7 @@ class ReturningServer(SafeWriter):
 
 def _give_prefix(db: sqlite3.Connection, sessions: list[dict], emby_id: str, user_ids: list[str]) -> KnownServer:
     db.executemany(
-        "UPDATE users SET server_id = ? WHERE (server_id IS NULL OR presence = 'removed') AND emby_user_id = ?",
+        f"UPDATE users SET server_id = ? WHERE {UNCLAIMED} AND emby_user_id = ?",
         [(emby_id, user_id) for user_id in user_ids],
     )
     users = {row[0] for row in db.execute("SELECT emby_user_id FROM users WHERE server_id = ?", [emby_id])}

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
 
 from empulse.config import settings
 from empulse.emby.client import EmbyClient, LIBRARY_ITEM_TYPES
@@ -17,8 +18,10 @@ METADATA_RETRY_INTERVAL = 300
 
 class SessionPoller:
     def __init__(
-        self, client: EmbyClient, processor: ActivityProcessor, ws_manager: BrowserWSManager, *, first: bool = True
+        self, client: EmbyClient, processor: ActivityProcessor, ws_manager: BrowserWSManager, *, first: bool = True,
+        after_user_sync: Callable[[], Awaitable[None]] | None = None,
     ):
+        self._after_user_sync = after_user_sync
         self.first = first
         self.client = client
         self.processor = processor
@@ -87,8 +90,10 @@ class SessionPoller:
 
             # Sync users
             emby_users = await self.client.get_users()
+            is_pinned = self.client.pinned is True
             await users_db.mark_and_log_out_removed_users(
-                db, emby_users, pinned_server=self.client.server_id if self.client.pinned is True else None
+                db, emby_users, pinned_server=self.client.server_id if is_pinned else None,
+                may_be_copy=is_pinned and self.client.may_be_copy(),
             )
             for u in emby_users:
                 is_admin = u.policy.is_administrator if u.policy else False
@@ -101,10 +106,13 @@ class SessionPoller:
                     "server_id": u.server_id,
                 })
 
+            if self._after_user_sync:
+                await self._after_user_sync()
+
             # After the users, which show which server it is
             await sync_details(db, self.client, is_first=self.first)
 
-            # Imported plays and those of new users can be older than their user here
+            # Plays can be older than their user here, or the server of the user was guessed wrongly
             await servers_db.assign_plays(db)
             await db.commit()
 

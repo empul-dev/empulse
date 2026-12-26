@@ -1,7 +1,8 @@
 """The Emby servers in the config: which one each address leads to, and how each is doing.
 
 Every server is on its own here. One that does not answer, or cannot be told apart from
-another, waits and is tried again with every poll, while the others keep running.
+another, waits while the others keep running. It is tried again with every poll, or after some
+minutes if its earlier plays could not be taken over.
 """
 
 import asyncio
@@ -13,6 +14,7 @@ from functools import partial
 from typing import Literal
 
 import aiosqlite
+import httpx
 
 from empulse.db import libraries as libraries_db, servers as servers_db, users as users_db
 from empulse.emby import client as emby_client
@@ -64,6 +66,7 @@ class Connections:
         for position, config in enumerate(configs):
             client = emby_client.EmbyClient(config, partial(self._recognise, position))
             client.pinned = len(configs) > 1
+            client.may_be_copy = partial(self._may_be_copy, position)
             self.clients.append(client)
         # By position in the config. An answer alone does not settle yet which known server it is.
         self._answered: dict[int, str] = {}  # with this ID
@@ -161,6 +164,38 @@ class Connections:
         """Whether every configured server has shown which one it is, so that the others are disconnected."""
         return all(p in self._recognised or p in self._refused for p in range(len(self.clients)))
 
+    def _may_be_copy(self, position: int) -> bool:
+        if position not in self._recognised:
+            return self.are_several
+        return any(
+            p not in self._recognised and p not in self._refused
+            and self._answered.get(p) in (None, self._answered[position])
+            for p in range(len(self.clients)) if p != position
+        )
+
+    async def mark_users_on_no_server(self) -> None:
+        """Users from before servers were stored whom none of them has are removed users.
+
+        As long as a server is missing, they could be from there."""
+        db = self._get_db()
+        user_ids = await users_db.get_users_without_server(db)
+        if not user_ids or not self._is_complete:
+            return
+        recognised = dict(self._recognised)
+        if {s["id"] for s in await servers_db.get_all(db)} != {known.number for _, known in recognised.values()}:
+            return
+        existing = set()
+        try:
+            for position, (_, known) in recognised.items():
+                for user in await self.clients[position].get_users():
+                    existing |= {user.id, known.strip_prefix(user.id)}
+        except (httpx.HTTPError, ValueError) as error:  # tried again with the next sync
+            logger.warning("Could not ask every server for its users: %s", error)
+            return
+        # Their IDs have no prefix, so they fit best to a server without one
+        server_id = next((i for i, known in recognised.values() if not known.id_prefix), recognised[min(recognised)][0])
+        await users_db.mark_as_removed(db, [i for i in user_ids if i not in existing], server_id)
+
     @property
     def by_number(self) -> dict[int, EmbyClient]:
         return {known.number: self.clients[p] for p, (_, known) in self._recognised.items()}
@@ -171,7 +206,7 @@ class Connections:
 
     @property
     def names(self) -> dict[int, str]:
-        """The names of all servers with plays here, also of disconnected ones."""
+        """The names of all known servers, also of disconnected ones."""
         return self._names | {n: c.server_name for n, c in self.by_number.items() if c.server_name}
 
     async def test(self, position: int) -> None:
