@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
-from empulse.web.servers import client_for, clients_for
+from empulse.web.servers import client_for, client_for_server, clients_for
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
@@ -157,13 +157,10 @@ async def stop_session(session_key: str, request: Request):
     if not emby_session_id:
         return JSONResponse({"error": "No Emby session ID available"}, status_code=400)
 
-    emby_client = getattr(request.app.state, "emby_client", None)
+    emby_client = client_for_server(request, target.get("server_id"))
     if not emby_client:
         return JSONResponse({"error": "Emby client unavailable"}, status_code=503)
 
-    servers = getattr(request.app.state, "server_clients", {})
-    if servers:
-        emby_client = servers[target["server_id"]]
     success = await emby_client.stop_session(emby_session_id)
     if success:
         return JSONResponse({"ok": True, "message": "Stop command sent"})

@@ -123,7 +123,8 @@
             <ol class="stat-list">
                 {% for r in recently_watched %}
                 <li data-img="/api/img/{{ rw_poster(r) | trim }}" data-title="{{ (r.display_title or '?')[:2] }}" data-href="/item/{{ r.item_id }}">
-                    <span class="stat-list-name">{{ r.display_title }}{{ server_suffix.get(r.server_id, "") }}</span>
+                    <span class="stat-list-name">{{ r.display_title }}</span>
+                    {% if r.server_id in server_suffix %}<span class="stat-list-value-small">{{ server_suffix[r.server_id] }}</span>{% endif %}
                     {% if current_user.role == 'admin' %}<span class="stat-list-value-small">{{ r.user_name }}</span>{% endif %}
                 </li>
                 {% endfor %}

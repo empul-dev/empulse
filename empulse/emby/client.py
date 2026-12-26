@@ -534,6 +534,9 @@ class EmbyClient:
     async def stop_session(self, session_id: str) -> bool:
         """Send a stop command to an active Emby session. Returns True on success."""
         try:
+            # A failed poll leaves the last stream visible even if the address changes hands.
+            if self.server_id and (await self.public_info()).server_id != self.server_id:
+                raise UnknownServerError("Emby server changed before playback could be stopped")
             r = await self._client.post(
                 f"{self.base_url}/Sessions/{session_id}/Playing/Stop",
             )

@@ -55,7 +55,8 @@ async def two_servers(monkeypatch, sample_emby_session_data, request, tmp_path):
         elif path in ("/Items/42/Images/Primary", "/Users/user1/Images/Primary"):
             return httpx.Response(200, content=name.encode(), headers={"Content-Type": "image/jpeg"})
         else:
-            data = {"Id": name, "ServerName": f"Cinema {name}"}
+            identity = "Replacement" if streams[name] is None else name
+            data = {"Id": identity, "ServerName": f"Cinema {name}"}
         return httpx.Response(200, json=data)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answer)
@@ -101,36 +102,45 @@ async def test_independent_streams_and_history(two_servers):
     assert {(r["item_id"], r["server_id"]) for r in rows} == {("42", 1), ("s2-42", 2)}
 
 
-async def test_pages_images_and_stop_reach_the_owner(two_servers):
-    app, _, stopped, _ = two_servers
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://test"}
-    ) as browser:
-        await browser.post("/login", data={"password": "admin"})
-        for path in ("/api/now-playing", "/api/history-table"):
-            response = await browser.get(path)
-            assert response.status_code == 200
-            assert "Film South" in response.text and "Film North" in response.text
-            assert "Cinema South" in response.text and "Cinema North" in response.text
-        for prefix, name in (("s2-", "South"), ("", "North")):
-            assert (await browser.get(f"/api/img/{prefix}42?w=300")).content == name.encode()
-            assert (await browser.get(f"/api/img/user/{prefix}user1")).content == name.encode()
-            assert f"Film {name}" in (await browser.get(f"/item/{prefix}42")).text
-        response = await browser.post("/api/sessions/s2-user1_dev1_s2-42/stop")
-        assert response.status_code == 200
-        assert stopped == ["South"]
-
-
-async def test_catalogs_include_both_servers_and_respect_library(two_servers):
+@pytest.fixture
+async def browser(two_servers):
     app, _, _, _ = two_servers
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://test"}
     ) as browser:
         await browser.post("/login", data={"password": "admin"})
-        recent = (await browser.get("/api/recently-added")).text
-        assert "/item/s2-42" in recent and "/item/42" in recent
-        catalog = (await browser.get("/api/unwatched?library_id=s2-3")).json()
-        assert [item["item_id"] for item in catalog["items"]] == ["s2-43"]
+        yield browser
+
+
+async def test_stop_refuses_replacement_at_same_address(two_servers, browser):
+    _, streams, stopped, _ = two_servers
+    streams["South"] = None
+    response = await browser.post("/api/sessions/s2-user1_dev1_s2-42/stop")
+    assert response.status_code == 502
+    assert stopped == []
+
+
+async def test_pages_images_and_stop_reach_the_owner(two_servers, browser):
+    _, _, stopped, _ = two_servers
+    for path in ("/api/now-playing", "/api/history-table"):
+        response = await browser.get(path)
+        assert response.status_code == 200
+        assert "Film South" in response.text and "Film North" in response.text
+        assert "Cinema South" in response.text and "Cinema North" in response.text
+    for prefix, name in (("s2-", "South"), ("", "North")):
+        assert (await browser.get(f"/api/img/{prefix}42?w=300")).content == name.encode()
+        assert (await browser.get(f"/api/img/user/{prefix}user1")).content == name.encode()
+        assert f"Film {name}" in (await browser.get(f"/item/{prefix}42")).text
+    response = await browser.post("/api/sessions/s2-user1_dev1_s2-42/stop")
+    assert response.status_code == 200
+    assert stopped == ["South"]
+
+
+async def test_catalogs_include_both_servers_and_respect_library(browser):
+    recent = (await browser.get("/api/recently-added")).text
+    assert "/item/s2-42" in recent and "/item/42" in recent
+    catalog = (await browser.get("/api/unwatched?library_id=s2-3")).json()
+    assert [item["item_id"] for item in catalog["items"]] == ["s2-43"]
 
 
 @pytest.mark.parametrize("two_servers", ["Earlier", "South"], indirect=True)

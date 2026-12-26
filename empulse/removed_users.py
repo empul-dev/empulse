@@ -6,11 +6,10 @@ from pathlib import Path
 
 import httpx
 
-from empulse.activity.session_state import AllSessions, SessionStateTracker
 from empulse.database import get_db
 from empulse.db import history as history_db, users as users_db
 from empulse.emby.client import EmbyClient
-from empulse.safe_write import ChangeError, SafeWriter
+from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.removed_users")
 
@@ -19,7 +18,7 @@ class RemovedUsers(SafeWriter):
     _backup_kind = "deletion"
 
     def __init__(
-        self, db_path: Path, secret_key: str, sessions: SessionStateTracker | AllSessions,
+        self, db_path: Path, secret_key: str, sessions: ActiveSessions,
         client: EmbyClient, *, servers: dict[str, EmbyClient] | None = None,
     ):
         self._servers = servers
