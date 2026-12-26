@@ -22,12 +22,13 @@ from empulse.emby import cache as emby_cache
 from empulse.emby.client import EmbyImageError
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
+from empulse.play_scope import PlayScope
 from empulse.safe_write import ChangeError
 from empulse.web.deps import (
     admin_only,
     get_period,
+    get_scope,
     require_self_or_admin,
-    scoped_user_filter,
 )
 from empulse.web.poster_cache import POSTER_WIDTH
 from empulse.web.unwatched import fetch_unwatched_items
@@ -95,7 +96,9 @@ VALID_ID = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
 def cached_response(handler: Callable) -> Callable:
-    """Remember the finished response of a chart. Not for handlers that check who is asking."""
+    """Remember the finished response of a chart, for each combination of arguments.
+
+    What depends on who is asking must be one of them, like the scope."""
 
     @functools.wraps(handler)
     async def wrapper(*args, **kwargs) -> Response:
@@ -112,11 +115,13 @@ def _validate_id(value: str) -> bool:
 
 
 @router.get("/now-playing")
-async def now_playing(request: Request):
+async def now_playing(request: Request, scope: PlayScope = Depends(get_scope)):
     sessions = []
     state_tracker = getattr(request.app.state, "state_tracker", None)
     if state_tracker:
-        sessions = [SessionInfo(**s) for s in state_tracker.get_all_sessions()]
+        sessions = [
+            SessionInfo(**s) for s in state_tracker.get_all_sessions() if scope.includes(s.get("user_id"))
+        ]
     return templates.TemplateResponse(
         request,
         "partials/now_playing.html",
@@ -184,39 +189,40 @@ def _render_update_status(request: Request):
 
 @router.get("/stats-cards")
 async def stats_cards(
-    request: Request, period: Period = Depends(get_period), metric: str = "plays"
+    request: Request,
+    scope: PlayScope = Depends(get_scope),
+    period: Period = Depends(get_period),
+    metric: str = "plays",
 ):
     metric = _validate_metric(metric)
     try:
-        return await _stats_cards(request, period, metric)
+        return await _stats_cards(request, scope, period, metric)
     except Exception:
         logger.exception("stats-cards error")
         return '<p class="empty-state">An internal error occurred.</p>'
 
 
-async def _stats_cards(request: Request, period: Period, metric: str):
+async def _stats_cards(request: Request, scope: PlayScope, period: Period, metric: str):
     db = get_db()
 
-    state_tracker = getattr(request.app.state, "state_tracker", None)
-    active_streams = len(state_tracker.get_all_sessions()) if state_tracker else 0
-
     most_watched_movies = await stats_db.get_most_watched_movies(
-        db, limit=5, period=period, metric=metric
+        db, scope, limit=5, period=period, metric=metric
     )
-    most_popular_movies = await stats_db.get_most_popular_movies(db, limit=5, period=period)
+    # Ranked by the number of users, so without others these say the same as the most watched
+    most_popular_movies = most_popular_shows = most_active_users = None
+    if scope.is_everyone:
+        most_popular_movies = await stats_db.get_most_popular_movies(db, scope, limit=5, period=period)
+        most_popular_shows = await stats_db.get_most_popular_shows(db, scope, limit=5, period=period)
+        most_active_users = await stats_db.get_top_users(db, scope, limit=5, period=period, metric=metric)
     most_watched_shows = await stats_db.get_most_watched_shows(
-        db, limit=5, period=period, metric=metric
+        db, scope, limit=5, period=period, metric=metric
     )
-    most_popular_shows = await stats_db.get_most_popular_shows(db, limit=5, period=period)
-    recently_watched = await stats_db.get_recently_watched(db, limit=5)
-    most_active_users = await stats_db.get_top_users(
-        db, limit=5, period=period, metric=metric
-    )
+    recently_watched = await stats_db.get_recently_watched(db, scope, limit=5)
     most_active_platforms = await stats_db.get_most_active_platforms(
-        db, limit=5, period=period
+        db, scope, limit=5, period=period
     )
     most_active_libraries = await stats_db.get_most_active_libraries(
-        db, limit=5, period=period
+        db, scope, limit=5, period=period
     )
 
     # Format recently watched display titles
@@ -245,7 +251,6 @@ async def _stats_cards(request: Request, period: Period, metric: str):
         request,
         "partials/stats_cards.html",
         {
-            "active_streams": active_streams,
             "most_watched_movies": most_watched_movies,
             "most_popular_movies": most_popular_movies,
             "most_watched_shows": most_watched_shows,
@@ -270,19 +275,20 @@ async def history_table(
     play_method: str = "",
     sort_by: str = "date",
     sort_order: str = "desc",
+    scope: PlayScope = Depends(get_scope),
 ):
     db = get_db()
     page = max(1, page)
     search = search[:256]
     per_page = 50
     offset = (page - 1) * per_page
-    user_id = scoped_user_filter(request, user_id) or ""
+    scope = scope.narrowed_to(user_id)
 
     rows = await history_db.get_history(
         db,
+        scope,
         limit=per_page,
         offset=offset,
-        user_id=user_id or None,
         item_type=item_type or None,
         play_method=play_method or None,
         search=search or None,
@@ -291,7 +297,7 @@ async def history_table(
     )
     total = await history_db.get_history_count(
         db,
-        user_id=user_id or None,
+        scope,
         item_type=item_type or None,
         play_method=play_method or None,
         search=search or None,
@@ -301,8 +307,8 @@ async def history_table(
 
     # Build filter params for pagination links (URL-encoded)
     filter_params = ""
-    if user_id:
-        filter_params += f"&user_id={quote(user_id)}"
+    if scope.user_id:
+        filter_params += f"&user_id={quote(scope.user_id)}"
     if item_type:
         filter_params += f"&item_type={quote(item_type)}"
     if play_method:
@@ -332,10 +338,11 @@ async def history_table(
 async def history_detail(request: Request, history_id: int):
     db = get_db()
     row = await history_db.get_history_by_id(db, history_id)
+    # Asked first, so that a missing play and one of someone else get the same answer
+    if (forbidden := require_self_or_admin(request, (row or {}).get("user_id") or "")) is not None:
+        return forbidden
     if not row:
         return '<p class="empty-state">Record not found</p>'
-    if (forbidden := require_self_or_admin(request, row.get("user_id") or "")) is not None:
-        return forbidden
 
     record = HistoryRecord(**row)
     try:
@@ -387,15 +394,16 @@ async def export_history(
     item_type: str = "",
     play_method: str = "",
     search: str = "",
+    scope: PlayScope = Depends(get_scope),
 ):
     db = get_db()
     search = search[:256]
-    user_id = scoped_user_filter(request, user_id) or ""
+    scope = scope.narrowed_to(user_id)
     rows = await history_db.get_history(
         db,
+        scope,
         limit=EXPORT_MAX_ROWS,
         offset=0,
-        user_id=user_id or None,
         item_type=item_type or None,
         play_method=play_method or None,
         search=search or None,
@@ -446,11 +454,11 @@ def _warn_image_failed(item_id: str, error: EmbyImageError) -> None:
     )
 
 
-def _image_response(content: bytes, content_type: str, max_age: int = 86400) -> Response:
+def _image_response(content: bytes, content_type: str, max_age: int = 86400, kept_by: str = "public") -> Response:
     return Response(
         content=content,
         media_type=content_type,
-        headers={"Cache-Control": f"public, max-age={max_age}"},
+        headers={"Cache-Control": f"{kept_by}, max-age={max_age}"},
     )
 
 
@@ -514,6 +522,8 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
     """Proxy Emby user images, with generated avatar fallback."""
     if not _validate_id(user_id):
         return Response(content=b"", status_code=400)
+    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+        return forbidden
     try:
         image = await emby_cache.remember_for(
             request.app, ("avatar", user_id), AVATAR_SECONDS,
@@ -524,36 +534,32 @@ async def user_image_proxy(request: Request, user_id: str, name: str = Query("")
         _warn_image_failed(user_id, e)
         image = None
     if image:
-        return _image_response(*image)
+        return _image_response(*image, kept_by="private")
     initial = name[:1] if name else "?"
-    return Response(
-        content=_generate_user_avatar(user_id, initial),
-        media_type="image/svg+xml",
-        headers={"Cache-Control": "public, max-age=86400"},
-    )
+    return _image_response(_generate_user_avatar(user_id, initial), "image/svg+xml", kept_by="private")
 
 
 @router.get("/charts/daily-plays")
 @cached_response
-async def chart_daily_plays(period: Period = Depends(get_period)):
+async def chart_daily_plays(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_plays_per_day(db, period=period)
+    rows = await stats_db.get_plays_per_day(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-type")
 @cached_response
-async def chart_plays_by_type(period: Period = Depends(get_period)):
+async def chart_plays_by_type(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_plays_by_type(db, period=period)
+    rows = await stats_db.get_plays_by_type(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-platform")
 @cached_response
-async def chart_plays_by_platform(period: Period = Depends(get_period)):
+async def chart_plays_by_platform(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_most_active_platforms(db, limit=10, period=period)
+    rows = await stats_db.get_most_active_platforms(db, scope, limit=10, period=period)
     return JSONResponse(rows)
 
 
@@ -579,9 +585,11 @@ async def chart_user_by_type(request: Request, user_id: str, period: Period = De
 
 @router.get("/charts/library/{item_type}/daily-plays")
 @cached_response
-async def chart_library_daily_plays(item_type: str, period: Period = Depends(get_period)):
+async def chart_library_daily_plays(
+    item_type: str, scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)
+):
     db = get_db()
-    rows = await stats_db.get_library_plays_per_day(db, item_type, period=period)
+    rows = await stats_db.get_library_plays_per_day(db, scope, item_type, period=period)
     return JSONResponse(rows)
 
 
@@ -620,9 +628,11 @@ async def unwatched_items(
     search: str = "",
     sort: str = "name_asc",
     library_id: str = "",
+    scope: PlayScope = Depends(get_scope),
 ):
     data = await fetch_unwatched_items(
         request,
+        scope,
         page=page,
         page_size=page_size,
         search=search,
@@ -641,9 +651,11 @@ async def unwatched_items_table(
     search: str = "",
     sort: str = "name_asc",
     library_id: str = "",
+    scope: PlayScope = Depends(get_scope),
 ):
     data = await fetch_unwatched_items(
         request,
+        scope,
         page=page,
         page_size=page_size,
         search=search,
@@ -682,89 +694,91 @@ async def unwatched_items_table(
 
 @router.get("/charts/plays-by-date-stacked")
 @cached_response
-async def chart_plays_by_date_stacked(period: Period = Depends(get_period)):
+async def chart_plays_by_date_stacked(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_plays_by_date_stacked(db, period=period)
+    rows = await stats_db.get_plays_by_date_stacked(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-dow")
 @cached_response
-async def chart_plays_by_dow(period: Period = Depends(get_period)):
+async def chart_plays_by_dow(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_plays_by_day_of_week(db, period=period)
+    rows = await stats_db.get_plays_by_day_of_week(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-hour")
 @cached_response
-async def chart_plays_by_hour(period: Period = Depends(get_period)):
+async def chart_plays_by_hour(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_plays_by_hour(db, period=period)
+    rows = await stats_db.get_plays_by_hour(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-per-month")
 @cached_response
-async def chart_plays_per_month(period: Period = Depends(get_period)):
-    rows = await stats_db.get_plays_per_month(get_db(), period)
+async def chart_plays_per_month(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
+    rows = await stats_db.get_plays_per_month(get_db(), scope, period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-stream-type")
 @cached_response
-async def chart_plays_by_stream_type(period: Period = Depends(get_period)):
+async def chart_plays_by_stream_type(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_plays_by_stream_type(db, period=period)
+    rows = await stats_db.get_plays_by_stream_type(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/source-resolution")
 @cached_response
-async def chart_source_resolution(period: Period = Depends(get_period)):
+async def chart_source_resolution(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_source_resolution_distribution(db, period=period)
+    rows = await stats_db.get_source_resolution_distribution(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/transcode-ratio")
 @cached_response
-async def chart_transcode_ratio(period: Period = Depends(get_period)):
+async def chart_transcode_ratio(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_transcode_ratio(db, period=period)
+    rows = await stats_db.get_transcode_ratio(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/transcode-reasons")
 @cached_response
-async def chart_transcode_reasons(period: Period = Depends(get_period)):
+async def chart_transcode_reasons(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    data = await stats_db.get_transcode_reasons_by_client(db, period=period)
+    data = await stats_db.get_transcode_reasons_by_client(db, scope, period=period)
     return JSONResponse(data)
 
 
 @router.get("/charts/top-platforms-stream-type")
 @cached_response
-async def chart_top_platforms_stream_type(period: Period = Depends(get_period)):
+async def chart_top_platforms_stream_type(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_top_platforms_with_stream_type(db, period=period)
+    rows = await stats_db.get_top_platforms_with_stream_type(db, scope, period=period)
     return JSONResponse(rows)
 
 
-@router.get("/charts/top-users-stream-type")
+@router.get("/charts/top-users-stream-type", dependencies=[Depends(admin_only)])
 @cached_response
-async def chart_top_users_stream_type(period: Period = Depends(get_period)):
+async def chart_top_users_stream_type(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_top_users_with_stream_type(db, period=period)
+    rows = await stats_db.get_top_users_with_stream_type(db, scope, period=period)
     return JSONResponse(rows)
 
 
-@router.get("/charts/top-users")
+@router.get("/charts/top-users", dependencies=[Depends(admin_only)])
 @cached_response
-async def chart_top_users(period: Period = Depends(get_period), metric: str = "plays"):
+async def chart_top_users(
+    scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period), metric: str = "plays"
+):
     metric = _validate_metric(metric)
     db = get_db()
-    rows = await stats_db.get_top_users(db, limit=10, period=period, metric=metric)
+    rows = await stats_db.get_top_users(db, scope, limit=10, period=period, metric=metric)
     return JSONResponse(rows)
 
 
@@ -783,49 +797,49 @@ async def update_check(request: Request):
 
 @router.get("/charts/completion-rate")
 @cached_response
-async def chart_completion_rate(period: Period = Depends(get_period)):
+async def chart_completion_rate(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_completion_breakdown(db, period=period)
+    rows = await stats_db.get_completion_breakdown(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/period-comparison")
 @cached_response
-async def chart_period_comparison(period: Period = Depends(get_period)):
+async def chart_period_comparison(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    result = await stats_db.get_period_comparison(db, period=period)
+    result = await stats_db.get_period_comparison(db, scope, period=period)
     return JSONResponse(result)
 
 
 @router.get("/charts/bandwidth")
 @cached_response
-async def chart_bandwidth(period: Period = Depends(get_period)):
+async def chart_bandwidth(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_bandwidth_stats(db, period=period)
+    rows = await stats_db.get_bandwidth_stats(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/plays-by-location")
 @cached_response
-async def chart_plays_by_location(period: Period = Depends(get_period)):
+async def chart_plays_by_location(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_plays_by_location(db, period=period)
+    rows = await stats_db.get_plays_by_location(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/watch-heatmap")
 @cached_response
-async def chart_watch_heatmap(period: Period = Depends(get_period)):
+async def chart_watch_heatmap(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_watch_heatmap(db, period=period)
+    rows = await stats_db.get_watch_heatmap(db, scope, period=period)
     return JSONResponse(rows)
 
 
 @router.get("/charts/concurrent-streams")
 @cached_response
-async def chart_concurrent_streams(period: Period = Depends(get_period)):
+async def chart_concurrent_streams(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
-    rows = await stats_db.get_concurrent_streams(db, period=period)
+    rows = await stats_db.get_concurrent_streams(db, scope, period=period)
     return JSONResponse(rows)
 
 

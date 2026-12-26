@@ -139,7 +139,7 @@
 
 <!-- Global Stats -->
 <div class="section-header">
-    <h2>Global Stats</h2>
+    <h2>{% if current_user.role == 'admin' %}Global Stats{% else %}My Stats{% endif %}</h2>
 </div>
 
 <div class="item-stats-grid">
@@ -147,10 +147,10 @@
     <div class="item-stat-box">
         <div class="item-stat-label">{{ label }}</div>
         <div class="item-stat-values">
-            <span class="stat-big accent">{{ global_stats.get(key, {}).get('plays', 0) }}</span>
+            <span class="stat-big accent">{{ play_stats.get(key, {}).get('plays', 0) }}</span>
             <span class="stat-unit">plays</span>
             <span class="stat-sep">/</span>
-            <span class="stat-big accent">{{ (global_stats.get(key, {}).get('duration', 0) // 60) }}</span>
+            <span class="stat-big accent">{{ (play_stats.get(key, {}).get('duration', 0) // 60) }}</span>
             <span class="stat-unit">mins</span>
         </div>
     </div>

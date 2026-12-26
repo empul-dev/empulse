@@ -19,6 +19,7 @@ from empulse.db import history as history_db, review as review_db, stats as stat
 from empulse.emby.client import EmbyClient
 from empulse.emby.models import EmbySessionInfo, PlaybackReportingRow
 from empulse.period import Period
+from empulse.play_scope import EVERYONE
 from empulse.playback_import import ImportablePlay, ImportCheck, ImportEntry, PlaybackImport, _Part
 from empulse.removed_users import RemovedUsers
 from empulse.safe_write import ChangeError
@@ -330,7 +331,7 @@ class TestPlays:
         assert (play["play_method"], play["device_name"]) == ("Transcode", "TV")
         assert (play["video_decision"], play["transcode_video_codec"]) == ("Transcode", "h264")
         assert (play["audio_decision"], play["transcode_audio_codec"]) == ("Direct Stream", None)
-        reasons = await stats_db.get_transcode_reasons_by_client(live, Period.last(30, now=START))
+        reasons = await stats_db.get_transcode_reasons_by_client(live, EVERYONE, Period.last(30, now=START))
         assert reasons["counts"] == {"Audio codec not supported": [1], "Container not supported": [1]}
 
     async def test_unknown_method(self, live, importer, emby):  # noqa: F811
@@ -412,7 +413,7 @@ class TestLeftOut:
         emby.row(UserId="ben", minutes=10)
         assert (await importer.check()).too_short == 1
         assert len(await imported(live, importer)) == 2
-        assert await stats_db.get_total_plays(live) == 1
+        assert await stats_db.get_total_plays(live, EVERYONE) == 1
 
 
 class TestImport:
@@ -497,14 +498,14 @@ class TestImport:
         await importer.run()
         assert (await users_db.get_user(live, "ann"))["total_plays"] == 1
         period = Period.last(30, now=START)
-        assert sum(d["plays"] for d in await stats_db.get_plays_per_day(live, period)) == 1
+        assert sum(d["plays"] for d in await stats_db.get_plays_per_day(live, EVERYONE, period)) == 1
         assert await review_db.get_review_years(live, "ann") == [2026]
 
     async def test_completion_chart_leaves_out_unknown_progress(self, live, importer, emby):  # noqa: F811
         emby.row(minutes=90)
         emby.row(ItemId="5", ItemName="Gone")
         await importer.run()
-        assert await stats_db.get_completion_breakdown(live, Period.last(30, now=START)) == [
+        assert await stats_db.get_completion_breakdown(live, EVERYONE, Period.last(30, now=START)) == [
             {"range": "75-100%", "plays": 1}]
 
     async def test_deleting_a_removed_user_deletes_the_origins(

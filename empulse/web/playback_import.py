@@ -11,6 +11,7 @@ from empulse.app import templates
 from empulse.database import MIN_PLAY_SECONDS, get_db
 from empulse.db import history as history_db, stats as stats_db
 from empulse.period import Period, _local_date
+from empulse.play_scope import EVERYONE
 from empulse.playback_import import PlaybackImport
 from empulse.safe_write import ChangeError
 from empulse.web.deps import admin_only, display_tz
@@ -49,7 +50,7 @@ async def timeline(request: Request, service: PlaybackImport = Depends(get_impor
     imported = Counter(
         _local_date(p.started_at.isoformat(), tz) for p in found.plays if p.duration_seconds >= MIN_PLAY_SECONDS
     )
-    own = {r["date"]: r["plays"] for r in await stats_db.get_plays_per_day(get_db(), period)}
+    own = {r["date"]: r["plays"] for r in await stats_db.get_plays_per_day(get_db(), EVERYONE, period)}
     days = [{"date": d, "imported": imported[d], "own": own.get(d, 0)} for d in period.day_keys()]
     return templates.TemplateResponse(
         request, "partials/playback_import_timeline.html", {"found": found, "days": days}

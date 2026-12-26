@@ -6,6 +6,7 @@ from empulse.db.cached import cached
 from empulse.db.movies import find_movie
 from empulse.formatting import format_transcode_reason
 from empulse.period import Period, _local, _zone
+from empulse.play_scope import PlayScope
 
 
 def _safe_order(metric: str) -> str:
@@ -39,6 +40,7 @@ _OPEN_END = "9999"
 
 async def _totals_by_window(
     db: aiosqlite.Connection,
+    scope: PlayScope,
     source: str,
     where: str,
     params: list,
@@ -64,22 +66,22 @@ async def _totals_by_window(
     result = {}
     for label in labels:
         cursor = await db.execute(
-            f"SELECT {select} FROM {source} WHERE {where} AND started_at >= ? AND started_at < ?",
-            [*params, *windows[label]],
+            f"SELECT {select} FROM {source} WHERE {where} AND started_at >= ? AND started_at < ?{scope.sql}",
+            [*params, *windows[label], *scope.params],
         )
         result[label] = dict(await cursor.fetchone())
     return result
 
 
-async def get_total_plays(db: aiosqlite.Connection) -> int:
-    cursor = await db.execute("SELECT COUNT(*) FROM recorded_plays")
+async def get_total_plays(db: aiosqlite.Connection, scope: PlayScope) -> int:
+    cursor = await db.execute(f"SELECT COUNT(*) FROM recorded_plays WHERE TRUE{scope.sql}", scope.params)
     row = await cursor.fetchone()
     return row[0]
 
 
-async def get_total_duration(db: aiosqlite.Connection) -> int:
+async def get_total_duration(db: aiosqlite.Connection, scope: PlayScope) -> int:
     cursor = await db.execute(
-        "SELECT COALESCE(SUM(duration_seconds), 0) FROM recorded_plays"
+        f"SELECT COALESCE(SUM(duration_seconds), 0) FROM recorded_plays WHERE TRUE{scope.sql}", scope.params
     )
     row = await cursor.fetchone()
     return row[0]
@@ -87,17 +89,17 @@ async def get_total_duration(db: aiosqlite.Connection) -> int:
 
 @cached
 async def get_top_users(
-    db: aiosqlite.Connection, period: Period, limit: int = 5, metric: str = "plays"
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
     order = _safe_order(metric)
     cursor = await db.execute(
         f"""SELECT user_id, user_name, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY user_id
            ORDER BY {order} DESC LIMIT ?""",
-        [*period.bounds, limit],
+        [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -109,7 +111,7 @@ async def get_top_users(
 
 @cached
 async def get_most_watched_movies(
-    db: aiosqlite.Connection, period: Period, limit: int = 5, metric: str = "plays"
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
     order = _safe_order(metric)
     cursor = await db.execute(
@@ -118,10 +120,10 @@ async def get_most_watched_movies(
                   SUM(duration_seconds) as total_duration,
                   MAX(started_at) as last_play
            FROM counted_plays
-           WHERE item_type = 'Movie' AND started_at >= ? AND started_at < ?
+           WHERE item_type = 'Movie' AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY movie_key
            ORDER BY {order} DESC LIMIT ?""",
-        [*period.bounds, limit],
+        [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -129,23 +131,23 @@ async def get_most_watched_movies(
 
 @cached
 async def get_most_popular_movies(
-    db: aiosqlite.Connection, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT link_id as item_id, item_name, year, COUNT(DISTINCT user_id) as users,
+        f"""SELECT link_id as item_id, item_name, year, COUNT(DISTINCT user_id) as users,
                   COUNT(*) as plays,
                   MAX(started_at) as last_play
            FROM counted_plays
-           WHERE item_type = 'Movie' AND started_at >= ? AND started_at < ?
+           WHERE item_type = 'Movie' AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY movie_key
            ORDER BY users DESC, plays DESC LIMIT ?""",
-        [*period.bounds, limit],
+        [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
-async def _with_series_posters(db: aiosqlite.Connection, rows, name: str) -> list[dict]:
+async def _with_series_posters(db: aiosqlite.Connection, scope: PlayScope, rows, name: str) -> list[dict]:
     """The rows, each with the series ID of its latest play as the poster, if there is one.
 
     Looked up here for the few rows shown, because a subquery would run for every series.
@@ -156,9 +158,9 @@ async def _with_series_posters(db: aiosqlite.Connection, rows, name: str) -> lis
         # The + keeps SQLite from walking every episode through the item_type index
         cursor = await db.execute(
             f"""SELECT series_id FROM counted_plays
-                WHERE {where} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL
+                WHERE {where} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL{scope.sql}
                 ORDER BY started_at DESC LIMIT 1""",
-            params,
+            [*params, *scope.params],
         )
         if found := await cursor.fetchone():
             row["poster_id"] = found[0]
@@ -167,7 +169,7 @@ async def _with_series_posters(db: aiosqlite.Connection, rows, name: str) -> lis
 
 @cached
 async def get_most_watched_shows(
-    db: aiosqlite.Connection, period: Period, limit: int = 5, metric: str = "plays"
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
     order = _safe_order(metric)
     cursor = await db.execute(
@@ -177,57 +179,58 @@ async def get_most_watched_shows(
                   MIN(h.item_id) as poster_id
            FROM counted_plays h
            WHERE h.item_type = 'Episode' AND h.series_name IS NOT NULL
-                 AND started_at >= ? AND started_at < ?
+                 AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY h.series_name
            ORDER BY {order} DESC LIMIT ?""",
-        [*period.bounds, limit],
+        [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
-    return await _with_series_posters(db, rows, "series_name")
+    return await _with_series_posters(db, scope, rows, "series_name")
 
 
 @cached
 async def get_most_popular_shows(
-    db: aiosqlite.Connection, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT h.series_name, COUNT(DISTINCT user_id) as users,
+        f"""SELECT h.series_name, COUNT(DISTINCT user_id) as users,
                   COUNT(*) as plays,
                   MIN(h.item_id) as poster_id
            FROM counted_plays h
            WHERE h.item_type = 'Episode' AND h.series_name IS NOT NULL
-                 AND started_at >= ? AND started_at < ?
+                 AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY h.series_name
            ORDER BY users DESC, plays DESC LIMIT ?""",
-        [*period.bounds, limit],
+        [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
-    return await _with_series_posters(db, rows, "series_name")
+    return await _with_series_posters(db, scope, rows, "series_name")
 
 
 @cached
-async def get_recently_watched(db: aiosqlite.Connection, limit: int = 5) -> list[dict]:
+async def get_recently_watched(db: aiosqlite.Connection, scope: PlayScope, limit: int = 5) -> list[dict]:
     cursor = await db.execute(
-        """SELECT link_id as item_id, item_name, series_name, series_id, season_number, episode_number,
+        f"""SELECT link_id as item_id, item_name, series_name, series_id, season_number, episode_number,
                   item_type, year, user_name, started_at
-           FROM counted_plays
+           FROM counted_plays WHERE TRUE{scope.sql}
            ORDER BY started_at DESC LIMIT ?""",
-        [limit],
+        [*scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 @cached
-async def get_watched_series_keys(db: aiosqlite.Connection) -> dict[str, set[str]]:
+async def get_watched_series_keys(db: aiosqlite.Connection, scope: PlayScope) -> dict[str, set[str]]:
     """Return known watched series identifiers from local playback history."""
     cursor = await db.execute(
-        """SELECT DISTINCT NULLIF(TRIM(series_id), '') as series_id,
+        f"""SELECT DISTINCT NULLIF(TRIM(series_id), '') as series_id,
                   NULLIF(TRIM(series_name), '') as series_name
            FROM current_history
            WHERE item_type = 'Episode'
              AND (NULLIF(TRIM(series_id), '') IS NOT NULL
-                  OR NULLIF(TRIM(series_name), '') IS NOT NULL)"""
+                  OR NULLIF(TRIM(series_name), '') IS NOT NULL){scope.sql}""",
+        scope.params,
     )
     rows = await cursor.fetchall()
     series_ids = {row["series_id"] for row in rows if row["series_id"]}
@@ -237,20 +240,20 @@ async def get_watched_series_keys(db: aiosqlite.Connection) -> dict[str, set[str
 
 @cached
 async def get_watched_item_keys(
-    db: aiosqlite.Connection, item_type: str
+    db: aiosqlite.Connection, scope: PlayScope, item_type: str
 ) -> dict[str, set[str]]:
     """Return watched identifiers for a given history item type."""
     if item_type == "Episode":
-        return await get_watched_series_keys(db)
+        return await get_watched_series_keys(db, scope)
 
     cursor = await db.execute(
-        """SELECT DISTINCT NULLIF(TRIM(item_id), '') as item_id,
+        f"""SELECT DISTINCT NULLIF(TRIM(item_id), '') as item_id,
                   NULLIF(TRIM(item_name), '') as item_name
            FROM history
            WHERE item_type = ?
              AND (NULLIF(TRIM(item_id), '') IS NOT NULL
-                  OR NULLIF(TRIM(item_name), '') IS NOT NULL)""",
-        [item_type],
+                  OR NULLIF(TRIM(item_name), '') IS NOT NULL){scope.sql}""",
+        [item_type, *scope.params],
     )
     rows = await cursor.fetchall()
     item_ids = {row["item_id"] for row in rows if row["item_id"]}
@@ -260,16 +263,16 @@ async def get_watched_item_keys(
 
 @cached
 async def get_most_active_platforms(
-    db: aiosqlite.Connection, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT client, COUNT(*) as plays,
+        f"""SELECT client, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY client
            ORDER BY plays DESC LIMIT ?""",
-        [*period.bounds, limit],
+        [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -277,43 +280,43 @@ async def get_most_active_platforms(
 
 @cached
 async def get_most_active_libraries(
-    db: aiosqlite.Connection, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT item_type, COUNT(*) as plays,
+        f"""SELECT item_type, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY item_type
            ORDER BY plays DESC LIMIT ?""",
-        [*period.bounds, limit],
+        [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
-async def get_plays_per_day(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_plays_per_day(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     cursor = await db.execute(
-        """SELECT local_date(started_at, ?) as date, COUNT(*) as plays,
+        f"""SELECT local_date(started_at, ?) as date, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY date
            ORDER BY date""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return period.fill_days([dict(r) for r in rows], plays=0, total_duration=0)
 
 
-async def get_plays_by_type(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_plays_by_type(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     cursor = await db.execute(
-        """SELECT item_type, COUNT(*) as plays,
+        f"""SELECT item_type, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY item_type ORDER BY plays DESC""",
-        [*period.bounds],
+        [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -333,13 +336,14 @@ async def get_user_stats(db: aiosqlite.Connection, user_id: str) -> dict:
 
 
 async def get_item_stats(
-    db: aiosqlite.Connection, item_id: str, tz: str = "UTC"
+    db: aiosqlite.Connection, scope: PlayScope, item_id: str, tz: str = "UTC"
 ) -> dict:
     """Get play stats for a specific item, in all versions of a movie, across time periods."""
     return await _totals_by_window(
         db,
+        scope,
         "counted_plays",
-        *_in_movie((await find_movie(db, item_id))[0]),
+        *_in_movie((await find_movie(db, scope, item_id))[0]),
         tz,
         ("last_24h", "last_7d", "last_30d", "all_time"),
         "COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as duration",
@@ -347,26 +351,27 @@ async def get_item_stats(
 
 
 @cached
-async def get_item_user_stats(db: aiosqlite.Connection, item_id: str) -> list[dict]:
+async def get_item_user_stats(db: aiosqlite.Connection, scope: PlayScope, item_id: str) -> list[dict]:
     """Get per-user play stats for an item, in all versions of a movie."""
-    where, params = _in_movie((await find_movie(db, item_id))[0])
+    where, params = _in_movie((await find_movie(db, scope, item_id))[0])
     cursor = await db.execute(
         f"""SELECT user_id, user_name, COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration
-           FROM counted_plays WHERE {where}
+           FROM counted_plays WHERE {where}{scope.sql}
            GROUP BY user_id ORDER BY plays DESC, user_id""",
-        params,
+        [*params, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 async def get_series_stats(
-    db: aiosqlite.Connection, series_name: str, tz: str = "UTC"
+    db: aiosqlite.Connection, scope: PlayScope, series_name: str, tz: str = "UTC"
 ) -> dict:
     """Get play stats for a series across time periods."""
     return await _totals_by_window(
         db,
+        scope,
         "counted_plays",
         *_in_series(series_name),
         tz,
@@ -377,16 +382,16 @@ async def get_series_stats(
 
 @cached
 async def get_series_user_stats(
-    db: aiosqlite.Connection, series_name: str
+    db: aiosqlite.Connection, scope: PlayScope, series_name: str
 ) -> list[dict]:
     """Get per-user play stats for a series."""
     where, params = _in_series(series_name)
     cursor = await db.execute(
         f"""SELECT user_id, user_name, COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration
-           FROM counted_plays WHERE {where}
+           FROM counted_plays WHERE {where}{scope.sql}
            GROUP BY user_id ORDER BY plays DESC, user_id""",
-        params,
+        [*params, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -455,10 +460,11 @@ async def get_user_most_watched(
 
 @cached
 async def get_library_stats(
-    db: aiosqlite.Connection, item_type: str, tz: str = "UTC"
+    db: aiosqlite.Connection, scope: PlayScope, item_type: str, tz: str = "UTC"
 ) -> dict:
     return await _totals_by_window(
         db,
+        scope,
         "recorded_plays",
         "item_type = ?",
         [item_type],
@@ -471,34 +477,34 @@ async def get_library_stats(
 
 @cached
 async def get_library_top_items(
-    db: aiosqlite.Connection, item_type: str, period: Period, limit: int = 10
+    db: aiosqlite.Connection, scope: PlayScope, item_type: str, period: Period, limit: int = 10
 ) -> list[dict]:
     if item_type == "Episode":
         cursor = await db.execute(
-            """SELECT h.series_name as title,
+            f"""SELECT h.series_name as title,
                       MIN(h.item_id) as poster_id,
                       COUNT(*) as plays,
                       SUM(duration_seconds) as total_duration,
                       COUNT(DISTINCT user_id) as users
                FROM counted_plays h
-               WHERE h.item_type = ? AND h.started_at >= ? AND started_at < ?
+               WHERE h.item_type = ? AND h.started_at >= ? AND started_at < ?{scope.sql}
                GROUP BY h.series_name
                ORDER BY plays DESC LIMIT ?""",
-            [item_type, *period.bounds, limit],
+            [item_type, *period.bounds, *scope.params, limit],
         )
-        return await _with_series_posters(db, await cursor.fetchall(), "title")
+        return await _with_series_posters(db, scope, await cursor.fetchall(), "title")
     else:
         cursor = await db.execute(
-            """SELECT item_name as title, link_id as poster_id,
+            f"""SELECT item_name as title, link_id as poster_id,
                       COUNT(*) as plays,
                       SUM(duration_seconds) as total_duration,
                       COUNT(DISTINCT user_id) as users,
                       MAX(started_at) as last_play
                FROM counted_plays
-               WHERE item_type = ? AND started_at >= ? AND started_at < ?
+               WHERE item_type = ? AND started_at >= ? AND started_at < ?{scope.sql}
                GROUP BY movie_key
                ORDER BY plays DESC LIMIT ?""",
-            [item_type, *period.bounds, limit],
+            [item_type, *period.bounds, *scope.params, limit],
         )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
@@ -506,89 +512,89 @@ async def get_library_top_items(
 
 @cached
 async def get_library_top_users(
-    db: aiosqlite.Connection, item_type: str, period: Period, limit: int = 10
+    db: aiosqlite.Connection, scope: PlayScope, item_type: str, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT user_id, user_name, COUNT(*) as plays,
+        f"""SELECT user_id, user_name, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE item_type = ? AND started_at >= ? AND started_at < ?
+           WHERE item_type = ? AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY user_id
            ORDER BY plays DESC LIMIT ?""",
-        [item_type, *period.bounds, limit],
+        [item_type, *period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 async def get_library_plays_per_day(
-    db: aiosqlite.Connection, item_type: str, period: Period
+    db: aiosqlite.Connection, scope: PlayScope, item_type: str, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT local_date(started_at, ?) as date, COUNT(*) as plays,
+        f"""SELECT local_date(started_at, ?) as date, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE item_type = ? AND started_at >= ? AND started_at < ?
+           WHERE item_type = ? AND started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY date
            ORDER BY date""",
-        [period.tz, item_type, *period.bounds],
+        [period.tz, item_type, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return period.fill_days([dict(r) for r in rows], plays=0, total_duration=0)
 
 
 async def get_plays_by_day_of_week(
-    db: aiosqlite.Connection, period: Period
+    db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT local_dow(started_at, ?) as dow,
+        f"""SELECT local_dow(started_at, ?) as dow,
                   COUNT(*) as plays, SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY dow ORDER BY dow""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
-async def get_plays_by_hour(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_plays_by_hour(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     cursor = await db.execute(
-        """SELECT local_hour(started_at, ?) as hour,
+        f"""SELECT local_hour(started_at, ?) as hour,
                   COUNT(*) as plays, SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY hour ORDER BY hour""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
-async def get_plays_per_month(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_plays_per_month(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     cursor = await db.execute(
-        """SELECT local_month(started_at, ?) as month,
+        f"""SELECT local_month(started_at, ?) as month,
                   COUNT(*) as plays, COALESCE(SUM(duration_seconds), 0) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY month ORDER BY month""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 async def get_plays_by_date_stacked(
-    db: aiosqlite.Connection, period: Period
+    db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT local_date(started_at, ?) as date, item_type,
+        f"""SELECT local_date(started_at, ?) as date, item_type,
                   COUNT(*) as plays, SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY date, item_type
            ORDER BY date""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return period.fill_days(
@@ -597,26 +603,26 @@ async def get_plays_by_date_stacked(
 
 
 async def get_plays_by_stream_type(
-    db: aiosqlite.Connection, period: Period
+    db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT local_date(started_at, ?) as date, play_method,
+        f"""SELECT local_date(started_at, ?) as date, play_method,
                   COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY date, play_method
            ORDER BY date""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return period.fill_days([dict(r) for r in rows], by="play_method", plays=0)
 
 
 async def get_source_resolution_distribution(
-    db: aiosqlite.Connection, period: Period
+    db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT
+        f"""SELECT
                CASE
                    WHEN json_extract(stream_info, '$.video.height') >= 2160 THEN '4K'
                    WHEN json_extract(stream_info, '$.video.height') >= 1080 THEN '1080p'
@@ -627,41 +633,41 @@ async def get_source_resolution_distribution(
                END as resolution,
                COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY resolution
            ORDER BY plays DESC""",
-        [*period.bounds],
+        [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
-async def get_transcode_ratio(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_transcode_ratio(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     cursor = await db.execute(
-        """SELECT play_method, COUNT(*) as plays
+        f"""SELECT play_method, COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ? AND play_method IS NOT NULL
+           WHERE started_at >= ? AND started_at < ?{scope.sql} AND play_method IS NOT NULL
            GROUP BY play_method ORDER BY plays DESC""",
-        [*period.bounds],
+        [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 async def get_transcode_reasons_by_client(
-    db: aiosqlite.Connection, period: Period, clients: int = 8, reasons: int = 6
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, clients: int = 8, reasons: int = 6
 ) -> dict:
     """Transcoded plays per client split by Emby TranscodeReasons, for a
     stacked bar. A play with several reasons counts once per reason; plays
     with none stored (pre-0.2.8 rows, or Emby gave none) count as "Unknown".
     Reasons beyond the top ``reasons`` overall collapse into "Other"."""
     cursor = await db.execute(
-        """WITH t AS MATERIALIZED (  -- else SQLite joins it row by row
+        f"""WITH t AS MATERIALIZED (  -- else SQLite joins it row by row
                SELECT client,
                       CASE WHEN json_valid(stream_info)
                            THEN stream_info -> '$.transcode.reasons' END AS reasons
                FROM recorded_plays
-               WHERE started_at >= ? AND started_at < ?
+               WHERE started_at >= ? AND started_at < ?{scope.sql}
                  AND play_method = 'Transcode' AND client IS NOT NULL
            ), top AS (
                SELECT client, COUNT(*) AS n FROM t
@@ -672,7 +678,7 @@ async def get_transcode_reasons_by_client(
            LEFT JOIN json_each(t.reasons) r
            GROUP BY t.client, r.value
            ORDER BY MAX(top.n) DESC, t.client""",
-        [*period.bounds, clients],
+        [*period.bounds, *scope.params, clients],
     )
     rows = await cursor.fetchall()
 
@@ -706,41 +712,41 @@ async def get_transcode_reasons_by_client(
 
 
 async def get_top_platforms_with_stream_type(
-    db: aiosqlite.Connection, period: Period, limit: int = 10
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT client, play_method, COUNT(*) as plays
+        f"""SELECT client, play_method, COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ? AND client IS NOT NULL
+           WHERE started_at >= ? AND started_at < ?{scope.sql} AND client IS NOT NULL
            GROUP BY client, play_method
            ORDER BY plays DESC""",
-        [*period.bounds],
+        [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 async def get_top_users_with_stream_type(
-    db: aiosqlite.Connection, period: Period, limit: int = 10
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        """SELECT user_id, user_name, play_method, COUNT(*) as plays
+        f"""SELECT user_id, user_name, play_method, COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY user_id, play_method
            ORDER BY plays DESC""",
-        [*period.bounds],
+        [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 async def get_completion_breakdown(
-    db: aiosqlite.Connection, period: Period
+    db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     """Breakdown of plays by completion percentage range. It is unknown for some imported plays."""
     cursor = await db.execute(
-        """SELECT
+        f"""SELECT
                CASE
                    WHEN percent_complete >= 75 THEN '75-100%'
                    WHEN percent_complete >= 50 THEN '50-75%'
@@ -749,7 +755,7 @@ async def get_completion_breakdown(
                END as range,
                COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ? AND percent_complete IS NOT NULL
+           WHERE started_at >= ? AND started_at < ? AND percent_complete IS NOT NULL{scope.sql}
            GROUP BY range
            ORDER BY
                CASE range
@@ -758,60 +764,60 @@ async def get_completion_breakdown(
                    WHEN '50-75%' THEN 3
                    WHEN '75-100%' THEN 4
                END""",
-        [*period.bounds],
+        [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
-async def get_period_comparison(db: aiosqlite.Connection, period: Period) -> dict:
+async def get_period_comparison(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> dict:
     """Stats for the period and its previous period."""
     cursor = await db.execute(
-        """SELECT COUNT(*) as plays,
+        f"""SELECT COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration,
                   COUNT(DISTINCT user_id) as unique_users,
                   COUNT(DISTINCT movie_key) as unique_items
            FROM counted_plays
-           WHERE started_at >= ? AND started_at < ?""",
-        [*period.bounds],
+           WHERE started_at >= ? AND started_at < ?{scope.sql}""",
+        [*period.bounds, *scope.params],
     )
     current = dict(await cursor.fetchone())
 
     cursor = await db.execute(
-        """SELECT COUNT(*) as plays,
+        f"""SELECT COUNT(*) as plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration,
                   COUNT(DISTINCT user_id) as unique_users,
                   COUNT(DISTINCT movie_key) as unique_items
            FROM counted_plays
-           WHERE started_at >= ? AND started_at < ?""",
-        [*period.previous().bounds],
+           WHERE started_at >= ? AND started_at < ?{scope.sql}""",
+        [*period.previous().bounds, *scope.params],
     )
     previous = dict(await cursor.fetchone())
     return {"current": current, "previous": previous}
 
 
-async def get_bandwidth_stats(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_bandwidth_stats(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     """Average bitrate per day from stream_info JSON."""
     cursor = await db.execute(
-        """SELECT local_date(started_at, ?) as date,
+        f"""SELECT local_date(started_at, ?) as date,
                   AVG(json_extract(stream_info, '$.media.bitrate')) as avg_bitrate,
                   COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
                  AND json_extract(stream_info, '$.media.bitrate') IS NOT NULL
                  AND json_extract(stream_info, '$.media.bitrate') > 0
            GROUP BY date
            ORDER BY date""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return period.fill_days([dict(r) for r in rows], avg_bitrate=None, plays=0)
 
 
-async def get_plays_by_location(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_plays_by_location(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     """Plays per day by client network (LAN/remote/unknown) plus avg remote bitrate."""
     cursor = await db.execute(
-        """SELECT date,
+        f"""SELECT date,
                   SUM(scope = 'lan') as lan,
                   SUM(scope = 'remote') as remote,
                   SUM(scope = 'unknown') as unknown,
@@ -821,10 +827,10 @@ async def get_plays_by_location(db: aiosqlite.Connection, period: Period) -> lis
                         ip_scope(ip_address) as scope,
                         json_extract(stream_info, '$.media.bitrate') as bitrate
                  FROM recorded_plays
-                 WHERE started_at >= ? AND started_at < ?)
+                 WHERE started_at >= ? AND started_at < ?{scope.sql})
            GROUP BY date
            ORDER BY date""",
-        [period.tz, *period.bounds],
+        [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return period.fill_days(
@@ -832,25 +838,25 @@ async def get_plays_by_location(db: aiosqlite.Connection, period: Period) -> lis
     )
 
 
-async def get_watch_heatmap(db: aiosqlite.Connection, period: Period) -> list[dict]:
+async def get_watch_heatmap(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     """Play counts grouped by day-of-week and hour for heatmap rendering."""
     cursor = await db.execute(
-        """SELECT local_dow(started_at, ?) as dow,
+        f"""SELECT local_dow(started_at, ?) as dow,
                   local_hour(started_at, ?) as hour,
                   COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?
+           WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY dow, hour
            ORDER BY dow, hour""",
-        [period.tz, period.tz, *period.bounds],
+        [period.tz, period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
 
 
 async def get_concurrent_streams(
-    db: aiosqlite.Connection, period: Period
+    db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     """Peak simultaneous streams per local day, and how many of those were transcodes.
 
@@ -859,10 +865,10 @@ async def get_concurrent_streams(
     """
     start, end = period.bounds
     cursor = await db.execute(
-        """SELECT started_at, stopped_at, play_method = 'Transcode' as transcode
+        f"""SELECT started_at, stopped_at, play_method = 'Transcode' as transcode
            FROM recorded_plays
-           WHERE started_at < ? AND stopped_at > ?""",
-        [end, start],
+           WHERE started_at < ? AND stopped_at > ?{scope.sql}""",
+        [end, start, *scope.params],
     )
     # Event order at equal instants: stop (0), day boundary (1), start (2).
     events = []

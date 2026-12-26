@@ -8,6 +8,7 @@ from empulse import database
 from empulse.db import libraries as libraries_db, stats as stats_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.client import LIBRARY_ITEM_TYPES, DEFAULT_ITEM_TYPES
+from empulse.play_scope import PlayScope
 
 logger = logging.getLogger("empulse.unwatched")
 
@@ -117,6 +118,7 @@ async def _load_library_scope(db, library_id: str) -> dict:
 
 async def fetch_unwatched_items(
     request: Request,
+    scope: PlayScope,
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
     search: str = "",
@@ -148,17 +150,17 @@ async def fetch_unwatched_items(
         }
 
     db = database.get_db()
-    scope = await _load_library_scope(db, normalized_library_id)
+    library_scope = await _load_library_scope(db, normalized_library_id)
 
     watched_ids: set[str] = set()
     watched_names: set[str] = set()
-    if scope["history_item_type"]:
-        watched = await stats_db.get_watched_item_keys(db, scope["history_item_type"])
+    if library_scope["history_item_type"]:
+        watched = await stats_db.get_watched_item_keys(db, scope, library_scope["history_item_type"])
         watched_ids = watched["series_ids"]
         watched_names = {_canonical_name(name) for name in watched["series_names"]}
     else:
         for history_item_type in {"Movie", "Episode", "Audio"}:
-            watched = await stats_db.get_watched_item_keys(db, history_item_type)
+            watched = await stats_db.get_watched_item_keys(db, scope, history_item_type)
             watched_ids.update(watched["series_ids"])
             watched_names.update(_canonical_name(name) for name in watched["series_names"])
 
@@ -166,7 +168,7 @@ async def fetch_unwatched_items(
 
     try:
         catalog_items = await emby_cache.get_catalog(
-            emby_client, normalized_search, normalized_library_id, scope["include_item_types"]
+            emby_client, normalized_search, normalized_library_id, library_scope["include_item_types"]
         )
         for item in catalog_items:
             item_id = str(item.get("Id", "")).strip()
@@ -210,8 +212,8 @@ async def fetch_unwatched_items(
             "search": normalized_search,
             "sort": normalized_sort,
             "library_id": normalized_library_id,
-            "scope_label": scope["scope_label"],
-            "empty_label": scope["empty_label"],
+            "scope_label": library_scope["scope_label"],
+            "empty_label": library_scope["empty_label"],
             "error": "Unable to load items from Emby right now.",
         }
 
@@ -234,7 +236,7 @@ async def fetch_unwatched_items(
         "search": normalized_search,
         "sort": normalized_sort,
         "library_id": normalized_library_id,
-        "scope_label": scope["scope_label"],
-        "empty_label": scope["empty_label"],
+        "scope_label": library_scope["scope_label"],
+        "empty_label": library_scope["empty_label"],
         "error": "",
     }

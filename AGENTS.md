@@ -20,16 +20,11 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 
 ## Working in this repository
 
-- Start feature work in its own worktree from `origin/main`: `git worktree add -b feat/<name> ../empulse-<name> origin/main`. Several sessions often run at the same time and the main checkout is shared.
-- `tasks/` is gitignored, so it exists only in the main checkout (first line of `git worktree list`). Read `tasks/lessons.md` there before you start, and add the pattern when the user corrects you.
+- If `AGENTS.local.md` exists in the main checkout (first line of `git worktree list`), read it too. It holds local instructions and is not part of the repository.
 - Before you write a statistics query or review a change, read `CODING_STANDARDS.md`.
 - `GLOSSARY.md` defines the terms, `docs/adr/` the decisions behind the data model.
 - After changing queries, caching or middleware, compare with `origin/main` under load: `tools/bench/README.md`. The test suite has missed a deadlock that this found.
 - To publish a version, follow `docs/releasing.md`.
-
-## Git identity
-
-Commit and push with the repo-local git config, `empul-dev <empul-dev@users.noreply.github.com>`, and leave that config unchanged. If a commit shows another author, stop and tell the user.
 
 ## Architecture
 
@@ -49,7 +44,7 @@ Commit and push with the repo-local git config, `empul-dev <empul-dev@users.nore
 
 **Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, libraries, movies, stats).
 
-**Auth:** `web/auth.py` — `AuthMiddleware` with HMAC-signed session tokens, rate limiting (5/5min per IP), CSRF origin checks, role-based access (admin/viewer).
+**Auth:** `web/auth.py` — `AuthMiddleware` with HMAC-signed session tokens, rate limiting (5/5min per IP), CSRF origin checks, role-based access (admin/viewer). Viewers read only their own plays: `get_scope` in `web/deps.py`, tested for every route in `tests/test_own_data_only.py`.
 
 **Config:** `config.py` — pydantic-settings loading from env vars / `.env`. Key vars: `EMBY_URL`, `EMBY_API_KEY`, `AUTH_PASSWORD`, `SECRET_KEY`, `POLL_INTERVAL`, `DB_PATH`.
 
@@ -82,6 +77,7 @@ Three patterns:
 | `empulse/web/auth.py` | Auth middleware, tokens, CSRF |
 | `empulse/web/websocket.py` | Browser WebSocket manager |
 | `empulse/activity/processor.py` | State transition detection |
+| `empulse/play_scope.py` | Whose plays someone may see; every statistics query takes it |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
 | `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |
 | `empulse/removed_users.py` | Delete the data of users who no longer exist in Emby |

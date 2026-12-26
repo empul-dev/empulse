@@ -4,6 +4,8 @@ from dataclasses import asdict, dataclass
 
 import aiosqlite
 
+from empulse.play_scope import PlayScope
+
 
 @dataclass(frozen=True)
 class MovieIdentity:
@@ -58,7 +60,7 @@ async def update_identities(
     await db.commit()
 
 
-async def find_movie(db: aiosqlite.Connection, item_id: str) -> tuple[str, str]:
+async def find_movie(db: aiosqlite.Connection, scope: PlayScope, item_id: str) -> tuple[str, str]:
     """(movie_key, link_id) of what Emby has under this ID, or else was last played under it."""
     cursor = await db.execute(
         "SELECT movie_key, link_id FROM movie_identity WHERE item_id = ? AND current = 1", [item_id]
@@ -66,13 +68,13 @@ async def find_movie(db: aiosqlite.Connection, item_id: str) -> tuple[str, str]:
     row = await cursor.fetchone()
     if not row:
         cursor = await db.execute(
-            """SELECT movie_key, link_id FROM movie_identity
+            f"""SELECT movie_key, link_id FROM movie_identity
                WHERE (item_id, title, year) = (
                    SELECT CASE WHEN item_type = 'Movie' THEN item_id END,
                           COALESCE(item_name, ''), COALESCE(year, 0)
-                   FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1
+                   FROM history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC LIMIT 1
                )""",
-            [item_id],
+            [item_id, *scope.params],
         )
         row = await cursor.fetchone()
     return (row[0], row[1]) if row else (f"item:{item_id}", item_id)

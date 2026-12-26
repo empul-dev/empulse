@@ -52,6 +52,10 @@ _Avoid_: deleted user (their data is still here), inactive user, orphan
 A user who is gone from Emby together with everyone else known from the same server, because Empulse is now connected to a different one. Whether they were removed there is unknown.
 _Avoid_: removed user
 
+**Play scope**:
+Whose plays someone may see: everyone's for admins, only their own for everyone else. It covers every number, title and active stream, but not the libraries and their titles, which everyone sees.
+_Avoid_: user filter (a choice of admins in the history, which can only narrow the scope)
+
 ## Movies
 
 **Version**:

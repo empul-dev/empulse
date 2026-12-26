@@ -7,6 +7,7 @@ import pytest
 
 from empulse.db import history as history_db, stats as stats_db
 from empulse.period import Period, ip_scope
+from empulse.play_scope import EVERYONE
 
 NOON = datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc)
 
@@ -78,7 +79,7 @@ async def test_daily_aggregation_and_zero_fill(db):
     await play(db, "2026-10-25T09:00:00", None)
     await play(db, "2026-10-25T09:30:00", "::ffff:10.0.0.2")
 
-    rows = await stats_db.get_plays_by_location(db, Period.last(3, now=NOON))
+    rows = await stats_db.get_plays_by_location(db, EVERYONE, Period.last(3, now=NOON))
 
     assert rows == [
         {
@@ -111,7 +112,7 @@ async def test_endpoint_returns_no_ips(db, monkeypatch):
     await play(db, datetime.now(timezone.utc).isoformat(), "93.184.216.34", 1_000_000)
     monkeypatch.setattr(api, "get_db", lambda: db)
 
-    resp = await api.chart_plays_by_location(Period.last(7))
+    resp = await api.chart_plays_by_location(EVERYONE, Period.last(7))
     body = resp.body.decode()
 
     assert json.loads(body)[-1]["remote"] == 1

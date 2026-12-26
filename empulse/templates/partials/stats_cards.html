@@ -28,6 +28,7 @@
         </div>
     </div>
 
+    {% if most_popular_movies is not none %}
     <!-- Most Popular Movies -->
     <div class="stat-card" {% if most_popular_movies %}data-bg="/api/img/{{ most_popular_movies[0].item_id }}"{% endif %}>
         <div class="stat-card-poster">
@@ -52,6 +53,7 @@
             </ol>
         </div>
     </div>
+    {% endif %}
 
     <!-- Most Watched TV Shows -->
     <div class="stat-card" {% if most_watched_shows %}data-bg="/api/img/{{ most_watched_shows[0].poster_id }}"{% endif %}>
@@ -78,6 +80,7 @@
         </div>
     </div>
 
+    {% if most_popular_shows is not none %}
     <!-- Most Popular TV Shows -->
     <div class="stat-card" {% if most_popular_shows %}data-bg="/api/img/{{ most_popular_shows[0].poster_id }}"{% endif %}>
         <div class="stat-card-poster">
@@ -102,6 +105,7 @@
             </ol>
         </div>
     </div>
+    {% endif %}
 
     <!-- Recently Watched -->
     <div class="stat-card" {% if recently_watched %}data-bg="/api/img/{{ rw_poster(recently_watched[0]) | trim }}"{% endif %}>
@@ -114,13 +118,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Recently Watched</span>
-                <span class="stat-card-label">{{ recently_watched[0].user_name if recently_watched else '' }}</span>
+                {% if current_user.role == 'admin' %}<span class="stat-card-label">{{ recently_watched[0].user_name if recently_watched else '' }}</span>{% endif %}
             </div>
             <ol class="stat-list">
                 {% for r in recently_watched %}
                 <li data-img="/api/img/{{ rw_poster(r) | trim }}" data-title="{{ (r.display_title or '?')[:2] }}" data-href="/item/{{ r.item_id }}">
                     <span class="stat-list-name">{{ r.display_title }}</span>
-                    <span class="stat-list-value-small">{{ r.user_name }}</span>
+                    {% if current_user.role == 'admin' %}<span class="stat-list-value-small">{{ r.user_name }}</span>{% endif %}
                 </li>
                 {% endfor %}
                 {% if not recently_watched %}<li class="stat-empty">No data yet</li>{% endif %}
@@ -150,6 +154,7 @@
         </div>
     </div>
 
+    {% if most_active_users is not none %}
     <!-- Most Active Users -->
     <div class="stat-card">
         <div class="stat-card-poster{% if not most_active_users %} stat-card-icon{% endif %}">
@@ -176,6 +181,7 @@
             </ol>
         </div>
     </div>
+    {% endif %}
 
     <!-- Most Active Platforms -->
     <div class="stat-card">

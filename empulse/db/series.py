@@ -2,6 +2,8 @@
 
 import aiosqlite
 
+from empulse.play_scope import PlayScope
+
 # (series_id, name it was played under). Not just the ID: another Emby server
 # gives the same IDs to other series.
 SeriesPk = tuple[str, str]
@@ -34,14 +36,14 @@ async def update_renamed(
     await db.commit()
 
 
-async def get_current_name(db: aiosqlite.Connection, item_id: str, name: str) -> str:
+async def get_current_name(db: aiosqlite.Connection, scope: PlayScope, item_id: str, name: str) -> str:
     """The current name of a series, given its ID or that of a played episode, and an old name."""
     cursor = await db.execute(
-        """SELECT current_name FROM series_identity
+        f"""SELECT current_name FROM series_identity
            WHERE series_name = ? AND series_id IN (
-               ?, (SELECT series_id FROM history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1)
+               ?, (SELECT series_id FROM history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC LIMIT 1)
            )""",
-        [name, item_id, item_id],
+        [name, item_id, item_id, *scope.params],
     )
     row = await cursor.fetchone()
     return row[0] if row else name

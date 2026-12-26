@@ -20,3 +20,10 @@ cache/
 **/.*.lock
 **/.empulse_secret
 build/
+tasks/
+.agents/
+.scratch/
+.out-of-scope/
+AGENTS.local.md
+SPECS.md
+docs/
