@@ -10,6 +10,8 @@
 - Graphs: "User Stream Decisions" no longer adds up two users who have the same name.
 - Unwatched: a movie counts as watched if any of its versions was, also if their titles differ.
 - Unwatched: a series or song is no longer missing because someone watched a movie of the same name, and the other way round.
+- Unwatched: with one Emby server, a movie is no longer missing because someone watched another one with the same title from a different year.
+- Unwatched: titles in other scripts, such as Japanese or Cyrillic, are told apart. Before, one watched series could hide all the others.
 - Posters and other images are sent as `private`, so that a proxy in between does not keep them for other people.
 - After a change to another Emby server, users who are not admins no longer see the libraries of the earlier one.
 - **Users who are not admins now see only their own data.** Before, only the history and the pages of other users were closed to them, while the dashboard, graphs and other pages showed what everyone watches. Now their active streams, statistics, graphs and the numbers on movie, series and library pages cover their own plays, and "Unwatched" lists what they have not watched themselves. The list of users, everything that compares users (such as "Most Active Users" and "Most Popular Movies"), the user filter of the history and the pictures of other users are for admins only, and the menu has "My Stats" instead of "Users". Libraries and recently added titles stay visible to everyone. Nothing changes for admins, including the login with `AUTH_PASSWORD`.
@@ -20,6 +22,9 @@
 - The supplied `docker-compose.yml` now passes `AUTH_PASSWORD` on to Empulse. Before, the password from `.env` had no effect there.
 - Login page: when a proxy in front of Emby answers with an error page instead of a poster, it is left out of the poster wall. Before, the page was kept and served as if it were a poster.
 - Settings: the Emby server is shown with its state and, if it does not work, the reason. The connection test updates it.
+- Login: someone who is no longer an admin in Emby is logged out within an hour and can sign in again as a normal user. Before, they stayed an admin until their session ended.
+- Login: `AUTH_PASSWORD` can contain umlauts and other special characters, and also works when Emby breaks off the connection or a proxy answers for it.
+- Libraries that were deleted in Emby disappear from Empulse. The plays stay.
 - If Emby is down when Empulse starts, users and libraries now appear as soon as it is back. Before, that could take up to an hour.
 
 ## 0.2.26

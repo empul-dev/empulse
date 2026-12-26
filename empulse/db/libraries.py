@@ -21,6 +21,17 @@ async def upsert_library(db: aiosqlite.Connection, data: dict):
     await db.commit()
 
 
+async def delete_missing_libraries(db: aiosqlite.Connection, server_number: int | None, found: list[str]) -> None:
+    """Forget those that a server no longer has, given all it has now, at least one.
+
+    One without a server is from before it was stored. The prefix tells whether it can be from this one."""
+    rows = await db.execute_fetchall(
+        "SELECT emby_library_id FROM libraries WHERE server_id IS NULL OR server_id = ?", [server_number])
+    gone = [(i,) for (i,) in rows if i not in found and is_same_server(i, found[0])]
+    await db.executemany("DELETE FROM libraries WHERE emby_library_id = ?", gone)
+    await db.commit()
+
+
 async def get_all_libraries(db: aiosqlite.Connection, scope: PlayScope) -> list[dict]:
     """Those on the servers someone may see, or on the chosen one."""
     # Their number too, because servers from before the update can share IDs without a prefix

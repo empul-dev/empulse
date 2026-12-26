@@ -276,6 +276,7 @@ async def get_watched_item_keys(
         "series_ids": item_ids,
         "series_names": item_names,
         "names_with_year": {(row["item_name"], row["year"]) for row in rows if row["item_name"] and row["year"]},
+        "names_without_year": {row["item_name"] for row in rows if row["item_name"] and not row["year"]},
     }
 
 

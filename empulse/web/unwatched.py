@@ -1,6 +1,6 @@
 import logging
+import unicodedata
 from itertools import chain
-import re
 from urllib.parse import quote
 
 from fastapi import HTTPException, Request
@@ -41,7 +41,12 @@ def _normalize_sort(sort: str) -> str:
 
 
 def _canonical_name(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", (value or "").casefold())
+    """Letters and digits of any script, or everything if there are none, as in "!!!"."""
+    name = unicodedata.normalize("NFKC", (value or "").casefold())
+    if not any(c.isalnum() for c in name):
+        return name
+    # In some scripts, vowels are marks
+    return "".join(c for c in name if c.isalnum() or unicodedata.category(c)[0] == "M")
 
 
 def _item_signature(name: str, year: object, premiered: str, catalog_type: str) -> tuple[str, object, str, str]:
@@ -163,19 +168,24 @@ async def fetch_unwatched_items(
     library_scope = await _load_library_scope(db, scope, normalized_library_id)
 
     watched_ids: set[str] = set()
-    watched_names: set[tuple] = set()  # with the type, and across catalogs songs also with their year
+    watched_names: set[tuple] = set()  # with the type, movies and across catalogs songs also with their year
     several_servers = has_several_servers(request)
     for catalog_type, history_item_type in (("Movie", "Movie"), ("Series", "Episode"), ("Audio", "Audio")):
         if library_scope["history_item_type"] not in ("", history_item_type):
             continue
         watched = await stats_db.get_watched_item_keys(db, scope, history_item_type)
         watched_ids.update(watched["series_ids"])
-        if not several_servers or catalog_type == "Series":
+        if catalog_type == "Movie":
+            if not several_servers:
+                for name, year in watched["names_with_year"]:
+                    # A remake has another year. None is for a movie whose year Emby does not know.
+                    watched_names.update((catalog_type, _canonical_name(name), y) for y in (year, None))
+                watched_names.update((catalog_type, _canonical_name(name)) for name in watched["names_without_year"])
+        elif not several_servers or catalog_type == "Series":
             watched_names.update((catalog_type, _canonical_name(name)) for name in watched["series_names"])
-        elif catalog_type == "Audio":
+        else:
             watched_names.update(
                 (catalog_type, _canonical_name(name), year) for name, year in watched["names_with_year"]
-                if _canonical_name(name)
             )
 
     matched_by_key: dict[tuple[str, object, str, str], dict] = {}

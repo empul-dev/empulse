@@ -12,7 +12,7 @@ from collections.abc import Callable
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from empulse.web.servers import SERVER_COOKIE, choosable_servers, client_for, client_for_server, clients_for, connections_of
 from empulse.app import templates
 from empulse.config import settings
@@ -205,7 +205,7 @@ async def stats_cards(
         return await _stats_cards(request, scope, period, metric)
     except Exception:
         logger.exception("stats-cards error")
-        return '<p class="empty-state">An internal error occurred.</p>'
+        return HTMLResponse('<p class="empty-state">An internal error occurred.</p>')
 
 
 async def _stats_cards(request: Request, scope: PlayScope, period: Period, metric: str):
@@ -347,7 +347,7 @@ async def history_detail(request: Request, history_id: int, scope: PlayScope = D
     if (forbidden := require_self_or_admin(request, scope, (row or {}).get("user_id") or "")) is not None:
         return forbidden
     if not row:
-        return '<p class="empty-state">Record not found</p>'
+        return HTMLResponse('<p class="empty-state">Record not found</p>')
 
     record = HistoryRecord(**row)
     try:
@@ -1098,9 +1098,6 @@ async def set_user_enabled(request: Request, user_id: str):
     await users_db.set_user_enabled(db, user_id, enabled)
     # If disabling, revoke all active login sessions for this user
     if not enabled:
-        await db.execute(
-            "UPDATE login_sessions SET revoked = 1 WHERE emby_user_id = ? AND revoked = 0",
-            [user_id],
-        )
+        await users_db.revoke_sessions(db, [user_id])
         await db.commit()
     return JSONResponse({"status": "updated", "enabled": enabled})

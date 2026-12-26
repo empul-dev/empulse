@@ -137,6 +137,15 @@ class EmbyUser(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class EmbyLogin(BaseModel):
+    """The answer to a name and password that are right."""
+
+    user: EmbyUser = Field(alias="User")
+    server_id: str | None = Field(alias="ServerId", default=None)
+
+    model_config = {"populate_by_name": True}
+
+
 class EmbyLibrary(BaseModel):
     id: str = Field(alias="Id", default="")
     name: str = Field(alias="Name", default="")

@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 import httpx
 from empulse.config import settings
 from empulse.emby.models import (
-    EmbyLibrary, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
+    EmbyLibrary, EmbyLogin, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
     PlaybackReportingAnswer, PlaybackReportingRow,
 )
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
@@ -546,7 +546,8 @@ class EmbyClient:
         """Authenticate a user against Emby via AuthenticateByName.
 
         Returns {"user_id": ..., "username": ..., "is_admin": bool, "server_id": ...} on success,
-        None for bad credentials. Raises httpx exceptions on network/timeout errors.
+        None for bad credentials. Raises httpx exceptions on network/timeout errors, and ValueError if
+        the answer is not from Emby, such as the error page of a proxy.
         """
         await self._refuse_other_server()
         auth_header = (
@@ -561,15 +562,17 @@ class EmbyClient:
         if r.status_code == 401:
             return None
         r.raise_for_status()
-        data = r.json()
-        user = data["User"]
+        login = EmbyLogin.model_validate(r.json())
+        user = login.user
+        if not user.id:
+            raise ValueError("Emby did not send the ID of the user")
         # Asked each time, because the user is stored under the ID with the prefix
-        known = await self.recognise(user["Id"])
+        known = await self.recognise(user.id)
         return {
-            "user_id": known.add_prefix(user["Id"]),
-            "username": user["Name"],
-            "is_admin": bool(user.get("Policy", {}).get("IsAdministrator", False)),
-            "server_id": self.server_id if self.pinned else user.get("ServerId") or data.get("ServerId"),
+            "user_id": known.add_prefix(user.id),
+            "username": user.name,
+            "is_admin": user.policy is not None and user.policy.is_administrator,
+            "server_id": self.server_id if self.pinned else user.server_id or login.server_id,
         }
 
     async def stop_session(self, session_id: str) -> bool:

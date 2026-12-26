@@ -38,6 +38,13 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
     await db.commit()
 
 
+async def revoke_sessions(db: aiosqlite.Connection, user_ids: list[str], role: str | None = None) -> None:
+    """Log these users out, or only where they are signed in with this role. Does not commit."""
+    await db.executemany(
+        "UPDATE login_sessions SET revoked = 1 WHERE revoked = 0 AND emby_user_id = ? AND role = COALESCE(?, role)",
+        [(user_id, role) for user_id in user_ids])
+
+
 async def mark_and_log_out_removed_users(
     db: aiosqlite.Connection, emby_users: list[EmbyUser], *,
     pinned_server: str | None = None, may_be_copy: bool = False,
@@ -99,8 +106,7 @@ async def mark_and_log_out_removed_users(
     await db.executemany(
         "UPDATE users SET is_missing = ? WHERE emby_user_id = ? AND is_missing IS NOT ?",
         [(is_missing, i, is_missing) for is_missing, ids in enumerate((found, missing)) for i in ids])
-    await db.executemany(
-        "UPDATE login_sessions SET revoked = 1 WHERE revoked = 0 AND emby_user_id = ?", [(i,) for i in missing])
+    await revoke_sessions(db, missing)
     await db.commit()
     return True
 
@@ -125,8 +131,7 @@ async def mark_as_removed(db: aiosqlite.Connection, user_ids: list[str], server_
         "UPDATE users SET presence = 'removed', server_id = ? WHERE server_id IS NULL AND emby_user_id = ?",
         [(server_id, user_id) for user_id in user_ids],
     )
-    await db.executemany(
-        "UPDATE login_sessions SET revoked = 1 WHERE revoked = 0 AND emby_user_id = ?", [(i,) for i in user_ids])
+    await revoke_sessions(db, user_ids)
     await db.commit()
 
 

@@ -108,6 +108,11 @@ class SessionPoller:
                     "is_first_server": self.first,
                 })
 
+            # Their signed cookie still says admin. Without a policy, Emby did not say what they are.
+            no_admins = [u.id for u in emby_users if u.policy is not None and not (self.first and u.policy.is_administrator)]
+            await users_db.revoke_sessions(db, no_admins, role="admin")
+            await db.commit()
+
             if self._after_user_sync:
                 await self._after_user_sync()
 
@@ -138,6 +143,9 @@ class SessionPoller:
                     "child_count": child_count,
                     "server_id": lib.server_number,
                 })
+            # Without any, the server is more likely still starting
+            if libs and not (is_pinned and self.client.may_be_copy()):
+                await libraries_db.delete_missing_libraries(db, libs[0].server_number, [lib.id for lib in libs])
 
             self._is_metadata_synced = True
             self._next_metadata_sync = time.monotonic() + METADATA_SYNC_INTERVAL
