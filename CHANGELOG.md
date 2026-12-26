@@ -25,6 +25,8 @@
 - Login: someone who is no longer an admin in Emby is logged out within an hour and can sign in again as a normal user. Before, they stayed an admin until their session ended.
 - Login: `AUTH_PASSWORD` can contain umlauts and other special characters, and also works when Emby breaks off the connection or a proxy answers for it.
 - Libraries that were deleted in Emby disappear from Empulse. The plays stay.
+- History and graphs: a transcoded stream is no longer recorded as "DirectPlay". Emby often reports it like that for the first seconds, and Empulse kept what it saw first. Plays that are already recorded stay as they are.
+- Live updates work in up to 20 open tabs per user. Before, it was five per IP address, which everyone shared behind a reverse proxy.
 - If Emby is down when Empulse starts, users and libraries now appear as soon as it is back. Before, that could take up to an hour.
 
 ## 0.2.26
