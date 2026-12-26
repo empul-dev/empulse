@@ -2,7 +2,6 @@
 {% block title %}Users — Empulse{% endblock %}
 
 {% from "partials/play_time_macros.html" import play_count_label %}
-{% set is_admin = current_user and current_user.role == 'admin' %}
 
 {% macro delete_question(user) -%}
 Delete all data of {{ user.username or "Unknown" }} from Empulse?
@@ -25,12 +24,12 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
 {% block content %}
 <div class="section-header">
     <h2>Users</h2>
-    {% if users and is_admin %}
+    {% if users %}
     <a class="settings-btn settings-btn-primary" href="/reviews">Year in review</a>
     {% endif %}
 </div>
 
-{% if is_admin and server_changed %}
+{% if server_changed %}
 <p>None of the earlier users exist in Emby. Is this another server?</p>
 {% endif %}
 
@@ -43,20 +42,17 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
             {{ sort_header('Total Plays', 'plays') }}
             {{ sort_header('Total Duration', 'duration') }}
             {{ sort_header('Last Seen', 'last_seen') }}
-            {% if is_admin %}
             <th>Login</th>
-            {% endif %}
         </tr>
     </thead>
     <tbody>
         {% for user in users %}
         <tr>
             <td><a href="/users/{{ user.emby_user_id }}">{{ user.username or "Unknown" }}</a>
-                {%- if is_admin and user.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
+                {%- if user.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
             <td>{{ user.total_plays }}</td>
             <td>{{ user.total_duration_display }}</td>
             <td>{{ user.last_seen | fmt_last_seen(display) if user.last_seen else "Never" }}</td>
-            {% if is_admin %}
             <td>
                 {% if user.presence == 'removed' %}
                     <button class="delete-user" data-user-id="{{ user.emby_user_id }}"
@@ -71,7 +67,6 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
                     </button>
                 {% endif %}
             </td>
-            {% endif %}
         </tr>
         {% endfor %}
     </tbody>

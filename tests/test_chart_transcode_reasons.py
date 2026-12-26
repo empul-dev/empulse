@@ -8,6 +8,7 @@ from empulse.db import history as history_db
 from empulse.db import stats as stats_db
 from empulse.period import Period
 from empulse.web.api import chart_transcode_reasons
+from empulse.play_scope import EVERYONE
 
 NOW = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
 PERIOD = Period.last(30, "UTC", now=NOW)
@@ -53,7 +54,7 @@ async def test_multiple_reasons_count_once_each_and_are_humanized(db):
     await play(db, reasons=["AudioCodecNotSupported", "VideoBitrateNotSupported"])
     await play(db, reasons=["AudioCodecNotSupported"])
 
-    data = await stats_db.get_transcode_reasons_by_client(db, PERIOD)
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
 
     assert data["reasons"] == [
         "Audio codec not supported",
@@ -68,7 +69,7 @@ async def test_direct_plays_excluded(db):
     await play(db, play_method="DirectPlay", reasons=["AudioCodecNotSupported"])
     await play(db, play_method="DirectStream", reasons=["ContainerNotSupported"])
 
-    data = await stats_db.get_transcode_reasons_by_client(db, PERIOD)
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
 
     assert data == {"clients": [], "reasons": [], "counts": {}}
 
@@ -93,7 +94,7 @@ async def test_missing_reasons_count_as_unknown(db):
             },
         )
 
-    data = await stats_db.get_transcode_reasons_by_client(db, PERIOD)
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
 
     assert by_client(data) == {"Fire TV": {"Unknown": 5}}
 
@@ -110,7 +111,7 @@ async def test_top_clients_and_reasons_cutoff(db):
             await play(db, client="c0", reasons=[code])
     await play(db, client="c1", reasons=[])
 
-    data = await stats_db.get_transcode_reasons_by_client(db, PERIOD)
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
 
     assert data["clients"] == [f"c{i}" for i in range(8)]
     assert data["reasons"] == [
@@ -140,7 +141,7 @@ async def test_period_bounds(db):
         db, reasons=["AudioCodecNotSupported"], duration_seconds=60
     )  # not counted
 
-    data = await stats_db.get_transcode_reasons_by_client(db, PERIOD)
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
 
     assert by_client(data) == {"Fire TV": {"Audio codec not supported": 1}}
 
@@ -149,7 +150,7 @@ async def test_endpoint_returns_json(db):
     await play(db, client="Emby for Android TV", reasons=["AudioCodecNotSupported"])
 
     with patch("empulse.web.api.get_db", return_value=db):
-        resp = await chart_transcode_reasons(period=PERIOD)
+        resp = await chart_transcode_reasons(EVERYONE, period=PERIOD)
 
     assert resp.status_code == 200
     assert json.loads(resp.body) == {

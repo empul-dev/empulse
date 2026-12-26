@@ -17,10 +17,11 @@ from empulse.database import get_db
 from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.models import UserInfo, HistoryRecord
 from empulse.period import Period
+from empulse.play_scope import PlayScope
 from empulse.web.auth import (
     create_session_token, hash_token, COOKIE_NAME, SESSION_MAX_AGE,
 )
-from empulse.web.deps import admin_only, display_tz, require_self_or_admin
+from empulse.web.deps import admin_only, display_tz, get_scope, require_self_or_admin
 from empulse.web.review import review_banner
 
 logger = logging.getLogger("empulse.router")
@@ -36,16 +37,16 @@ async def dashboard(request: Request):
 
 
 @router.get("/history")
-async def history_page(request: Request):
-    db = get_db()
-    all_users = await users_db.get_all_users(db)
+async def history_page(request: Request, scope: PlayScope = Depends(get_scope)):
+    # For the filter, which someone who only sees their own plays does not get
+    all_users = await users_db.get_all_users(get_db()) if scope.is_everyone else []
     user_list = [UserInfo(**u) for u in all_users]
     return templates.TemplateResponse(request, "history.html", {
         "active": "history", "users": user_list,
     })
 
 
-@router.get("/users")
+@router.get("/users", dependencies=[Depends(admin_only)])
 async def users_page(request: Request, sort_by: str = "plays", sort_order: str = "desc"):
     if sort_by not in users_db.USER_SORT_COLUMNS:
         sort_by = "plays"
@@ -121,12 +122,12 @@ async def _load_item(request: Request, item_id: str, ask_emby: bool = True) -> t
     return await cache.get_item(item_id), status
 
 
-async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> dict:
+async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool, name: str) -> dict:
     """Rebuild basic metadata from the latest matching play, or {} if there is none."""
     if as_series and name:
-        rec = await history_db.get_latest_play_of_series(db, name)
+        rec = await history_db.get_latest_play_of_series(db, scope, name)
     else:
-        rec = await history_db.get_latest_play_of_item(db, item_id)
+        rec = await history_db.get_latest_play_of_item(db, scope, item_id)
     if not rec:
         return {}
     item = {
@@ -162,7 +163,9 @@ async def _item_from_history(db, item_id: str, as_series: bool, name: str) -> di
 
 
 @router.get("/item/{item_id}")
-async def item_detail(request: Request, item_id: str, type: str = "", name: str = ""):
+async def item_detail(
+    request: Request, item_id: str, type: str = "", name: str = "", scope: PlayScope = Depends(get_scope)
+):
     db = get_db()
     as_series = type == "series"
     if name:
@@ -172,7 +175,7 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
     item_data, status = await _load_item(request, item_id)
     from_history = not item_data
     if from_history:
-        item_data = await _item_from_history(db, item_id, as_series, name)
+        item_data = await _item_from_history(db, scope, item_id, as_series, name)
 
     if as_series:
         # The given ID can be an episode's, or one that only history can map to its series
@@ -210,11 +213,11 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
     backdrop_id = series_id if is_series and series_id else item_id
 
     if is_series and series_name:
-        global_stats = await stats_db.get_series_stats(db, series_name, display_tz(request))
-        user_stats = await stats_db.get_series_user_stats(db, series_name)
+        play_stats = await stats_db.get_series_stats(db, scope, series_name, display_tz(request))
+        user_stats = await stats_db.get_series_user_stats(db, scope, series_name) if scope.is_everyone else []
     else:
-        global_stats = await stats_db.get_item_stats(db, item_id, display_tz(request))
-        user_stats = await stats_db.get_item_user_stats(db, item_id)
+        play_stats = await stats_db.get_item_stats(db, scope, item_id, display_tz(request))
+        user_stats = await stats_db.get_item_user_stats(db, scope, item_id) if scope.is_everyone else []
 
     # Extract metadata
     people = item_data.get("People", [])
@@ -287,7 +290,7 @@ async def item_detail(request: Request, item_id: str, type: str = "", name: str 
         "external_urls": external_urls,
         "imdb_id": imdb_id,
         "tmdb_url": tmdb_url,
-        "global_stats": global_stats,
+        "play_stats": play_stats,
         "user_stats": user_stats,
     })
 
@@ -344,14 +347,16 @@ async def unwatched_page(
 
 
 @router.get("/libraries/{item_type}")
-async def library_detail(request: Request, item_type: str):
+async def library_detail(request: Request, item_type: str, scope: PlayScope = Depends(get_scope)):
     db = get_db()
     type_labels = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
     label = type_labels.get(item_type, item_type)
     tz = display_tz(request)
-    lib_stats = await stats_db.get_library_stats(db, item_type, tz)
-    top_items = await stats_db.get_library_top_items(db, item_type, Period.last(30, tz), limit=10)
-    top_users = await stats_db.get_library_top_users(db, item_type, Period.last(30, tz), limit=10)
+    lib_stats = await stats_db.get_library_stats(db, scope, item_type, tz)
+    top_items = await stats_db.get_library_top_items(db, scope, item_type, Period.last(30, tz), limit=10)
+    top_users = []
+    if scope.is_everyone:
+        top_users = await stats_db.get_library_top_users(db, scope, item_type, Period.last(30, tz), limit=10)
     return templates.TemplateResponse(request, "library.html", {
         "active": "libraries",
         "item_type": item_type, "label": label,

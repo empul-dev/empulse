@@ -42,7 +42,7 @@ You need Docker and an API key from Emby. Create the key in Emby under "Settings
 3. Run `docker compose up -d` and open [http://localhost:8189](http://localhost:8189).
 4. Sign in with your Emby admin account. To let other users in, enable them under "Users".
 
-This example publishes the dashboard on the Docker host's loopback interface. Empulse starts collecting playback history once it connects to Emby. Viewers can see the dashboard and graphs, and can open their own playback history.
+This example publishes the dashboard on the Docker host's loopback interface. Empulse starts collecting playback history once it connects to Emby. Users who are not admins see only their own streams, history and statistics.
 
 ## Update
 

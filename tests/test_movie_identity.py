@@ -6,6 +6,7 @@ from empulse.emby.client import EmbyClient
 from empulse.movie_identity import MovieIdentitySync, resolve_identities
 from empulse.period import Period
 from empulse.web import router as router_mod
+from empulse.play_scope import EVERYONE
 from tests.test_web import client  # noqa: F401
 
 MIN = 60 * 10_000_000
@@ -267,7 +268,7 @@ async def test_sync_groups_old_plays_without_touching_history(db):
     assert await sync.sync() == 3
     assert await sync.sync() == 0  # nothing left to write
     assert await history_rows(db) == before
-    assert (await stats_db.get_item_stats(db, "1"))["all_time"] == {"plays": 3, "duration": 10800}
+    assert (await stats_db.get_item_stats(db, EVERYONE, "1"))["all_time"] == {"plays": 3, "duration": 10800}
 
 
 async def test_alternate_version_missing_from_the_listing_is_looked_up(db):
@@ -339,35 +340,35 @@ def period(monkeypatch):
 
 
 async def test_rankings_count_a_movie_once(grouped, period):
-    watched = await stats_db.get_most_watched_movies(grouped, period)
+    watched = await stats_db.get_most_watched_movies(grouped, EVERYONE, period)
     assert [(m["item_id"], m["plays"], m["users"], m["total_duration"]) for m in watched] == [
         ("2", 3, 2, 10800), ("30", 2, 1, 7200)]
-    popular = await stats_db.get_most_popular_movies(grouped, period)
+    popular = await stats_db.get_most_popular_movies(grouped, EVERYONE, period)
     assert [(m["item_id"], m["users"], m["plays"]) for m in popular] == [("2", 2, 3), ("30", 1, 2)]
-    top = await stats_db.get_library_top_items(grouped, "Movie", period)
+    top = await stats_db.get_library_top_items(grouped, EVERYONE, "Movie", period)
     assert [(m["poster_id"], m["plays"]) for m in top] == [("2", 3), ("30", 2)]
     mine = await stats_db.get_user_most_watched(grouped, "u1", period)
     assert {(m["title"], m["poster_id"], m["plays"]) for m in mine} == {("Film", "1", 2), ("Other", "30", 2)}
-    assert (await stats_db.get_period_comparison(grouped, period))["current"]["unique_items"] == 2
+    assert (await stats_db.get_period_comparison(grouped, EVERYONE, period))["current"]["unique_items"] == 2
 
 
 @pytest.mark.parametrize("item_id", ["1", "2", "9"])
 async def test_every_version_shows_all_plays(grouped, item_id):
-    assert (await stats_db.get_item_stats(grouped, item_id))["all_time"]["plays"] == 3
-    users = await stats_db.get_item_user_stats(grouped, item_id)
+    assert (await stats_db.get_item_stats(grouped, EVERYONE, item_id))["all_time"]["plays"] == 3
+    users = await stats_db.get_item_user_stats(grouped, EVERYONE, item_id)
     assert [(u["user_id"], u["plays"]) for u in users] == [("u1", 2), ("u2", 1)]
 
 
 async def test_totals_do_not_change_by_grouping(grouped):
-    assert await stats_db.get_total_plays(grouped) == 5
-    assert await stats_db.get_total_duration(grouped) == 5 * 3600
+    assert await stats_db.get_total_plays(grouped, EVERYONE) == 5
+    assert await stats_db.get_total_duration(grouped, EVERYONE) == 5 * 3600
 
 
 async def test_movies_not_identified_yet_count_by_item_id(db, period):
     await add_play(db, "1")
     await add_play(db, "2")
-    assert len(await stats_db.get_most_watched_movies(db, period)) == 2
-    assert (await stats_db.get_item_stats(db, "1"))["all_time"]["plays"] == 1
+    assert len(await stats_db.get_most_watched_movies(db, EVERYONE, period)) == 2
+    assert (await stats_db.get_item_stats(db, EVERYONE, "1"))["all_time"]["plays"] == 1
 
 
 async def test_series_and_music_are_not_affected(db, period):
@@ -384,22 +385,22 @@ async def test_plays_of_two_movies_under_one_id_are_counted_apart(db, period):
     await add_play(db, "1", item_name="Old", year=1990, runtime_ticks=90 * MIN)
     await add_play(db, "1", day=2)
     await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5")]), lambda: db).sync()
-    watched = await stats_db.get_most_watched_movies(db, period)
+    watched = await stats_db.get_most_watched_movies(db, EVERYONE, period)
     assert {(m["item_name"], m["plays"]) for m in watched} == {("Film", 1), ("Old", 1)}
-    assert (await stats_db.get_item_stats(db, "1"))["all_time"]["plays"] == 1
+    assert (await stats_db.get_item_stats(db, EVERYONE, "1"))["all_time"]["plays"] == 1
 
 
 async def test_id_that_is_no_longer_a_movie_shows_its_own_plays(db):
     await MovieIdentitySync(FakeEmby([movie("5", Tmdb="5")]), lambda: db).sync()
     await MovieIdentitySync(FakeEmby([movie("1", name="Other", Tmdb="6")]), lambda: db).sync()
     await add_play(db, "5", item_type="Video", item_name="Clip")
-    assert (await stats_db.get_item_stats(db, "5"))["all_time"]["plays"] == 1
+    assert (await stats_db.get_item_stats(db, EVERYONE, "5"))["all_time"]["plays"] == 1
 
 
 async def test_movie_never_played_shows_plays_of_its_other_version(db):
     await add_play(db, "1")
     await MovieIdentitySync(FakeEmby([movie("1", Tmdb="5"), movie("2", Tmdb="5")]), lambda: db).sync()
-    assert (await stats_db.get_item_stats(db, "2"))["all_time"]["plays"] == 1
+    assert (await stats_db.get_item_stats(db, EVERYONE, "2"))["all_time"]["plays"] == 1
 
 
 # --- Item page ---

@@ -1,6 +1,7 @@
 import aiosqlite
 
 from empulse.db.cached import cached
+from empulse.play_scope import PlayScope
 
 
 HISTORY_COLUMNS = frozenset({
@@ -75,21 +76,18 @@ SORTABLE_COLUMNS = {
 
 async def get_history(
     db: aiosqlite.Connection,
+    scope: PlayScope,
     limit: int = 50,
     offset: int = 0,
-    user_id: str | None = None,
     item_type: str | None = None,
     play_method: str | None = None,
     search: str | None = None,
     sort_by: str = "date",
     sort_order: str = "desc",
 ) -> list[dict]:
-    query = "SELECT * FROM current_history WHERE 1=1"
-    params: list = []
+    query = f"SELECT * FROM current_history WHERE 1=1{scope.sql}"
+    params: list = [*scope.params]
 
-    if user_id:
-        query += " AND user_id = ?"
-        params.append(user_id)
     if item_type:
         query += " AND item_type = ?"
         params.append(item_type)
@@ -116,18 +114,15 @@ async def get_history(
 @cached
 async def get_history_count(
     db: aiosqlite.Connection,
-    user_id: str | None = None,
+    scope: PlayScope,
     item_type: str | None = None,
     play_method: str | None = None,
     search: str | None = None,
 ) -> int:
     # Only a search reads the current series name
-    query = f"SELECT COUNT(*) FROM {'current_history' if search else 'history'} WHERE 1=1"
-    params: list = []
+    query = f"SELECT COUNT(*) FROM {'current_history' if search else 'history'} WHERE 1=1{scope.sql}"
+    params: list = [*scope.params]
 
-    if user_id:
-        query += " AND user_id = ?"
-        params.append(user_id)
     if item_type:
         query += " AND item_type = ?"
         params.append(item_type)
@@ -204,17 +199,23 @@ async def delete_history(db: aiosqlite.Connection, history_id: int) -> bool:
     return cursor.rowcount > 0
 
 
-async def get_latest_play_of_item(db: aiosqlite.Connection, item_id: str) -> dict | None:
+async def get_latest_play_of_item(
+    db: aiosqlite.Connection, scope: PlayScope, item_id: str
+) -> dict | None:
     cursor = await db.execute(
-        "SELECT * FROM current_history WHERE item_id = ? ORDER BY started_at DESC LIMIT 1", [item_id]
+        f"SELECT * FROM current_history WHERE item_id = ?{scope.sql} ORDER BY started_at DESC LIMIT 1",
+        [item_id, *scope.params],
     )
     row = await cursor.fetchone()
     return dict(row) if row else None
 
 
-async def get_latest_play_of_series(db: aiosqlite.Connection, series_name: str) -> dict | None:
+async def get_latest_play_of_series(
+    db: aiosqlite.Connection, scope: PlayScope, series_name: str
+) -> dict | None:
     cursor = await db.execute(
-        "SELECT * FROM current_history WHERE series_name = ? ORDER BY started_at DESC LIMIT 1", [series_name]
+        f"SELECT * FROM current_history WHERE series_name = ?{scope.sql} ORDER BY started_at DESC LIMIT 1",
+        [series_name, *scope.params],
     )
     row = await cursor.fetchone()
     return dict(row) if row else None

@@ -13,7 +13,7 @@
         <div class="period-label">{{ lbl }}</div>
         <div class="big-num">{{ s.get("plays", 0) }}</div>
         <div class="stat-detail">plays</div>
-        <div class="stat-detail">{{ (s.get("duration", 0) / 3600)|round(1) }}h · {{ s.get("users", 0) }} users</div>
+        <div class="stat-detail">{{ (s.get("duration", 0) / 3600)|round(1) }}h{% if current_user.role == 'admin' %} · {{ s.get("users", 0) }} users{% endif %}</div>
     </div>
     {% endfor %}
 </div>
@@ -42,7 +42,7 @@
     <div class="user-watched-item">
         <img src="/api/img/{{ item.poster_id }}" alt="{{ item.title }}" loading="lazy">
         <div class="watched-title" title="{{ item.title }}">{{ item.title }}</div>
-        <div class="watched-plays">{{ item.plays }} plays · {{ item.users }} users</div>
+        <div class="watched-plays">{{ item.plays }} plays{% if current_user.role == 'admin' %} · {{ item.users }} users{% endif %}</div>
     </div>
     {% endfor %}
 </div>

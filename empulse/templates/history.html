@@ -7,6 +7,7 @@
 </div>
 
 <div class="history-toolbar" id="history-filters">
+    {% if current_user.role == 'admin' %}
     <div class="history-toolbar-group">
         <select name="user_id" class="filter-select"
                 hx-get="/api/history-table"
@@ -19,6 +20,7 @@
             {% endfor %}
         </select>
     </div>
+    {% endif %}
 
     <div class="history-toolbar-group filter-buttons">
         <button class="filter-btn active" data-filter="item_type" data-value=""
@@ -84,11 +86,11 @@
 function exportHistory(format) {
     var params = new URLSearchParams();
     params.set('format', format);
-    var uid = document.querySelector('#history-filters select[name="user_id"]').value;
+    var user = document.querySelector('#history-filters select[name="user_id"]');
     var itype = document.querySelector('#history-filters input[name="item_type"]').value;
     var pm = document.querySelector('#history-filters input[name="play_method"]').value;
     var s = document.querySelector('#history-filters input[name="search"]').value;
-    if (uid) params.set('user_id', uid);
+    if (user && user.value) params.set('user_id', user.value);
     if (itype) params.set('item_type', itype);
     if (pm) params.set('play_method', pm);
     if (s) params.set('search', s);
