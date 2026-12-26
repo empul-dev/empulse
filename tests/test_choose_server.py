@@ -82,8 +82,12 @@ async def test_every_answer_is_only_about_the_chosen_server(embys, two, monkeypa
         await add_plays()
         urls = [url for url in own_data.urls(admin.app) if not url.startswith(NOT_NARROWED)]
 
+        async def ask(url):
+            # The nonce is random, so it can contain "s2-"
+            return re.sub(r'nonce="[^"]*"', "", SELECTOR.sub("", (await admin.get(url)).text))
+
         async def ask_all():
-            return {url: SELECTOR.sub("", (await admin.get(url)).text) for url in urls}
+            return {url: await ask(url) for url in urls}
 
         everything = await ask_all()  # fills every cache
         await choose(admin, f"Cinema {name}")
@@ -99,7 +103,7 @@ async def test_every_answer_is_only_about_the_chosen_server(embys, two, monkeypa
 
         await choose(admin, "All servers")
         for url in ("/api/export/history", "/libraries", "/users"):
-            assert SELECTOR.sub("", (await admin.get(url)).text).count("s2-") == everything[url].count("s2-"), url
+            assert (await ask(url)).count("s2-") == everything[url].count("s2-"), url
 
 
 async def test_pages_of_one_title_or_user_ignore_the_choice(two):  # noqa: F811
