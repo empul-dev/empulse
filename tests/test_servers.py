@@ -405,7 +405,7 @@ async def test_legacy_user_keeps_unprefixed_ids_in_either_order(db, order):
     servers = {}
     for name in order:
         servers[name] = await servers_db.recognise(
-            db, name, answers("ann" if name == "A" else "zoe"), connected=set(order)
+            db, name, answers("ann" if name == "A" else "zoe"), others=servers_db.OtherServers(frozenset(set(order)))
         )
     assert servers["A"].id_prefix == ""
     assert servers["B"].id_prefix
@@ -413,9 +413,9 @@ async def test_legacy_user_keeps_unprefixed_ids_in_either_order(db, order):
 
 async def test_two_reinstalled_clones_cannot_claim_each_others_history(db):
     for name in "AB":
-        server = await servers_db.recognise(db, name, answers("ann"), connected={"A", "B"})
+        server = await servers_db.recognise(db, name, answers("ann"), others=servers_db.OtherServers(frozenset({"A", "B"})))
         await add_user(db, server.add_prefix("ann"), name)
     with pytest.raises(UnknownServerError, match="multiple"):
-        await servers_db.recognise(db, "C", answers("ann"), connected={"C", "D"})
+        await servers_db.recognise(db, "C", answers("ann"), others=servers_db.OtherServers(frozenset({"C", "D"})))
     assert await servers_db.recognise(db, "A", answers()) == KnownServer(1, "")
     assert await servers_db.recognise(db, "B", answers()) == KnownServer(2, "s2-")

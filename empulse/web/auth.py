@@ -175,7 +175,7 @@ ADMIN_PREFIXES = (
     "/settings",
     "/api/backup",
     "/api/restore",
-    "/api/test-connection",
+    "/api/servers",
     "/api/update-check",
     "/api/play-time",
     "/reviews",

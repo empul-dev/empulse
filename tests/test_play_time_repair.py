@@ -180,7 +180,7 @@ class TestRepair:
         await add_play(live, elapsed=210, counted=7500)
         await repair.repair()
         [kept] = repair_backups(tmp_path)
-        assert "2099" not in kept.name
+        assert not kept.name.startswith("repair-2099")
 
     async def test_no_backup_no_repair(self, live, repair, monkeypatch):
         await add_play(live, elapsed=210, counted=7500)

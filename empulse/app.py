@@ -2,7 +2,6 @@ import asyncio
 import logging
 import secrets
 from contextlib import asynccontextmanager
-from functools import partial
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -52,10 +51,9 @@ class EmpulseTemplates(Jinja2Templates):
         context = dict(context or {})
         context.setdefault("request", request)
         if request:
-            context["server_suffix"] = {
-                number: f" · {client.server_name}"
-                for number, client in getattr(request.app.state, "server_clients", {}).items()
-            }
+            connections = getattr(request.app.state, "connections", None)
+            names = connections.names if connections else {}
+            context["server_suffix"] = {number: f" · {name}" for number, name in names.items()} if len(names) > 1 else {}
             if not context.get("current_user"):
                 context["current_user"] = getattr(request.state, "user", None)
             if not context.get("csp_nonce"):
@@ -129,36 +127,26 @@ async def _lifespan(app: FastAPI):
     await db.commit()
     logger.info("All login sessions cleared on startup")
 
-    # Create EmbyClient for auth even without api_key (needs emby_url)
-    from empulse.db.servers import recognise
-    from empulse.emby.client import EmbyClient
-
     from empulse.activity.session_state import AllSessions, SessionStateTracker
+    from empulse.connections import Connections
+    from empulse.returning_server import ReturningServer
 
-    connected: set[str] = set()
-    clients = [EmbyClient(config, partial(recognise, db, connected=connected)) for config in servers]
-    auth_emby_client = app.state.emby_client = clients[0]
     trackers = [SessionStateTracker() for _ in servers]
     state_tracker = AllSessions(trackers) if multiple else trackers[0]
-    app.state.server_clients = {}
-    if multiple:
-        # Assign prefixes in order on a fresh database, before any background work uses IDs.
-        try:
-            identities = await asyncio.gather(*(client.public_info() for client in clients))
-            connected.update(info.server_id for info in identities)
-            prefixes = set()
-            for client, info in zip(clients, identities):
-                known = await client.recognise(info=info)
-                if known.number in app.state.server_clients:
-                    raise RuntimeError(f"Duplicate Emby server ID: {client.server_id}")
-                if known.id_prefix in prefixes:
-                    raise RuntimeError("Two earlier Emby servers share unprefixed IDs. Cannot connect both safely.")
-                prefixes.add(known.id_prefix)
-                client.pinned = True
-                app.state.server_clients[known.number] = client
-        except BaseException:
-            await asyncio.gather(*(client.close() for client in clients))
-            raise
+    if settings.db_path == ":memory:":
+        connections = Connections(servers, get_db)
+    else:
+        returning = ReturningServer(Path(settings.db_path), settings.secret_key, state_tracker)
+        connections = Connections(servers, get_db, returning.give_prefix)
+    app.state.connections = connections
+    clients = connections.clients
+    # Also without an API key, because logins need it
+    auth_emby_client = app.state.emby_client = clients[0]
+    try:
+        await connections.start()
+    except BaseException:
+        await connections.close()
+        raise
 
     if settings.db_path != ":memory:":
         from empulse.play_time_repair import PlayTimeRepair
@@ -173,7 +161,7 @@ async def _lifespan(app: FastAPI):
         )
         app.state.removed_users = RemovedUsers(
             Path(settings.db_path), settings.secret_key, state_tracker, auth_emby_client,
-            servers={client.server_id: client for client in clients} if multiple else None,
+            client_of=connections.client_of if multiple else None,
         )
 
     if not settings.auth_password and not server.api_key:
@@ -206,7 +194,10 @@ async def _lifespan(app: FastAPI):
             app.state.state_tracker = state_tracker
             for config, client, tracker in zip(servers, clients, trackers):
                 processor = ActivityProcessor(tracker, get_db)
-                poller = SessionPoller(client, processor, ws_manager, first=client is auth_emby_client)
+                poller = SessionPoller(
+                    client, processor, ws_manager, first=client is auth_emby_client,
+                    after_user_sync=connections.mark_users_on_no_server if multiple else None,
+                )
                 emby_ws = EmbyWebSocket(poller, config)
                 tasks.append(asyncio.create_task(poller.run()))
                 tasks.append(asyncio.create_task(emby_ws.run()))
@@ -228,7 +219,7 @@ async def _lifespan(app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await asyncio.gather(*(client.close() for client in clients))
+        await connections.close()
         logger.info("Shutdown complete")
 
 

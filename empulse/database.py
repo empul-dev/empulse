@@ -135,7 +135,11 @@ CREATE INDEX IF NOT EXISTS idx_history_item_id ON history(item_id);
 CREATE TABLE IF NOT EXISTS servers (
     id INTEGER PRIMARY KEY,
     emby_id TEXT UNIQUE NOT NULL,
-    id_prefix TEXT NOT NULL
+    id_prefix TEXT NOT NULL,
+    -- As Emby last reported them, for when it does not answer
+    name TEXT,
+    version TEXT,
+    address TEXT
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -145,6 +149,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin INTEGER DEFAULT 0,
     enabled INTEGER DEFAULT 0,
     presence TEXT NOT NULL DEFAULT 'present',
+    was_removed INTEGER NOT NULL DEFAULT 0,  -- before their server was disconnected
     server_id TEXT,  -- servers.emby_id
     thumb_url TEXT,
     last_seen TEXT,
@@ -376,6 +381,9 @@ async def _migrate(db: aiosqlite.Connection):
     if "server_id" not in user_cols:
         await db.execute("ALTER TABLE users ADD COLUMN server_id TEXT")
         logger.info("Migration: added server_id column to users")
+    if "was_removed" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN was_removed INTEGER NOT NULL DEFAULT 0")
+        logger.info("Migration: added was_removed column to users")
 
     if "pause_events" not in cols:
         await db.execute(
@@ -396,6 +404,10 @@ async def _migrate(db: aiosqlite.Connection):
     if "server_id" not in lib_cols:
         await db.execute("ALTER TABLE libraries ADD COLUMN server_id INTEGER")
         logger.info("Migration: added server_id column to libraries")
+    server_cols = {row[1] for row in await db.execute_fetchall("PRAGMA table_info(servers)")}
+    for column in ("name", "version", "address"):
+        if column not in server_cols:
+            await db.execute(f"ALTER TABLE servers ADD COLUMN {column} TEXT")
     await servers_db.add_earlier_servers(db)
     await servers_db.assign_plays(db)
 

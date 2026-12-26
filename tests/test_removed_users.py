@@ -137,7 +137,8 @@ class TestStatus:
         monkeypatch.setattr(database, "_db", db)
         await add_users(db, "ann", "ben")
         emby = AsyncMock()
-        emby.get_server_info.return_value = {}
+        emby.server_id = "A"
+        emby.get_server_info = AsyncMock(return_value={})
         emby.get_libraries.return_value = []
         emby.get_user_image_url = lambda user_id: ""
         emby.get_users.return_value = on("A", "ann", "cat")

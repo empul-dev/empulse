@@ -2,6 +2,7 @@
 
 import logging
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -19,9 +20,10 @@ class RemovedUsers(SafeWriter):
 
     def __init__(
         self, db_path: Path, secret_key: str, sessions: ActiveSessions,
-        client: EmbyClient, *, servers: dict[str, EmbyClient] | None = None,
+        client: EmbyClient, *, client_of: Callable[[str | None], EmbyClient | None] | None = None,
     ):
-        self._servers = servers
+        """*client_of* finds the connected server of a user, if there are several."""
+        self._client_of = client_of
         super().__init__(db_path, secret_key, sessions)
         self._client = client
 
@@ -36,18 +38,21 @@ class RemovedUsers(SafeWriter):
 
     async def _refresh_presence(self, user_id: str) -> None:
         client = self._client
-        if self._servers:
+        if self._client_of:
             user = await users_db.get_user(get_db(), user_id)
-            if not user or user["server_id"] not in self._servers:
-                raise ChangeError("This user's server cannot be checked. Nothing was deleted.")
-            client = self._servers[user["server_id"]]
+            if user and not user["server_id"]:
+                raise ChangeError("The server of this user is not known. Nothing was deleted.")
+            client = self._client_of(user["server_id"]) if user else None
+            if not client:
+                raise ChangeError("This user's server is not connected. Nothing was deleted.")
         try:
             emby_users = await client.get_users()
         except (httpx.HTTPError, ValueError) as error:
             logger.warning("Could not ask Emby for its users: %s", error)
             emby_users = []
         if not await users_db.mark_and_log_out_removed_users(
-            get_db(), emby_users, pinned_server=client.server_id if self._servers else None
+            get_db(), emby_users, pinned_server=client.server_id if self._client_of else None,
+            may_be_copy=bool(self._client_of) and client.may_be_copy(),
         ):
             raise ChangeError("Emby could not be reached, so nothing was deleted.")
 

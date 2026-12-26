@@ -9,6 +9,8 @@
 - Dashboard: while there are plays to import, admins see them on a timeline that leads to the import. It can be closed.
 - The supplied `docker-compose.yml` now passes `AUTH_PASSWORD` on to Empulse. Before, the password from `.env` had no effect there.
 - Login page: when a proxy in front of Emby answers with an error page instead of a poster, it is left out of the poster wall. Before, the page was kept and served as if it were a poster.
+- Settings: the Emby server is shown with its state and, if it does not work, the reason. The connection test updates it.
+- If Emby is down when Empulse starts, users and libraries now appear as soon as it is back. Before, that could take up to an hour.
 
 ## 0.2.26
 

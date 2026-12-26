@@ -1835,9 +1835,12 @@ table a {
     color: var(--accent);
 }
 
-/* === Connection test === */
-#connection-result .success { color: var(--success); }
-#connection-result .error { color: var(--danger); }
+/* === Emby servers in the settings === */
+.server-state { font-weight: 600; }
+.server-state.connected { color: var(--success); }
+.server-state.unreachable, .server-state.refused { color: var(--danger); }
+.server-state.disconnected, .server-state.unmatched { color: var(--text-secondary); }
+#servers figure { margin: 0; }
 
 /* === Footer === */
 footer.container {
