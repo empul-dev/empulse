@@ -45,7 +45,7 @@ class TestHistoryCRUD:
                 "stopped_at": f"2024-01-0{i+1}T14:00:00",
             })
 
-        rows = await history_db.get_history(db, PlayScope("u1"))
+        rows = await history_db.get_history(db, PlayScope(("u1",)))
         assert len(rows) == 2
 
     @pytest.mark.asyncio

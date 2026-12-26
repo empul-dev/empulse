@@ -19,7 +19,7 @@ from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
-from empulse.models import UserInfo, HistoryRecord
+from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
 from empulse.web.auth import (
@@ -46,7 +46,7 @@ async def dashboard(request: Request, scope: PlayScope = Depends(get_scope)):
 async def history_page(request: Request, scope: PlayScope = Depends(get_scope)):
     # For the filter, which someone who only sees their own plays does not get
     all_users = await users_db.get_all_users(get_db(), scope) if scope.is_everyone else []
-    user_list = [UserInfo(**u) for u in all_users]
+    user_list = [PersonInfo(**u) for u in all_users]
     return templates.TemplateResponse(request, "history.html", {
         "active": "history", "users": user_list,
     })
@@ -62,27 +62,28 @@ async def users_page(
         sort_order = "desc"
     db = get_db()
     all_users = await users_db.get_all_users(db, scope, sort_by, sort_order)
-    user_list = [UserInfo(**u) for u in all_users]
+    user_list = [PersonInfo(**u) for u in all_users]
+    every_user = [user for person in all_users for user in person["users"]]
     # After a return to the earlier server, users of the other one stay, but they came later.
-    first = {u["presence"]: u["id"] for u in sorted(all_users, key=lambda u: u["id"], reverse=True)}
+    first = {u["presence"]: u["id"] for u in sorted(every_user, key=lambda u: u["id"], reverse=True)}
     return templates.TemplateResponse(request, "users.html", {
         # With several servers, the settings show which one is not connected any more
         "server_changed": not has_several_servers(request) and "other_server" in first and first["other_server"] < first.get("present", math.inf),
         "active": "users", "users": user_list,
-        "names_in_emby": {(u.username or "").casefold() for u in user_list if u.presence == "present"},
+        "names_in_emby": {(u["username"] or "").casefold() for u in every_user if u["presence"] == "present"},
         "sort_by": sort_by, "sort_order": sort_order,
     })
 
 
 @router.get("/users/{user_id}")
 async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends(get_full_scope)):
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+    if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     db = get_db()
-    user_data = await users_db.get_user(db, user_id)
+    user_data = await users_db.get_person(db, user_id)
     if not user_data:
         user_data = {"emby_user_id": user_id, "username": "Unknown", "total_plays": 0, "total_duration": 0}
-    user = UserInfo(**user_data)
+    user = PersonInfo(**user_data)
     user_stats = await stats_db.get_user_stats(db, user_id)
     most_watched = await stats_db.get_user_most_watched(
         db, scope, user_id, Period.last(30, display_tz(request)), limit=10
@@ -165,13 +166,15 @@ async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool
         rec = await history_db.get_latest_play_of_item(db, scope, item_id)
     if not rec:
         return {}
+    # The play can be of a linked user whose server is closed to them
+    series_id = rec["series_id"] if scope.may_see(rec["series_id"]) else None
     item = {
-        "Id": (rec.get("series_id") if as_series else None) or item_id,
+        "Id": (series_id if as_series else None) or item_id,
         "Name": (name or rec.get("series_name") or rec.get("item_name") or "Unknown"),
         "Type": "Series" if as_series else (rec.get("item_type") or ""),
         "ProductionYear": rec.get("year"),
         "SeriesName": rec.get("series_name") or "",
-        "SeriesId": rec.get("series_id") or "",
+        "SeriesId": series_id or "",
         "ParentIndexNumber": rec.get("season_number"),
         "IndexNumber": rec.get("episode_number"),
         "RunTimeTicks": rec.get("runtime_ticks") or 0,

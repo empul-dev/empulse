@@ -1,13 +1,14 @@
 {# Helper: poster_id for recently watched items #}
 {% macro rw_poster(item) %}{% if item.item_type == 'Episode' and item.series_id %}{{ item.series_id }}{% else %}{{ item.item_id }}{% endif %}{% endmacro %}
+{% macro image(id) %}{% set id = id | trim %}{% if may_see(id) %}/api/img/{{ id }}{% endif %}{% endmacro %}
 
 <div class="stats-grid">
 
     <!-- Most Watched Movies -->
-    <div class="stat-card" {% if most_watched_movies %}data-bg="/api/img/{{ most_watched_movies[0].item_id }}"{% endif %}>
+    <div class="stat-card" {% if most_watched_movies %}data-bg="{{ image(most_watched_movies[0].item_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_watched_movies %}
-            <img src="/api/img/{{ most_watched_movies[0].item_id }}" alt="{{ most_watched_movies[0].item_name }}" loading="lazy">
+            {% if image(most_watched_movies[0].item_id) %}<img src="{{ image(most_watched_movies[0].item_id) }}" alt="{{ most_watched_movies[0].item_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_watched_movies[0].item_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -18,7 +19,7 @@
             </div>
             <ol class="stat-list">
                 {% for m in most_watched_movies %}
-                <li data-img="/api/img/{{ m.item_id }}" data-title="{{ (m.item_name or '?')[:2] }}" data-href="/item/{{ m.item_id }}">
+                <li data-img="{{ image(m.item_id) }}" data-title="{{ (m.item_name or '?')[:2] }}"{% if may_see(m.item_id) %} data-href="/item/{{ m.item_id }}"{% endif %}>
                     <span class="stat-list-name">{{ m.item_name }}{% if m.year %} ({{ m.year }}){% endif %}</span>
                     <span class="stat-list-value">{{ m.plays if metric == 'plays' else (m.total_duration // 3600) ~ 'h' }}</span>
                 </li>
@@ -30,10 +31,10 @@
 
     {% if most_popular_movies is not none %}
     <!-- Most Popular Movies -->
-    <div class="stat-card" {% if most_popular_movies %}data-bg="/api/img/{{ most_popular_movies[0].item_id }}"{% endif %}>
+    <div class="stat-card" {% if most_popular_movies %}data-bg="{{ image(most_popular_movies[0].item_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_popular_movies %}
-            <img src="/api/img/{{ most_popular_movies[0].item_id }}" alt="{{ most_popular_movies[0].item_name }}" loading="lazy">
+            {% if image(most_popular_movies[0].item_id) %}<img src="{{ image(most_popular_movies[0].item_id) }}" alt="{{ most_popular_movies[0].item_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_popular_movies[0].item_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -44,7 +45,7 @@
             </div>
             <ol class="stat-list">
                 {% for m in most_popular_movies %}
-                <li data-img="/api/img/{{ m.item_id }}" data-title="{{ (m.item_name or '?')[:2] }}" data-href="/item/{{ m.item_id }}">
+                <li data-img="{{ image(m.item_id) }}" data-title="{{ (m.item_name or '?')[:2] }}"{% if may_see(m.item_id) %} data-href="/item/{{ m.item_id }}"{% endif %}>
                     <span class="stat-list-name">{{ m.item_name }}</span>
                     <span class="stat-list-value">{{ m.users }}</span>
                 </li>
@@ -56,10 +57,10 @@
     {% endif %}
 
     <!-- Most Watched TV Shows -->
-    <div class="stat-card" {% if most_watched_shows %}data-bg="/api/img/{{ most_watched_shows[0].poster_id }}"{% endif %}>
+    <div class="stat-card" {% if most_watched_shows %}data-bg="{{ image(most_watched_shows[0].poster_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_watched_shows %}
-            <img src="/api/img/{{ most_watched_shows[0].poster_id }}" alt="{{ most_watched_shows[0].series_name }}" loading="lazy">
+            {% if image(most_watched_shows[0].poster_id) %}<img src="{{ image(most_watched_shows[0].poster_id) }}" alt="{{ most_watched_shows[0].series_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_watched_shows[0].series_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -70,7 +71,7 @@
             </div>
             <ol class="stat-list">
                 {% for s in most_watched_shows %}
-                <li data-img="/api/img/{{ s.poster_id }}" data-title="{{ (s.series_name or '?')[:2] }}" data-href="/item/{{ s.poster_id }}?type=series&name={{ s.series_name | urlencode }}">
+                <li data-img="{{ image(s.poster_id) }}" data-title="{{ (s.series_name or '?')[:2] }}"{% if may_see(s.poster_id) %} data-href="/item/{{ s.poster_id }}?type=series&name={{ s.series_name | urlencode }}"{% endif %}>
                     <span class="stat-list-name">{{ s.series_name }}</span>
                     <span class="stat-list-value">{{ s.plays if metric == 'plays' else (s.total_duration // 3600) ~ 'h' }}</span>
                 </li>
@@ -82,10 +83,10 @@
 
     {% if most_popular_shows is not none %}
     <!-- Most Popular TV Shows -->
-    <div class="stat-card" {% if most_popular_shows %}data-bg="/api/img/{{ most_popular_shows[0].poster_id }}"{% endif %}>
+    <div class="stat-card" {% if most_popular_shows %}data-bg="{{ image(most_popular_shows[0].poster_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_popular_shows %}
-            <img src="/api/img/{{ most_popular_shows[0].poster_id }}" alt="{{ most_popular_shows[0].series_name }}" loading="lazy">
+            {% if image(most_popular_shows[0].poster_id) %}<img src="{{ image(most_popular_shows[0].poster_id) }}" alt="{{ most_popular_shows[0].series_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_popular_shows[0].series_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -96,7 +97,7 @@
             </div>
             <ol class="stat-list">
                 {% for s in most_popular_shows %}
-                <li data-img="/api/img/{{ s.poster_id }}" data-title="{{ (s.series_name or '?')[:2] }}" data-href="/item/{{ s.poster_id }}?type=series&name={{ s.series_name | urlencode }}">
+                <li data-img="{{ image(s.poster_id) }}" data-title="{{ (s.series_name or '?')[:2] }}"{% if may_see(s.poster_id) %} data-href="/item/{{ s.poster_id }}?type=series&name={{ s.series_name | urlencode }}"{% endif %}>
                     <span class="stat-list-name">{{ s.series_name }}</span>
                     <span class="stat-list-value">{{ s.users }}</span>
                 </li>
@@ -108,10 +109,10 @@
     {% endif %}
 
     <!-- Recently Watched -->
-    <div class="stat-card" {% if recently_watched %}data-bg="/api/img/{{ rw_poster(recently_watched[0]) | trim }}"{% endif %}>
+    <div class="stat-card" {% if recently_watched %}data-bg="{{ image(rw_poster(recently_watched[0])) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if recently_watched %}
-            <img src="/api/img/{{ rw_poster(recently_watched[0]) | trim }}" alt="{{ recently_watched[0].display_title }}" loading="lazy">
+            {% if image(rw_poster(recently_watched[0])) %}<img src="{{ image(rw_poster(recently_watched[0])) }}" alt="{{ recently_watched[0].display_title }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (recently_watched[0].display_title or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -122,7 +123,7 @@
             </div>
             <ol class="stat-list">
                 {% for r in recently_watched %}
-                <li data-img="/api/img/{{ rw_poster(r) | trim }}" data-title="{{ (r.display_title or '?')[:2] }}" data-href="/item/{{ r.item_id }}">
+                <li data-img="{{ image(rw_poster(r)) }}" data-title="{{ (r.display_title or '?')[:2] }}"{% if may_see(r.item_id) %} data-href="/item/{{ r.item_id }}"{% endif %}>
                     <span class="stat-list-name">{{ r.display_title }}</span>
                     {% if r.server_id in server_suffix %}<span class="stat-list-value-small">{{ server_suffix[r.server_id] }}</span>{% endif %}
                     {% if current_user.role == 'admin' %}<span class="stat-list-value-small">{{ r.user_name }}</span>{% endif %}

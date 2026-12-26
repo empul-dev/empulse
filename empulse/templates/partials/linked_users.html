@@ -1,0 +1,39 @@
+{% macro names(users) %}{% for u in users %}{{ u.username or "Unknown" }}{{ server_suffix.get(u.server_number, "") }}{{ "" if loop.last else ", " }}{% endfor %}{% endmacro %}
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="linked-list">
+    {% for person in persons %}
+    <div class="linked-person">
+        <span>{{ names(person.users) }}</span>
+        <button type="button" class="settings-btn settings-btn-secondary"
+                hx-delete="/api/linked-users/{{ person.emby_user_id | urlencode }}" hx-target="#linked-users" hx-disabled-elt="this">
+            Unlink
+        </button>
+    </div>
+    {% endfor %}
+
+    {% if suggestions %}
+    <div class="settings-label">Same name</div>
+    {% for same in suggestions %}
+    <form class="linked-suggestion" hx-post="/api/linked-users" hx-target="#linked-users" hx-disabled-elt="find button">
+        {% for u in same %}<input type="hidden" name="user_ids" value="{{ u.emby_user_id }}">{% endfor %}
+        <span>{{ names(same) }}</span>
+        <button type="submit" class="settings-btn settings-btn-secondary">Link</button>
+    </form>
+    {% endfor %}
+    {% endif %}
+
+    {% if users | length > 1 %}
+    <div class="settings-label">Users</div>
+    <form hx-post="/api/linked-users" hx-target="#linked-users" hx-disabled-elt="find button">
+        <div class="linked-choice">
+            {% for u in users %}
+            <label><input type="checkbox" name="user_ids" value="{{ u.emby_user_id }}">{{ names([u]) }}</label>
+            {% endfor %}
+        </div>
+        <div class="settings-actions">
+            <button type="submit" class="settings-btn settings-btn-primary">Link selected</button>
+        </div>
+    </form>
+    {% endif %}
+</div>

@@ -60,6 +60,8 @@ Choose between all servers and a single one in the navigation. A movie or series
 
 The admins of the first server are the admins of Empulse. Everyone else signs in to their own server and sees nothing of the others. If you take a server out of the settings, its plays stay.
 
+If someone has a user on more than one server, link these users under "Settings". They then count as one person and see their plays from all their servers, whichever they sign in to.
+
 ## Import earlier plays
 
 If the Emby plugin [Playback Reporting](https://github.com/faush01/playback_reporting) is installed, Empulse can take over what it recorded before. Open **Settings → Import from Playback Reporting**.

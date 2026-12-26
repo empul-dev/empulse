@@ -12,7 +12,7 @@ from starlette.responses import Response
 
 from empulse.app import templates
 from empulse.database import get_db
-from empulse.db import libraries as libraries_db, review as review_db, servers as servers_db, users as users_db
+from empulse.db import libraries as libraries_db, persons as persons_db, review as review_db, servers as servers_db, users as users_db
 from empulse.play_scope import PlayScope
 from empulse.web.servers import clients_for, has_several_servers
 from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, require_self_or_admin
@@ -77,10 +77,11 @@ async def _movie_ratings(request: Request, scope: PlayScope, movies: list[dict])
     return ratings
 
 
-async def _server_name(request: Request, db: aiosqlite.Connection, user_id: str) -> str | None:
-    """The name of the server the user is on."""
+async def _server_names(request: Request, db: aiosqlite.Connection, user_id: str) -> str | None:
+    """The names of the servers the person is on."""
     if has_several_servers(request):
-        return await servers_db.get_name_of_user(db, user_id)
+        numbers = set((await servers_db.get_numbers_of_users(db, await persons_db.get_user_ids(db, user_id))).values())
+        return " & ".join(s["name"] for s in await servers_db.get_all(db) if s["id"] in numbers and s["name"]) or None
     server = await libraries_db.get_server_info(db)
     return server["server_name"] if server else None
 
@@ -99,8 +100,10 @@ async def reviews_page(request: Request, year: int | None = None):
 
 
 @router.get("/users/{user_id}/review")
-async def review_page(request: Request, user_id: str, year: int | None = None):
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+async def review_page(
+    request: Request, user_id: str, year: int | None = None, scope: PlayScope = Depends(get_full_scope)
+):
+    if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     tz = display_tz(request)
     years = await review_db.get_review_years(get_db(), user_id, tz)
@@ -111,13 +114,13 @@ async def review_page(request: Request, user_id: str, year: int | None = None):
 
 @router.get("/api/users/{user_id}/review")
 async def review_data(request: Request, user_id: str, year: int, scope: PlayScope = Depends(get_full_scope)):
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+    if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     db = get_db()
     tz = display_tz(request)
     if year not in await review_db.get_review_years(db, user_id, tz):
         raise HTTPException(status_code=404)
-    user = await users_db.get_user(db, user_id)
+    user = await users_db.get_person(db, user_id)
     review = await review_db.get_year_review(db, scope, user_id, year, tz)
     movies = review.pop("movies")
     if request.state.user.role != "admin":
@@ -125,7 +128,7 @@ async def review_data(request: Request, user_id: str, year: int, scope: PlayScop
     return review | {
         **review_db.movie_highlights(movies, await _movie_ratings(request, scope, movies)),
         "username": (user or {}).get("username") or "Unknown",
-        "server_name": await _server_name(request, db, user_id),
+        "server_name": await _server_names(request, db, user_id),
     }
 
 

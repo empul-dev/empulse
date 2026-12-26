@@ -191,10 +191,10 @@ async def test_links_lead_to_a_server_the_user_may_see(db):
         }
 
     assert await links(EVERYONE) == {"42"}
-    assert await links(PlayScope("s2-ben")) == {"s2-43"}
+    assert await links(PlayScope(("s2-ben",))) == {"s2-43"}
     # Without a copy there, the ID that was played still has the saved details
     await db.execute("DELETE FROM movie_identity WHERE item_id = 's2-43'")
-    assert await links(PlayScope("s2-ben")) == {"s2-40"}
+    assert await links(PlayScope(("s2-ben",))) == {"s2-40"}
 
 
 class Socket:
@@ -258,5 +258,5 @@ async def test_libraries_of_an_earlier_server_without_a_prefix(db):
         return [library["name"] for library in await libraries_db.get_all_libraries(db, scope)]
 
     assert await names(EVERYONE) == ["Now", "Old", "Unknown"]
-    assert await names(PlayScope("ann")) == ["Now", "Unknown"]
-    assert await names(PlayScope("s2-ben")) == []
+    assert await names(PlayScope(("ann",))) == ["Now", "Unknown"]
+    assert await names(PlayScope(("s2-ben",))) == []

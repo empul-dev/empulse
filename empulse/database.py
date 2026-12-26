@@ -6,7 +6,7 @@ import tempfile
 
 from empulse.config import settings
 from empulse.backups import prepare_backup, prune_backups, read_release, run_io
-from empulse.db import servers as servers_db
+from empulse.db import persons as persons_db, servers as servers_db
 from empulse.period import register_sql_functions
 from empulse.version import get_version
 
@@ -30,7 +30,7 @@ SELECT h.id, h.session_key, h.user_id, h.user_name, h.client, h.device_name, h.i
        h.series_id, h.season_number, h.episode_number, h.year, h.runtime_ticks, h.progress_ticks,
        h.play_method, h.transcode_video_codec, h.transcode_audio_codec, h.video_decision,
        h.audio_decision, h.stream_info, h.started_at, h.stopped_at, h.duration_seconds,
-       h.paused_seconds, h.pause_events, h.percent_complete, h.watched, h.server_id
+       h.paused_seconds, h.pause_events, h.percent_complete, h.watched, h.server_id, h.person_id
 FROM history h
 LEFT JOIN series_identity s ON h.item_type = 'Episode' AND s.series_id = h.series_id
      AND s.series_name = h.series_name"""
@@ -38,7 +38,7 @@ LEFT JOIN series_identity s ON h.item_type = 'Episode' AND s.series_id = h.serie
 # movie_key is equal for all versions of one movie; link_id is the ID Emby has it
 # under now. Everything else, and movies not identified yet, stands for itself.
 _COUNTED_PLAYS = f"""counted_plays AS
-SELECT h.*,
+SELECT h.*, COALESCE(h.person_id, h.user_id) AS person,
        COALESCE(m.movie_key, 'item:' || h.item_id) AS movie_key,
        COALESCE(m.link_id, h.item_id) AS link_id
 FROM current_history h
@@ -50,17 +50,17 @@ WHERE h.duration_seconds >= {MIN_PLAY_SECONDS}"""
 # JOIN from an aggregate, so queries that need neither the current series_name nor
 # movie_key are several times faster with this view.
 _RECORDED_PLAYS = f"""recorded_plays AS
-SELECT * FROM history WHERE duration_seconds >= {MIN_PLAY_SECONDS}"""
+SELECT *, COALESCE(person_id, user_id) AS person FROM history WHERE duration_seconds >= {MIN_PLAY_SECONDS}"""
 
 # They cover the statistics, which then never load the wide rows with their stream_info.
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_time ON history(started_at, duration_seconds,
     item_type, user_id, user_name, client, play_method, percent_complete, stopped_at,
-    series_name, series_id, item_id, item_name, year, server_id);
+    series_name, series_id, item_id, item_name, year, server_id, person_id);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_user ON history(user_id, started_at,
-    duration_seconds, item_type, series_name, series_id, item_id, item_name, year, server_id);
+    duration_seconds, item_type, series_name, series_id, item_id, item_name, year, server_id, person_id);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_type ON history(item_type, started_at,
-    duration_seconds, user_id, user_name, series_name, series_id, item_id, item_name, year, server_id);
+    duration_seconds, user_id, user_name, series_name, series_id, item_id, item_name, year, server_id, person_id);
 CREATE INDEX IF NOT EXISTS idx_history_series_name ON history(series_name, started_at);
 CREATE INDEX IF NOT EXISTS idx_movie_identity_key ON movie_identity(movie_key);
 """
@@ -126,7 +126,8 @@ CREATE TABLE IF NOT EXISTS history (
     pause_events TEXT DEFAULT '[]',
     percent_complete REAL DEFAULT 0,
     watched INTEGER DEFAULT 0,
-    server_id INTEGER  -- servers.id, NULL if unknown
+    server_id INTEGER,  -- servers.id, NULL if unknown
+    person_id TEXT  -- users.person_id of the user
 );
 
 CREATE INDEX IF NOT EXISTS idx_history_item_id ON history(item_id);
@@ -150,11 +151,13 @@ CREATE TABLE IF NOT EXISTS users (
     enabled INTEGER DEFAULT 0,
     presence TEXT NOT NULL DEFAULT 'present',
     was_removed INTEGER NOT NULL DEFAULT 0,  -- before their server was disconnected
+    is_missing INTEGER NOT NULL DEFAULT 0,  -- when their server last answered, also while it could be a copy of another
     server_id TEXT,  -- servers.emby_id
     thumb_url TEXT,
     last_seen TEXT,
     total_plays INTEGER DEFAULT 0,
-    total_duration INTEGER DEFAULT 0
+    total_duration INTEGER DEFAULT 0,
+    person_id TEXT  -- users.emby_user_id of the main user, NULL if not linked, see db/persons.py
 );
 
 CREATE TABLE IF NOT EXISTS libraries (
@@ -385,6 +388,13 @@ async def _migrate(db: aiosqlite.Connection):
         await db.execute("ALTER TABLE users ADD COLUMN was_removed INTEGER NOT NULL DEFAULT 0")
         logger.info("Migration: added was_removed column to users")
 
+    if "is_missing" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN is_missing INTEGER NOT NULL DEFAULT 0")
+        logger.info("Migration: added is_missing column to users")
+    if "person_id" not in user_cols:
+        await db.execute("ALTER TABLE users ADD COLUMN person_id TEXT")
+        logger.info("Migration: added person_id column to users")
+
     if "pause_events" not in cols:
         await db.execute(
             "ALTER TABLE history ADD COLUMN pause_events TEXT DEFAULT '[]'"
@@ -401,6 +411,9 @@ async def _migrate(db: aiosqlite.Connection):
     if "server_id" not in cols:
         await db.execute("ALTER TABLE history ADD COLUMN server_id INTEGER")
         logger.info("Migration: added server_id column to history")
+    if "person_id" not in cols:
+        await db.execute("ALTER TABLE history ADD COLUMN person_id TEXT")
+        logger.info("Migration: added person_id column to history")
     if "server_id" not in lib_cols:
         await db.execute("ALTER TABLE libraries ADD COLUMN server_id INTEGER")
         logger.info("Migration: added server_id column to libraries")
@@ -410,6 +423,8 @@ async def _migrate(db: aiosqlite.Connection):
             await db.execute(f"ALTER TABLE servers ADD COLUMN {column} TEXT")
     await servers_db.add_earlier_servers(db)
     await servers_db.assign_plays(db)
+    for sql in persons_db.SETTLE:  # an earlier version can have recorded plays or deleted users meanwhile
+        await db.execute(sql)
 
     # Ensure login_sessions table exists (for pre-existing DBs)
     await db.execute("""
@@ -437,7 +452,7 @@ async def _migrate(db: aiosqlite.Connection):
     for name in ("time", "user", "type"):
         index = f"idx_history_plays_by_{name}"
         columns = {row[2] for row in await db.execute_fetchall(f"PRAGMA index_info({index})")}
-        if "server_id" not in columns:
+        if "person_id" not in columns:
             await db.execute(f"DROP INDEX IF EXISTS {index}")
     for statement in _statements(_INDEXES):
         await db.execute(statement)

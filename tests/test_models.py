@@ -1,4 +1,4 @@
-from empulse.models import SessionInfo, HistoryRecord, UserInfo
+from empulse.models import SessionInfo, HistoryRecord, PersonInfo
 
 
 class TestSessionInfo:
@@ -62,11 +62,11 @@ class TestHistoryRecord:
         assert r.display_title == "Friends - S03E07 - The One Where..."
 
 
-class TestUserInfo:
+class TestPersonInfo:
     def test_total_duration_display_days(self):
-        u = UserInfo(emby_user_id="u1", total_duration=100_000)
+        u = PersonInfo(emby_user_id="u1", total_duration=100_000)
         assert u.total_duration_display == "1d 3h"
 
     def test_total_duration_display_hours(self):
-        u = UserInfo(emby_user_id="u1", total_duration=7200)
+        u = PersonInfo(emby_user_id="u1", total_duration=7200)
         assert u.total_duration_display == "2h 0m"

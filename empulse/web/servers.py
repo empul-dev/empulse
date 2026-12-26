@@ -2,7 +2,9 @@
 
 from fastapi import Request
 
+from empulse import database
 from empulse.connections import Connections
+from empulse.db import servers as servers_db
 from empulse.emby.client import EmbyClient
 from empulse.play_scope import PlayScope
 
@@ -46,13 +48,18 @@ def client_for_server(request: Request, number: int | None) -> EmbyClient | None
 
 
 def may_see_server(scope: PlayScope, client: EmbyClient) -> bool:
-    return scope.is_everyone or client.owns(scope.user_id)
+    return scope.is_everyone or any(client.owns(user_id) for user_id in scope.present_ids)
 
 
-def choosable_servers(request: Request, scope: PlayScope) -> dict[int, str]:
+async def choosable_servers(request: Request, scope: PlayScope) -> dict[int, str]:
     """The names of the servers someone can choose from, by number. Empty if there is no choice."""
-    # Everyone who is no admin has a user on one server only, so there is nothing to choose
-    servers = connections_of(request).choices() if scope.is_everyone and has_several_servers(request) else {}
+    # Everyone who is no admin has a user on one server only, unless they are linked
+    if not has_several_servers(request) or (not scope.is_everyone and len(scope.present_ids) == 1):
+        return {}
+    servers = connections_of(request).choices()
+    if not scope.is_everyone:
+        own = set((await servers_db.get_numbers_of_users(database.get_db(), scope.present_ids)).values())
+        servers = {number: name for number, name in servers.items() if number in own}
     return servers if len(servers) > 1 else {}
 
 

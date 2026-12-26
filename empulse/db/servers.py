@@ -1,7 +1,8 @@
 """The Emby servers this database knows, recognised by the ID Emby gives itself."""
 
+import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
 import aiosqlite
@@ -23,9 +24,11 @@ class OtherServers:
     is_complete: bool = True  # all of them have answered
 
 
+# Not in Emby when their server last said for certain. If it is not connected any more, that is no longer known.
+GONE_WHEN_LAST_ASKED = "(presence = 'removed' OR was_removed)"
 # Nothing shows that these users were ever on the server stored for them: it is missing, or they were
 # only noticed as missing there. While one server is connected, users of another look the same.
-UNCLAIMED = "(server_id IS NULL OR presence = 'removed' OR was_removed)"
+UNCLAIMED = f"(server_id IS NULL OR {GONE_WHEN_LAST_ASKED})"
 
 GivePrefix = Callable[[str, list[str]], Awaitable[KnownServer]]
 
@@ -156,11 +159,12 @@ async def get_all(db: aiosqlite.Connection) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-async def get_name_of_user(db: aiosqlite.Connection, user_id: str) -> str | None:
-    """The name of the server this user is on."""
+async def get_numbers_of_users(db: aiosqlite.Connection, user_ids: Iterable[str]) -> dict[str, int | None]:
+    """The number of the server each of these users is on, None if it is unknown."""
     rows = await db.execute_fetchall(
-        "SELECT s.name FROM users u JOIN servers s ON s.emby_id = u.server_id WHERE u.emby_user_id = ?", [user_id])
-    return next((row[0] for row in rows), None)
+        """SELECT i.value, s.id FROM json_each(?) i LEFT JOIN users u ON u.emby_user_id = i.value
+           LEFT JOIN servers s ON s.emby_id = u.server_id""", [json.dumps(list(user_ids))])
+    return {user_id: number for user_id, number in rows}
 
 
 async def save_details(db: aiosqlite.Connection, emby_id: str, name: str, version: str, address: str) -> None:

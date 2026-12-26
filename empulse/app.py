@@ -18,6 +18,7 @@ from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
+from empulse.play_scope import EVERYONE
 from empulse.formatting import (
     format_date,
     format_time,
@@ -54,6 +55,8 @@ class EmpulseTemplates(Jinja2Templates):
         if request:
             context["server_names"] = shown_server_names(request)
             context["server_suffix"] = {number: f" · {name}" for number, name in context["server_names"].items()}
+            # Plays of a linked user stay when their server is closed. Its titles would open a 403.
+            context["may_see"] = getattr(request.state, "scope", EVERYONE).may_see
             # Set by get_scope, so only pages that follow the choice offer it
             context["choosable_servers"] = getattr(request.state, "choosable_servers", {})
             context["chosen_server"] = getattr(request.state, "chosen_server", None)
@@ -151,10 +154,12 @@ async def _lifespan(app: FastAPI):
         raise
 
     if settings.db_path != ":memory:":
+        from empulse.linked_users import LinkedUsers
         from empulse.play_time_repair import PlayTimeRepair
         from empulse.playback_import import PlaybackImport
         from empulse.removed_users import RemovedUsers
 
+        app.state.linked_users = LinkedUsers(Path(settings.db_path), settings.secret_key, state_tracker)
         app.state.play_time_repair = PlayTimeRepair(
             Path(settings.db_path), settings.secret_key, state_tracker
         )
@@ -297,6 +302,7 @@ def create_app() -> FastAPI:
 
     from empulse.web.router import router as web_router
     from empulse.web.api import router as api_router
+    from empulse.web.linked_users import router as linked_users_router
     from empulse.web.play_time import router as play_time_router
     from empulse.web.playback_import import router as playback_import_router
     from empulse.web.review import router as review_router
@@ -304,6 +310,7 @@ def create_app() -> FastAPI:
 
     app.include_router(web_router)
     app.include_router(api_router, prefix="/api")
+    app.include_router(linked_users_router, prefix="/api")
     app.include_router(play_time_router, prefix="/api")
     app.include_router(playback_import_router, prefix="/api")
     app.include_router(review_router)

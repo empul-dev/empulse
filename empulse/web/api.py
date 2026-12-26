@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
-from empulse.web.servers import SERVER_COOKIE, client_for, client_for_server, clients_for, connections_of
+from empulse.web.servers import SERVER_COOKIE, choosable_servers, client_for, client_for_server, clients_for, connections_of
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
@@ -30,6 +30,7 @@ from empulse.web.deps import (
     admin_only,
     get_full_scope,
     get_period,
+    get_filtered_scope,
     get_scope,
     require_self_or_admin,
     require_visible,
@@ -280,14 +281,13 @@ async def history_table(
     play_method: str = "",
     sort_by: str = "date",
     sort_order: str = "desc",
-    scope: PlayScope = Depends(get_scope),
+    scope: PlayScope = Depends(get_filtered_scope),
 ):
     db = get_db()
     page = max(1, page)
     search = search[:256]
     per_page = 50
     offset = (page - 1) * per_page
-    scope = scope.narrowed_to(user_id)
 
     rows = await history_db.get_history(
         db,
@@ -312,8 +312,8 @@ async def history_table(
 
     # Build filter params for pagination links (URL-encoded)
     filter_params = ""
-    if scope.user_id:
-        filter_params += f"&user_id={quote(scope.user_id)}"
+    if user_id:
+        filter_params += f"&user_id={quote(user_id)}"
     if item_type:
         filter_params += f"&item_type={quote(item_type)}"
     if play_method:
@@ -340,11 +340,11 @@ async def history_table(
 
 
 @router.get("/history-detail/{history_id}")
-async def history_detail(request: Request, history_id: int):
+async def history_detail(request: Request, history_id: int, scope: PlayScope = Depends(get_full_scope)):
     db = get_db()
     row = await history_db.get_history_by_id(db, history_id)
     # Asked first, so that a missing play and one of someone else get the same answer
-    if (forbidden := require_self_or_admin(request, (row or {}).get("user_id") or "")) is not None:
+    if (forbidden := require_self_or_admin(request, scope, (row or {}).get("user_id") or "")) is not None:
         return forbidden
     if not row:
         return '<p class="empty-state">Record not found</p>'
@@ -395,15 +395,13 @@ EXPORT_MAX_ROWS = 10_000
 async def export_history(
     request: Request,
     format: str = "csv",
-    user_id: str = "",
     item_type: str = "",
     play_method: str = "",
     search: str = "",
-    scope: PlayScope = Depends(get_scope),
+    scope: PlayScope = Depends(get_filtered_scope),
 ):
     db = get_db()
     search = search[:256]
-    scope = scope.narrowed_to(user_id)
     rows = await history_db.get_history(
         db,
         scope,
@@ -529,11 +527,13 @@ async def backdrop_proxy(request: Request, item_id: str, scope: PlayScope = Depe
 
 
 @router.get("/img/user/{user_id}")
-async def user_image_proxy(request: Request, user_id: str, name: str = Query("")):
+async def user_image_proxy(
+    request: Request, user_id: str, name: str = Query(""), scope: PlayScope = Depends(get_full_scope)
+):
     """Proxy Emby user images, with generated avatar fallback."""
     if not _validate_id(user_id):
         return Response(content=b"", status_code=400)
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+    if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     try:
         client = client_for(request, user_id)
@@ -579,9 +579,9 @@ async def chart_plays_by_platform(scope: PlayScope = Depends(get_scope), period:
 
 @router.get("/charts/user/{user_id}/daily-plays")
 async def chart_user_daily_plays(
-    request: Request, user_id: str, period: Period = Depends(get_period)
+    request: Request, user_id: str, period: Period = Depends(get_period), scope: PlayScope = Depends(get_full_scope)
 ):
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+    if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     db = get_db()
     rows = await stats_db.get_user_plays_per_day(db, user_id, period=period)
@@ -589,8 +589,10 @@ async def chart_user_daily_plays(
 
 
 @router.get("/charts/user/{user_id}/by-type")
-async def chart_user_by_type(request: Request, user_id: str, period: Period = Depends(get_period)):
-    if (forbidden := require_self_or_admin(request, user_id)) is not None:
+async def chart_user_by_type(
+    request: Request, user_id: str, period: Period = Depends(get_period), scope: PlayScope = Depends(get_full_scope)
+):
+    if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     db = get_db()
     rows = await stats_db.get_user_plays_by_type(db, user_id, period=period)
@@ -1055,12 +1057,14 @@ async def test_connection(request: Request, position: int):
     )
 
 
-@router.put("/chosen-server", dependencies=[Depends(admin_only)])
-async def choose_server(server: int | None = None):
+@router.put("/chosen-server")
+async def choose_server(request: Request, server: int | None = None, scope: PlayScope = Depends(get_full_scope)):
     """Remember the choice of the navigation, or forget it. A number that does not exist means all servers.
 
     Only this sets the cookie: Safari keeps one from a script for a week only, and a page that is
     under way while someone chooses would bring the earlier choice back. Scripts read it, see app.js."""
+    if not scope.is_everyone and not await choosable_servers(request, scope):
+        return Response(status_code=403)
     response = JSONResponse({"status": "ok"})
     if server is None:
         response.delete_cookie(SERVER_COOKIE, samesite="lax")

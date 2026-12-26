@@ -697,9 +697,11 @@ function loadGraphs() {
     // --- 11. Top users by stream type ---
     fetch('/api/charts/top-users-stream-type?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('userStream');
-        var users = []; var userTotals = {};
+        // By ID, because two users can have the same name
+        var users = []; var userTotals = {}; var userNames = {};
         data.forEach(function(r) {
-            userTotals[r.user_name] = (userTotals[r.user_name] || 0) + r.plays;
+            userTotals[r.user_id] = (userTotals[r.user_id] || 0) + r.plays;
+            userNames[r.user_id] = r.user_name;
         });
         var allUsers = Object.keys(userTotals);
         allUsers.sort(function(a, b) { return userTotals[b] - userTotals[a]; });
@@ -707,12 +709,12 @@ function loadGraphs() {
         var methods = []; var methodSet = {};
         data.forEach(function(r) { if (!methodSet[r.play_method]) { methodSet[r.play_method] = 1; methods.push(r.play_method); } });
         var map = {};
-        data.forEach(function(r) { map[r.user_name + '|' + r.play_method] = r.plays; });
+        data.forEach(function(r) { map[r.user_id + '|' + r.play_method] = r.plays; });
 
         gCharts.userStream = new Chart(document.getElementById('g-user-stream'), {
             type: 'bar',
             data: {
-                labels: users,
+                labels: users.map(function(u) { return userNames[u]; }),
                 datasets: methods.map(function(m) {
                     return {
                         label: m,

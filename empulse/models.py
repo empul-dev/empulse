@@ -319,10 +319,22 @@ class UserInfo(BaseModel):
     enabled: bool = False
     server_number: int | None = None
     presence: Presence = "present"
-    thumb_url: str | None = None
+    total_plays: int = 0
+
+
+class PersonInfo(BaseModel):
+    """One or several users who are the same person, see GLOSSARY.md."""
+
+    emby_user_id: str  # of the main user, like the name
+    username: str | None = None
     last_seen: str | None = None
     total_plays: int = 0
     total_duration: int = 0
+    users: list[UserInfo] = []
+
+    @property
+    def server_numbers(self) -> list[int]:
+        return list(dict.fromkeys(u.server_number for u in self.users if u.server_number is not None))
 
     @property
     def total_duration_display(self) -> str:
@@ -332,16 +344,6 @@ class UserInfo(BaseModel):
         if d:
             return f"{d}d {h}h"
         return f"{h}h {m}m"
-
-    @property
-    def last_seen_display(self) -> str:
-        if not self.last_seen:
-            return "Never"
-        try:
-            dt = datetime.fromisoformat(self.last_seen)
-            return dt.strftime("%b %d, %Y %H:%M")
-        except (ValueError, TypeError):
-            return self.last_seen
 
 
 class LibraryInfo(BaseModel):

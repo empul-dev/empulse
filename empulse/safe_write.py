@@ -1,4 +1,4 @@
-"""Changes to recorded data that need a backup and must not meet a running play.
+"""Changes to recorded data. Most need a backup and must not meet a running play, linking users does not.
 
 Writes use their own connection: on the shared one, a commit or rollback by the
 poller could land in the middle of a change.

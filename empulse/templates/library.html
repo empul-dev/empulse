@@ -40,7 +40,7 @@
 <div class="user-most-watched">
     {% for item in top_items %}
     <div class="user-watched-item">
-        <img src="/api/img/{{ item.poster_id }}" alt="{{ item.title }}" loading="lazy">
+        {% if may_see(item.poster_id) %}<img src="/api/img/{{ item.poster_id }}" alt="{{ item.title }}" loading="lazy">{% endif %}
         <div class="watched-title" title="{{ item.title }}">{{ item.title }}</div>
         <div class="watched-plays">{{ item.plays }} plays{% if current_user.role == 'admin' %} · {{ item.users }} users{% endif %}</div>
     </div>

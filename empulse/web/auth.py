@@ -178,6 +178,7 @@ ADMIN_PREFIXES = (
     "/api/backup",
     "/api/restore",
     "/api/servers",
+    "/api/linked-users",
     "/api/update-check",
     "/api/play-time",
     "/reviews",
