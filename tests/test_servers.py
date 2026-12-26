@@ -11,7 +11,7 @@ from empulse import database
 from empulse.activity.poller import SessionPoller
 from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
-from empulse.db import servers as servers_db, users as users_db
+from empulse.db import libraries as libraries_db, servers as servers_db, users as users_db
 from empulse.emby.client import EmbyClient, EmbyImageError
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
 from empulse.playback_import import PlaybackImport
@@ -419,3 +419,25 @@ async def test_two_reinstalled_clones_cannot_claim_each_others_history(db):
         await servers_db.recognise(db, "C", answers("ann"), others=servers_db.OtherServers(frozenset({"C", "D"})))
     assert await servers_db.recognise(db, "A", answers()) == KnownServer(1, "")
     assert await servers_db.recognise(db, "B", answers()) == KnownServer(2, "s2-")
+
+
+async def test_libraries_that_are_gone_are_forgotten(db):
+    await db.executemany(
+        "INSERT INTO libraries (emby_library_id, server_id) VALUES (?, ?)",
+        [("1", 1), ("2", 1), ("3", None), ("s2-1", 2), ("s2-3", None), ("9", 4)])
+    left = "SELECT emby_library_id FROM libraries ORDER BY id"
+    await libraries_db.delete_missing_libraries(db, 1, ["1"])
+    assert await rows(db, left) == [("1",), ("s2-1",), ("s2-3",), ("9",)]
+    await libraries_db.delete_missing_libraries(db, 2, ["s2-4"])
+    assert await rows(db, left) == [("1",), ("9",)]
+
+
+async def test_sync_forgets_a_library(db, further, monkeypatch):
+    monkeypatch.setattr(database, "_db", db)
+    await db.execute("INSERT INTO libraries (emby_library_id, server_id) VALUES ('s2-6', 2), ('5', 1)")
+    poller = SessionPoller(further, ActivityProcessor(SessionStateTracker(), lambda: db), AsyncMock())
+    await poller._sync_metadata()
+    assert set(await rows(db, "SELECT emby_library_id FROM libraries")) == {("s2-5",), ("5",)}
+    monkeypatch.setattr(further, "get_libraries", AsyncMock(return_value=[]))  # still starting
+    await poller._sync_metadata()
+    assert set(await rows(db, "SELECT emby_library_id FROM libraries")) == {("s2-5",), ("5",)}

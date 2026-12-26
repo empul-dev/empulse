@@ -241,6 +241,37 @@ async def test_with_one_server_a_song_is_not_watched_because_a_movie_was(embys, 
         assert [item["item_id"] for item in (await admin.get("/api/unwatched")).json()["items"]] == ["83"]
 
 
+async def unwatched_ids(admin):
+    return {item["item_id"] for item in (await admin.get("/api/unwatched")).json()["items"]}
+
+
+async def test_unwatched_tells_names_in_any_script_apart(embys, start):  # noqa: F811
+    names = "進撃の巨人", "鬼滅の刃", "Тьма", "कि", "की", "!!!", "???", "Dark", "Pokémon", "❤\ufe0f", "☀\ufe0f"
+    embys["North"].items = [series(str(60 + n), name, "") for n, name in enumerate(names)]
+    async with start("North") as admin:
+        await synced("ann")
+        assert len(await unwatched_ids(admin)) == len(names)
+        for day, name in enumerate(("進撃の巨人", "कि", "!!!", "Poke\u0301mon", "❤\ufe0f"), 1):  # imported again, so only the names match
+            await test_same_title.add_play(
+                "70", "ann", day, item_type="Episode", item_name="Pilot", series_name=name, series_id="1")
+        assert await unwatched_ids(admin) == {"61", "62", "64", "66", "67", "70"}
+
+
+async def test_with_one_server_a_remake_is_unwatched(embys, start):  # noqa: F811
+    embys["North"].items = [
+        movie("50", "1", "", name="Dune") | {"ProductionYear": 1984}, movie("51", "2", "", name="Dune") | {"ProductionYear": 2021},
+        movie("52", "3", "", name="Solaris"), movie("53", "4", "", name="Alien") | {"ProductionYear": None},
+    ]
+    async with start("North") as admin:
+        await synced("ann")
+        await test_same_title.add_play("1", "ann", 1, item_name="Dune", year=1984)
+        assert await unwatched_ids(admin) == {"51", "52", "53"}
+        # Without a year on one side, the title has to do
+        await test_same_title.add_play("2", "ann", 2, item_name="Solaris", year=None)
+        await test_same_title.add_play("3", "ann", 3, item_name="Alien", year=1979)
+        assert await unwatched_ids(admin) == {"51"}
+
+
 async def test_only_choosing_sets_the_cookie(two):  # noqa: F811
     """A page that was under way meanwhile must not bring the earlier choice back."""
     async with two() as (admin, ben):

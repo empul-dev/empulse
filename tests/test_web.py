@@ -1881,3 +1881,12 @@ def test_get_period_uses_display_timezone_and_falls_back_to_utc():
     assert get_period(request("Europe/Berlin"), days=400).days == 365
     assert get_period(request("Not/AZone"), days=7).tz == "UTC"
     assert get_period(request("../etc"), days=7).tz == "UTC"
+
+
+async def test_messages_of_partials_are_html(client, monkeypatch):
+    from empulse.web import api
+
+    monkeypatch.setattr(api, "_stats_cards", AsyncMock(side_effect=RuntimeError))
+    for url in ("/api/history-detail/999", "/api/stats-cards"):
+        answer = await client.get(url)
+        assert answer.text.startswith("<p class=") and answer.headers["content-type"].startswith("text/html")

@@ -491,19 +491,20 @@ async def login_submit(
             else:
                 # Bad credentials via Emby
                 return refuse_attempt()
-        except (httpx.TimeoutException, httpx.ConnectError):
-            logger.warning("Emby unavailable for auth, trying fallback")
-            emby_down = True
-        except httpx.HTTPStatusError as e:
-            logger.error(f"Emby auth error: {e}")
-            emby_down = True
         except UnknownServerError as e:
             logger.error("Login refused: %s", e)
             unknown_server = True
+        except httpx.HTTPStatusError as e:
+            logger.error(f"Emby auth error: {e}")
+            emby_down = True
+        except (httpx.RequestError, ValueError) as e:  # also the error page of a proxy
+            logger.warning("Emby unavailable for auth, trying fallback: %s", type(e).__name__)
+            emby_down = True
 
     # Fallback: AUTH_PASSWORD (works when Emby is down or no username given)
     if user_id is None and settings.auth_password:
-        if hmac.compare_digest(password, settings.auth_password):
+        # As bytes, because it refuses strings with umlauts
+        if hmac.compare_digest(password.encode(), settings.auth_password.encode()):
             user_id = "__admin__"
             display_name = username or "Admin"
             role = "admin"

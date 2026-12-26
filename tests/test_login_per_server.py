@@ -9,7 +9,7 @@ import pytest
 
 from empulse.web.auth import login_limiter
 from tests.test_same_title import Library, movie, series
-from tests.test_server_outages import cinemas, start, synced  # noqa: F401
+from tests.test_server_outages import cinemas, start, synced, until  # noqa: F401
 
 
 class Emby(Library):
@@ -204,3 +204,72 @@ async def test_nothing_counts_as_a_guess_that_nobody_checked(embys, start, monke
             assert await sign_in(browser, "", "ann", "North-ann") == "/login?error=no_server"
             assert "unknown_server" in await sign_in(browser, "South", "ben", "South-ben")
         assert await sign_in(browser, "North", "ann", "North-ann") == "/"
+
+
+async def test_admin_who_is_none_any_more_is_logged_out(embys, start):  # noqa: F811
+    async with start("North") as admin, another_browser(admin.app) as browser, another_browser(admin.app) as other:
+        await synced("ann", "sam")
+        await enable(admin, "sam")
+        assert await sign_in(browser, "", "ann", "North-ann") == "/"
+        assert await sign_in(other, "", "sam", "North-sam") == "/"
+        assert (await browser.get("/users")).status_code == 200
+        embys["North"].admins = ()
+        admin.app.state.poller._next_metadata_sync = 0
+
+        async def is_logged_out():
+            return (await browser.get("/users")).headers.get("location") == "/login"
+
+        await until(is_logged_out)
+        assert (await admin.get("/users")).status_code == (await other.get("/")).status_code == 200
+        assert await sign_in(browser, "", "ann", "North-ann") == "/"
+        assert (await browser.get("/users")).status_code == 403
+
+
+async def test_admin_stays_logged_in_if_emby_does_not_say_what_they_are(embys, start, monkeypatch):  # noqa: F811
+    async with start("North") as admin, another_browser(admin.app) as browser:
+        await synced("ann")
+        assert await sign_in(browser, "", "ann", "North-ann") == "/"
+        monkeypatch.setattr(embys["North"], "user", lambda user: {"Id": user, "Name": "Renamed", "ServerId": "North"})
+        await admin.app.state.poller._sync_metadata()
+        assert "Renamed" in (await admin.get("/users")).text
+        assert (await browser.get("/users")).status_code == 200
+
+
+@pytest.mark.parametrize("password, sent, location", [
+    ("pässwort", "pässwort", "/"), ("pässwort", "passwort", "/login?error=invalid"), ("admin", "ädmin", "/login?error=invalid"),
+])
+async def test_fallback_password_can_have_umlauts(embys, start, monkeypatch, password, sent, location):  # noqa: F811
+    from empulse.config import settings
+
+    async with start("North") as admin, another_browser(admin.app) as browser:
+        monkeypatch.setattr(settings, "auth_password", password)
+        assert await sign_in(browser, "", "", sent) == location
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError])
+async def test_fallback_password_works_however_emby_fails(embys, start, monkeypatch, error):  # noqa: F811
+    from empulse.config import settings
+
+    def fail(request):
+        raise error("down")
+
+    async with start("North") as admin, another_browser(admin.app) as browser:
+        embys["North"].answer = fail
+        assert await sign_in(browser, "", "ann", "admin") == "/"
+        monkeypatch.setattr(settings, "auth_password", "")
+        assert await sign_in(browser, "", "ann", "North-ann") == "/login?error=emby_down"
+
+
+@pytest.mark.parametrize("body", ["<html>Bad gateway</html>", "{}", "[]", '{"User": {}}', '{"User": null}'])
+@pytest.mark.parametrize("servers", [("North",), ("North", "South")])
+async def test_fallback_password_works_if_a_proxy_answers_for_emby(embys, start, servers, body):  # noqa: F811
+    from empulse.config import settings
+
+    async with start(*servers) as admin, another_browser(admin.app) as browser:
+        await synced("ann")
+        answer = embys["North"].answer
+        embys["North"].answer = lambda request: (
+            httpx.Response(200, text=body) if request.url.path == "/Users/AuthenticateByName" else answer(request))
+        server = "North" if len(servers) > 1 else ""
+        assert await sign_in(browser, server, "ann", settings.auth_password) == "/"
+        assert "error=invalid" in await sign_in(browser, server, "ann", "wrong")
