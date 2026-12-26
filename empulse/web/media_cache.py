@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from empulse.emby.server import EmbyServer
+
 logger = logging.getLogger("empulse.media_cache")
 
 MAX_CACHE_BYTES = 200 * 1024 * 1024
@@ -37,9 +39,9 @@ class MediaCache:
     Each file holds its content type, a newline and the content.
     """
 
-    def __init__(self, directory: Path | None, emby_url: str, max_bytes: int = MAX_CACHE_BYTES):
+    def __init__(self, directory: Path | None, server: EmbyServer, max_bytes: int = MAX_CACHE_BYTES):
         self._directory = directory  # None disables the cache
-        self._emby_url = emby_url.rstrip("/")
+        self._emby_url = server.base_url
         self._max_bytes = max_bytes
         self._total_bytes: int | None = None  # unknown until the first write scans the directory
         self._write_lock = threading.Lock()
@@ -49,9 +51,9 @@ class MediaCache:
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="media-cache")
 
     @classmethod
-    def beside_database(cls, db_path: str, emby_url: str) -> "MediaCache":
+    def beside_database(cls, db_path: str, server: EmbyServer) -> "MediaCache":
         directory = None if db_path == ":memory:" else Path(db_path).parent / "cache"
-        return cls(directory, emby_url)
+        return cls(directory, server)
 
     async def get_image(self, kind: str, item_id: str, width: int) -> CachedImage | None:
         """The image at this width, otherwise the largest one stored at another width."""

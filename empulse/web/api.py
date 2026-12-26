@@ -1027,7 +1027,7 @@ async def test_connection(request: Request):
     if not emby_client:
         from empulse.emby.client import EmbyClient
 
-        emby_client = EmbyClient()
+        emby_client = EmbyClient(request.app.state.emby_server)
 
     try:
         info = await emby_client.get_server_info()

@@ -15,6 +15,7 @@ from empulse.backups import backup_root, validate_backup
 from empulse.db import users as users_db
 from empulse.emby.client import EmbyClient
 from empulse.emby.models import EmbyUser
+from empulse.emby.server import EmbyServer
 from empulse.removed_users import RemovedUsers
 from empulse.safe_write import ChangeError
 from empulse.web.auth import COOKIE_NAME, create_session_token, hash_token
@@ -357,7 +358,7 @@ async def test_login_stores_the_server(client):  # noqa: F811
     {"User": {"Id": "zoe", "Name": "Zoe"}, "ServerId": "B"},
 ])
 async def test_server_of_a_login(answer):
-    emby = EmbyClient()
+    emby = EmbyClient(EmbyServer("http://localhost:8096"))
     await emby.close()
     emby._client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=answer)))
     assert (await emby.authenticate_user("Zoe", "x"))["server_id"] == "B"

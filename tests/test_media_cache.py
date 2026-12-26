@@ -13,12 +13,13 @@ import pytest
 from empulse.db import history as history_db
 from empulse.emby import client as client_mod
 from empulse.emby.client import EmbyClient
+from empulse.emby.server import EmbyServer
 from empulse.web import api as api_mod, router as router_mod
 from empulse.web.media_cache import MediaCache
 from empulse.web.poster_cache import PosterWallCache
 from tests.test_web import client  # noqa: F401
 
-EMBY_URL = "http://localhost:8096"
+SERVER = EmbyServer("http://localhost:8096")
 UNREACHABLE = "Emby is currently unreachable."
 DELETED = "This item is no longer in Emby."
 SAVED = "Showing saved details."
@@ -60,7 +61,7 @@ def emby(client, monkeypatch):  # noqa: F811
 
     monkeypatch.setattr(client_mod.asyncio, "sleep", no_sleep)
     monkeypatch.setattr(api_mod, "_last_image_warning", float("-inf"))
-    client._test_app.state.emby_client = EmbyClient()
+    client._test_app.state.emby_client = EmbyClient(SERVER)
     return fake
 
 
@@ -71,7 +72,7 @@ def cache_dir(tmp_path):
 
 @pytest.fixture
 def app_client(client, cache_dir):  # noqa: F811
-    client._test_app.state.media_cache = MediaCache(cache_dir, EMBY_URL)
+    client._test_app.state.media_cache = MediaCache(cache_dir, SERVER)
     return client
 
 
@@ -157,7 +158,7 @@ async def test_login_wall_leaves_out_what_is_not_an_image(client, monkeypatch): 
         return httpx.Response(200, content=b"poster", headers={"content-type": "image/jpeg"})
 
     answer_requests(monkeypatch, answer)
-    wall = client._test_app.state.poster_cache = PosterWallCache(EmbyClient())
+    wall = client._test_app.state.poster_cache = PosterWallCache(EmbyClient(SERVER))
     refreshing = asyncio.create_task(wall.run())
     try:
         async with asyncio.timeout(2):
@@ -171,7 +172,7 @@ async def test_login_wall_leaves_out_what_is_not_an_image(client, monkeypatch): 
     assert (await client.get("/api/login-posters/1")).status_code == 404
 
 
-async def test_images_that_hang_do_not_hold_up_other_requests(monkeypatch):
+async def test_images_that_hang_do_not_hold_up_other_requests():
     """Over real connections, because a mock transport has no limit on them."""
     hanging = []  # referenced, or Python would close the connections
 
@@ -184,8 +185,7 @@ async def test_images_that_hang_do_not_hold_up_other_requests(monkeypatch):
 
     server = await asyncio.start_server(answer, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
-    monkeypatch.setattr(client_mod.settings, "emby_url", f"http://127.0.0.1:{port}")
-    emby_client = EmbyClient()
+    emby_client = EmbyClient(EmbyServer(f"http://127.0.0.1:{port}"))
     images = [asyncio.create_task(emby_client.get_image(f"/Items/{i}/Images/Primary", 100)) for i in range(110)]
     try:
         async with asyncio.timeout(5):
@@ -202,9 +202,8 @@ async def test_images_that_hang_do_not_hold_up_other_requests(monkeypatch):
         server.close()
 
 
-async def test_failed_images_are_logged_once_without_the_key(app_client, emby, caplog, monkeypatch):
-    monkeypatch.setattr(client_mod.settings, "emby_api_key", "secret-key")
-    app_client._test_app.state.emby_client = EmbyClient()
+async def test_failed_images_are_logged_once_without_the_key(app_client, emby, caplog):
+    app_client._test_app.state.emby_client = EmbyClient(EmbyServer(SERVER.url, "secret-key"))
     emby.reply = None
     for item_id in ("41", "42", "43"):
         await app_client.get(f"/api/img/{item_id}")
@@ -224,13 +223,13 @@ async def test_cached_image_requires_login_and_valid_id(app_client, emby):
 
 
 async def test_entries_belong_to_one_emby_server(cache_dir):
-    old = MediaCache(cache_dir, "http://old:8096")
+    old = MediaCache(cache_dir, EmbyServer("http://old:8096"))
     await old.put_image("Primary", "42", 400, b"old", "image/jpeg")
     await old.put_item("42", {"Name": "Old"})
-    new = MediaCache(cache_dir, "http://new:8096")
+    new = MediaCache(cache_dir, EmbyServer("http://new:8096"))
     assert await new.get_image("Primary", "42", 400) is None
     assert await new.get_item("42") == {}
-    assert await MediaCache(cache_dir, "http://old:8096/").get_item("42") == {"Name": "Old"}
+    assert await MediaCache(cache_dir, EmbyServer("http://old:8096/")).get_item("42") == {"Name": "Old"}
 
 
 async def test_size_cap_evicts_oldest_and_leaves_foreign_files(cache_dir):
@@ -238,7 +237,7 @@ async def test_size_cap_evicts_oldest_and_leaves_foreign_files(cache_dir):
     foreign = cache_dir / "someone-elses-file"
     foreign.write_bytes(b"x" * 5000)
     os.utime(foreign, (0, 0))
-    cache = MediaCache(cache_dir, EMBY_URL, max_bytes=1000)
+    cache = MediaCache(cache_dir, SERVER, max_bytes=1000)
     for i in range(12):
         await cache.put_image("Primary", str(i), 400, b"x" * 100, "image/jpeg")
         for path in cache_dir.iterdir():  # age everything, so the order is unambiguous
@@ -251,7 +250,7 @@ async def test_size_cap_evicts_oldest_and_leaves_foreign_files(cache_dir):
 
 
 async def test_only_raster_images_are_stored(cache_dir):
-    cache = MediaCache(cache_dir, EMBY_URL)
+    cache = MediaCache(cache_dir, SERVER)
     await cache.put_image("Primary", "42", 400, b"<svg/>", "image/svg+xml")
     assert await cache.get_image("Primary", "42", 400) is None
 
@@ -259,14 +258,14 @@ async def test_only_raster_images_are_stored(cache_dir):
 async def test_unusable_directory_is_logged_once(app_client, emby, tmp_path, caplog):
     blocker = tmp_path / "file"
     blocker.write_text("")
-    app_client._test_app.state.media_cache = MediaCache(blocker / "cache", EMBY_URL)
+    app_client._test_app.state.media_cache = MediaCache(blocker / "cache", SERVER)
     for _ in range(2):
         assert (await app_client.get("/api/img/42")).content == b"poster"
     assert len([r for r in caplog.records if r.name == "empulse.media_cache"]) == 1
 
 
 async def test_reads_do_not_wait_for_hanging_dns_lookups(cache_dir):
-    cache = MediaCache(cache_dir, EMBY_URL)
+    cache = MediaCache(cache_dir, SERVER)
     await cache.put_item("42", {"Name": "Film"})
     loop = asyncio.get_running_loop()
     release = threading.Event()
@@ -282,7 +281,7 @@ async def test_reads_do_not_wait_for_hanging_dns_lookups(cache_dir):
 
 async def test_memory_database_has_no_cache(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    cache = MediaCache.beside_database(":memory:", EMBY_URL)
+    cache = MediaCache.beside_database(":memory:", SERVER)
     await cache.put_item("42", {"Name": "Film"})
     assert await cache.get_item("42") == {}
     assert not list(tmp_path.iterdir())

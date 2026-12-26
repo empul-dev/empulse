@@ -4,7 +4,7 @@ import logging
 
 import websockets
 
-from empulse.config import settings
+from empulse.emby.server import EmbyServer
 
 logger = logging.getLogger("empulse.emby_ws")
 
@@ -19,12 +19,11 @@ PLAYBACK_EVENTS = {
 }
 
 class EmbyWebSocket:
-    def __init__(self, poller):
+    def __init__(self, poller, server: EmbyServer):
         self.poller = poller
-        base = settings.emby_url.rstrip("/")
-        ws_base = base.replace("http://", "ws://").replace("https://", "wss://")
+        self._api_key = server.api_key
+        ws_base = server.base_url.replace("http://", "ws://").replace("https://", "wss://")
         self.ws_url = f"{ws_base}/embywebsocket"
-        self._ws_params = {"api_key": settings.emby_api_key}
 
     async def run(self):
         """Connect to Emby WebSocket with auto-reconnect."""
@@ -39,7 +38,7 @@ class EmbyWebSocket:
 
     async def _connect(self):
         # Pass API key via header instead of URL params to avoid proxy log exposure
-        extra_headers = {"X-Emby-Token": settings.emby_api_key}
+        extra_headers = {"X-Emby-Token": self._api_key}
         async with websockets.connect(
             self.ws_url, additional_headers=extra_headers
         ) as ws:

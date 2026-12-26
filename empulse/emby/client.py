@@ -14,6 +14,7 @@ from empulse.emby.models import (
     EmbyLibrary, EmbyNowPlayingItem, EmbyRatedItem, EmbySessionInfo, EmbyUser, PlaybackReportingAnswer,
     PlaybackReportingRow,
 )
+from empulse.emby.server import EmbyServer
 
 logger = logging.getLogger("empulse.emby")
 
@@ -52,7 +53,7 @@ def _resolve_ips(hostname: str) -> list:
     return ips
 
 
-def validate_emby_url() -> None:
+def validate_emby_url(server: EmbyServer) -> None:
     """Refuse to boot on an unsafe EMBY_URL (S-2 key-in-clear, E-4 metadata SSRF).
 
     Self-hosted Emby normally lives on loopback or a private LAN over plain HTTP,
@@ -62,10 +63,10 @@ def validate_emby_url() -> None:
     If the host can't be resolved yet (e.g. DNS not ready at container start) we
     stay lenient rather than block a legitimate start-up.
     """
-    parsed = urlparse(settings.emby_url)
+    parsed = urlparse(server.url)
     host = parsed.hostname or ""
     if not host:
-        raise RuntimeError(f"EMBY_URL '{settings.emby_url}' has no hostname")
+        raise RuntimeError(f"EMBY_URL '{server.url}' has no hostname")
 
     ips = _resolve_ips(host)
     is_loopback = host == "localhost" or any(ip.is_loopback for ip in ips)
@@ -76,7 +77,7 @@ def validate_emby_url() -> None:
         ip in net for ip in ips for net in _LINK_LOCAL_NETS
     ):
         raise RuntimeError(
-            f"EMBY_URL '{settings.emby_url}' resolves to the link-local/metadata "
+            f"EMBY_URL '{server.url}' resolves to the link-local/metadata "
             "range (169.254.0.0/16) — a common SSRF target, not a real Emby server. "
             "Set EMBY_ALLOW_PRIVATE=1 to override."
         )
@@ -87,7 +88,7 @@ def validate_emby_url() -> None:
         and not settings.emby_allow_insecure
     ):
         raise RuntimeError(
-            f"EMBY_URL '{settings.emby_url}' uses plain http:// to public host "
+            f"EMBY_URL '{server.url}' uses plain http:// to public host "
             f"'{host}' — the Emby API key would be sent unencrypted over the "
             "internet. Use https:// or set EMBY_ALLOW_INSECURE=1 to override."
         )
@@ -103,9 +104,9 @@ class EmbyImageError(Exception):
 
 
 class EmbyClient:
-    def __init__(self):
-        self.base_url = settings.emby_url.rstrip("/")
-        self.api_key = settings.emby_api_key
+    def __init__(self, server: EmbyServer):
+        self.base_url = server.base_url
+        self.api_key = server.api_key
         self._client = httpx.AsyncClient(
             timeout=15.0,
             # Without a limit, or everything would wait for the images that a slow Emby does not answer

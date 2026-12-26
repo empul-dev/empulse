@@ -8,6 +8,7 @@ import httpx
 from empulse.db import review as review_db
 from empulse.db.review import _daypart, _hourly, _longest_streak, movie_highlights
 from empulse.emby.client import EmbyClient
+from empulse.emby.server import EmbyServer
 from empulse.web.review import _default_review_year, _movie_ratings
 
 NOW = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -296,7 +297,7 @@ async def test_ratings_come_from_emby_and_are_optional():
         asked.append(dict(request.url.params))
         return answers.pop(0)
 
-    client = EmbyClient()
+    client = EmbyClient(EmbyServer("http://localhost:8096"))
     await client.close()
     client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(emby_client=client)))
