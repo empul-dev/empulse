@@ -27,3 +27,5 @@ tasks/
 AGENTS.local.md
 SPECS.md
 docs/
+unraid/
+ca_profile.xml

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>empulse</Name>
+  <Repository>ghcr.io/empul-dev/empulse:latest</Repository>
+  <Registry>https://github.com/empul-dev/empulse/pkgs/container/empulse</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/empul-dev/empulse/issues</Support>
+  <Project>https://github.com/empul-dev/empulse</Project>
+  <Overview>Playback dashboard for Emby, similar to what Tautulli does for Plex. Shows active streams, keeps a playback history, and has statistics for users and libraries, graphs with transcode reasons per player, and a year in review video for every user. Needs an API key, which you create in Emby under Settings, API Keys. Sign in with your Emby admin account.</Overview>
+  <Category>MediaApp:Video</Category>
+  <WebUI>http://[IP]:[PORT:8189]</WebUI>
+  <Icon>https://raw.githubusercontent.com/empul-dev/empulse/main/unraid/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/empul-dev/empulse/main/docs/images/dashboard.png</Screenshot>
+  <!-- The image runs as its own user, which cannot write to appdata. 99:100 is nobody:users. -->
+  <ExtraParams>--user 99:100</ExtraParams>
+  <Config Name="WebUI Port" Target="8189" Default="8189" Mode="tcp" Description="Port of the dashboard" Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Appdata" Target="/app/data" Default="/mnt/user/appdata/empulse" Mode="rw" Description="Database, backups and cached posters" Type="Path" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="Emby address" Target="EMBY_URL" Default="" Mode="" Description="Address of your Emby server, for example http://192.168.1.10:8096. Do not use localhost." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Emby API key" Target="EMBY_API_KEY" Default="" Mode="" Description="Create it in Emby under Settings, API Keys" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Fallback password" Target="AUTH_PASSWORD" Default="" Mode="" Description="Optional password for an admin login that also works while Emby is down" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Database path" Target="DB_PATH" Default="/app/data/empulse.db" Mode="" Description="Path inside the container. Keep it in the Appdata folder." Type="Variable" Display="advanced" Required="true" Mask="false"/>
+</Container>

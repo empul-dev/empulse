@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommunityApplications>
+  <Profile>Maintainer of Empulse, a playback dashboard for Emby.</Profile>
+  <Icon>https://raw.githubusercontent.com/empul-dev/empulse/main/unraid/icon.png</Icon>
+  <WebPage>https://github.com/empul-dev/empulse</WebPage>
+</CommunityApplications>
