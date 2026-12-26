@@ -10,6 +10,7 @@ import aiosqlite
 from empulse import database
 from empulse.db import history as history_db, stats as stats_db
 from empulse.period import Period
+from empulse.play_scope import EVERYONE
 from tests.test_web import client  # noqa: F401
 
 PLAY = {
@@ -68,19 +69,19 @@ async def test_a_change_by_another_connection_is_seen(tmp_path, monkeypatch):
     await database.init_db()
     try:
         period = Period.last(7)
-        assert await stats_db.get_top_users(database.get_db(), period) == []
+        assert await stats_db.get_top_users(database.get_db(), EVERYONE, period) == []
         async with aiosqlite.connect(path) as other:
             await history_db.insert_history(other, play_now())
-        assert [u["user_name"] for u in await stats_db.get_top_users(database.get_db(), period)] == ["Alice"]
+        assert [u["user_name"] for u in await stats_db.get_top_users(database.get_db(), EVERYONE, period)] == ["Alice"]
     finally:
         await database.close_db()
 
 
 async def test_changing_a_result_does_not_change_the_next_one(db):
     await history_db.insert_history(db, play_now())
-    first = await stats_db.get_recently_watched(db)
+    first = await stats_db.get_recently_watched(db, EVERYONE)
     first[0]["item_name"] = "changed"
-    assert (await stats_db.get_recently_watched(db))[0]["item_name"] == "Heat"
+    assert (await stats_db.get_recently_watched(db, EVERYONE))[0]["item_name"] == "Heat"
 
 
 # SQLite calls Python functions such as local_date while it holds the lock of the connection.
@@ -91,6 +92,7 @@ from datetime import datetime, timedelta, timezone
 from empulse.database import SCHEMA
 from empulse.db import stats
 from empulse.period import Period, register_sql_functions
+from empulse.play_scope import EVERYONE
 
 async def main():
     db = await aiosqlite.connect(":memory:")
@@ -106,12 +108,12 @@ async def main():
 
     async def chart(query):
         for _ in range(15):
-            await query(db, period)
+            await query(db, EVERYONE, period)
             await db.execute("UPDATE history SET watched = 1 WHERE id = 1")
 
     async def cards():
         for _ in range(300):
-            await stats.get_top_users(db, period)
+            await stats.get_top_users(db, EVERYONE, period)
 
     await asyncio.gather(chart(stats.get_plays_per_day), chart(stats.get_watch_heatmap), cards(), cards(), cards())
     await db.close()

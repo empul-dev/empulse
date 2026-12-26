@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from empulse.db import history as history_db, stats as stats_db
 from empulse.period import Period
+from empulse.play_scope import EVERYONE
 from tests.test_web import client  # noqa: F401  (fixture)
 
 NOON = datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc)
@@ -44,7 +45,7 @@ async def test_overlapping_vs_back_to_back(db):
     await stream(db, "2026-10-24T10:00:00+00:00", "2026-10-24T12:00:00+00:00")
     await stream(db, "2026-10-24T11:00:00+00:00", "2026-10-24T13:00:00+00:00")
 
-    rows = await stats_db.get_concurrent_streams(db, Period.last(3, "UTC", now=NOON))
+    rows = await stats_db.get_concurrent_streams(db, EVERYONE, Period.last(3, "UTC", now=NOON))
 
     assert peaks(rows) == [
         ("2026-10-23", 1, 0),
@@ -59,7 +60,7 @@ async def test_stream_across_local_midnight_counts_both_days(db):
     # Overlaps it after local midnight on the 24th.
     await stream(db, "2026-10-23T22:30:00+00:00", "2026-10-23T22:45:00+00:00")
 
-    rows = await stats_db.get_concurrent_streams(db, Period.last(3, BERLIN, now=NOON))
+    rows = await stats_db.get_concurrent_streams(db, EVERYONE, Period.last(3, BERLIN, now=NOON))
 
     assert peaks(rows) == [
         ("2026-10-23", 1, 0),
@@ -73,7 +74,7 @@ async def test_stream_started_before_period_counts_on_first_day(db):
         db, "2026-10-22T20:00:00+00:00", "2026-10-23T01:00:00+00:00", "Transcode"
     )
 
-    rows = await stats_db.get_concurrent_streams(db, Period.last(3, "UTC", now=NOON))
+    rows = await stats_db.get_concurrent_streams(db, EVERYONE, Period.last(3, "UTC", now=NOON))
 
     assert peaks(rows)[0] == ("2026-10-23", 1, 1)
 
@@ -91,7 +92,7 @@ async def test_transcodes_counted_at_peak(db):
         db, "2026-10-25T06:00:00+00:00", "2026-10-25T07:00:00+00:00", "DirectStream"
     )
 
-    rows = await stats_db.get_concurrent_streams(db, Period.last(1, "UTC", now=NOON))
+    rows = await stats_db.get_concurrent_streams(db, EVERYONE, Period.last(1, "UTC", now=NOON))
 
     assert peaks(rows) == [("2026-10-25", 3, 1)]
 
@@ -109,7 +110,7 @@ async def test_false_starts_ignored(db):
         },
     )
 
-    rows = await stats_db.get_concurrent_streams(db, Period.last(1, "UTC", now=NOON))
+    rows = await stats_db.get_concurrent_streams(db, EVERYONE, Period.last(1, "UTC", now=NOON))
 
     assert peaks(rows) == [("2026-10-25", 0, 0)]
 

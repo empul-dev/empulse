@@ -10,7 +10,7 @@ from weakref import WeakKeyDictionary
 
 import aiosqlite
 
-MAX_RESULTS = 128
+MAX_RESULTS = 512  # a dashboard and the graphs take about 30, for each user
 _results: WeakKeyDictionary[aiosqlite.Connection, OrderedDict[tuple, tuple]] = WeakKeyDictionary()
 
 

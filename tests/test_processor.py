@@ -5,6 +5,7 @@ from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
 from empulse.emby.models import EmbySessionInfo
 from empulse.db import history as history_db
+from empulse.play_scope import EVERYONE
 
 
 class TestActivityProcessor:
@@ -39,7 +40,7 @@ class TestActivityProcessor:
         assert len(tracker.get_all_sessions()) == 0
 
         # History should have one record
-        rows = await history_db.get_history(db)
+        rows = await history_db.get_history(db, EVERYONE)
         assert len(rows) == 1
         assert rows[0]["user_name"] == "TestUser"
         assert rows[0]["item_name"] == "Test Movie"
@@ -55,7 +56,7 @@ class TestActivityProcessor:
         assert len(tracker.get_all_sessions()) == 0
 
         await proc.process_sessions([])
-        assert len(await history_db.get_history(db)) == 0
+        assert len(await history_db.get_history(db, EVERYONE)) == 0
 
     @pytest.mark.asyncio
     async def test_idle_sessions_ignored(self, processor):
@@ -98,7 +99,7 @@ class TestActivityProcessor:
         await proc.process_sessions([session])
         await proc.process_sessions([])
 
-        rows = await history_db.get_history(db)
+        rows = await history_db.get_history(db, EVERYONE)
         assert len(rows) == 1
         assert rows[0]["watched"] == 1
         assert rows[0]["percent_complete"] == 90.0
@@ -113,7 +114,7 @@ class TestActivityProcessor:
         await proc.process_sessions([session])
         await proc.process_sessions([])  # stop -> flush to history
 
-        rows = await history_db.get_history(db)
+        rows = await history_db.get_history(db, EVERYONE)
         assert len(rows) == 1
         info = json.loads(rows[0]["stream_info"])
         assert info["transcode"]["reasons"] == ["ContainerNotSupported"]

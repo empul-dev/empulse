@@ -10,6 +10,7 @@ from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
 from empulse.db import history as history_db
 from empulse.emby.models import EmbySessionInfo
+from empulse.play_scope import EVERYONE
 
 SEC = 10_000_000
 RUNTIME = 7200
@@ -60,7 +61,7 @@ def play(db, clock):
             await poll(start + t)
 
     async def rows(check=True):
-        out = await history_db.get_history(db)
+        out = await history_db.get_history(db, EVERYONE)
         for r in out:
             r["elapsed"] = (real_datetime.fromisoformat(r["stopped_at"])
                             - real_datetime.fromisoformat(r["started_at"])).total_seconds()

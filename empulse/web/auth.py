@@ -179,7 +179,9 @@ ADMIN_PREFIXES = (
     "/api/update-check",
     "/api/play-time",
     "/reviews",
+    "/api/charts/top-users",
 )
+ADMIN_PAGES = ("/users",)  # only this path: below it are the pages of each user
 ADMIN_METHODS_ROUTES = [
     # (method, prefix) — routes that require admin for specific methods
     ("DELETE", "/api/history/"),
@@ -240,7 +242,7 @@ class AuthMiddleware:
 
         # RBAC: admin-only routes
         if session_user.role != "admin":
-            if any(path.startswith(p) for p in ADMIN_PREFIXES):
+            if path in ADMIN_PAGES or any(path.startswith(p) for p in ADMIN_PREFIXES):
                 return self._forbidden(request)
             for method, prefix in ADMIN_METHODS_ROUTES:
                 if request.method == method and path.startswith(prefix):

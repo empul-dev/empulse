@@ -5,7 +5,7 @@
 <div class="section-header">
     <div>
         <h2>Unwatched</h2>
-        <p class="chart-desc">Items with no playback history yet.</p>
+        <p class="chart-desc">{% if current_user.role == 'admin' %}Items with no playback history yet.{% else %}Items you have not watched yet.{% endif %}</p>
     </div>
 </div>
 

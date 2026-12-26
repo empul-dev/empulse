@@ -5,6 +5,7 @@ import pytest
 
 from empulse.db import history as history_db, users as users_db, libraries as libraries_db, stats as stats_db
 from empulse.period import Period
+from empulse.play_scope import EVERYONE, PlayScope
 
 # Covers the fixed 2024-01-01 timestamps used below.
 JAN_2024 = Period.last(7, now=datetime(2024, 1, 2, tzinfo=timezone.utc))
@@ -27,7 +28,7 @@ class TestHistoryCRUD:
             "watched": 1,
         })
 
-        rows = await history_db.get_history(db)
+        rows = await history_db.get_history(db, EVERYONE)
         assert len(rows) == 1
         assert rows[0]["user_name"] == "Alice"
         assert rows[0]["item_name"] == "Test Movie"
@@ -44,7 +45,7 @@ class TestHistoryCRUD:
                 "stopped_at": f"2024-01-0{i+1}T14:00:00",
             })
 
-        rows = await history_db.get_history(db, user_id="u1")
+        rows = await history_db.get_history(db, PlayScope("u1"))
         assert len(rows) == 2
 
     @pytest.mark.asyncio
@@ -58,7 +59,7 @@ class TestHistoryCRUD:
             "started_at": "2024-01-02T12:00:00", "stopped_at": "2024-01-02T14:00:00",
         })
 
-        rows = await history_db.get_history(db, item_type="Movie")
+        rows = await history_db.get_history(db, EVERYONE, item_type="Movie")
         assert len(rows) == 1
         assert rows[0]["item_type"] == "Movie"
 
@@ -73,7 +74,7 @@ class TestHistoryCRUD:
             "started_at": "2024-01-02T12:00:00", "stopped_at": "2024-01-02T14:00:00",
         })
 
-        rows = await history_db.get_history(db, search="Breaking")
+        rows = await history_db.get_history(db, EVERYONE, search="Breaking")
         assert len(rows) == 1
 
     @pytest.mark.asyncio
@@ -85,7 +86,7 @@ class TestHistoryCRUD:
                 "stopped_at": "2024-01-01T14:00:00",
             })
 
-        count = await history_db.get_history_count(db)
+        count = await history_db.get_history_count(db, EVERYONE)
         assert count == 5
 
     @pytest.mark.asyncio
@@ -97,8 +98,8 @@ class TestHistoryCRUD:
                 "stopped_at": f"2024-01-{i+1:02d}T14:00:00",
             })
 
-        page1 = await history_db.get_history(db, limit=3, offset=0)
-        page2 = await history_db.get_history(db, limit=3, offset=3)
+        page1 = await history_db.get_history(db, EVERYONE, limit=3, offset=0)
+        page2 = await history_db.get_history(db, EVERYONE, limit=3, offset=3)
         assert len(page1) == 3
         assert len(page2) == 3
         assert page1[0]["session_key"] != page2[0]["session_key"]
@@ -119,7 +120,7 @@ class TestHistoryCRUD:
         })
 
         # Fetch all to get the id
-        rows = await history_db.get_history(db)
+        rows = await history_db.get_history(db, EVERYONE)
         record_id = rows[0]["id"]
 
         result = await history_db.get_history_by_id(db, record_id)
@@ -200,7 +201,7 @@ class TestHistoryCRUD:
             "progress_ticks": 36000000000,
         })
 
-        rows = await history_db.get_history(db)
+        rows = await history_db.get_history(db, EVERYONE)
         record_id = rows[0]["id"]
 
         await history_db.merge_history(db, record_id, {
@@ -231,7 +232,7 @@ class TestHistoryCRUD:
             "started_at": "2024-01-01T12:00:00",
             "stopped_at": "2024-01-01T14:00:00",
         })
-        rows = await history_db.get_history(db)
+        rows = await history_db.get_history(db, EVERYONE)
         record_id = rows[0]["id"]
 
         deleted = await history_db.delete_history(db, record_id)
@@ -446,7 +447,7 @@ class TestLibrariesCRUD:
 class TestStats:
     @pytest.mark.asyncio
     async def test_total_plays_empty(self, db):
-        count = await stats_db.get_total_plays(db)
+        count = await stats_db.get_total_plays(db, EVERYONE)
         assert count == 0
 
     @pytest.mark.asyncio
@@ -459,8 +460,8 @@ class TestStats:
                 "duration_seconds": 3600,
             })
 
-        assert await stats_db.get_total_plays(db) == 3
-        assert await stats_db.get_total_duration(db) == 10800
+        assert await stats_db.get_total_plays(db, EVERYONE) == 3
+        assert await stats_db.get_total_duration(db, EVERYONE) == 10800
 
     @pytest.mark.asyncio
     async def test_top_users(self, db):
@@ -477,7 +478,7 @@ class TestStats:
                 "duration_seconds": 1800,
             })
 
-        top = await stats_db.get_top_users(db, limit=10, period=JAN_2024)
+        top = await stats_db.get_top_users(db, EVERYONE, limit=10, period=JAN_2024)
         assert len(top) == 2
         assert top[0]["user_name"] == "Alice"
         assert top[0]["plays"] == 5
@@ -500,7 +501,7 @@ class TestStats:
             "duration_seconds": 7200,
         })
 
-        by_type = await stats_db.get_plays_by_type(db, period=JAN_2024)
+        by_type = await stats_db.get_plays_by_type(db, EVERYONE, period=JAN_2024)
         types = {r["item_type"]: r["plays"] for r in by_type}
         assert types["Episode"] == 2
         assert types["Movie"] == 1
@@ -566,10 +567,10 @@ class TestStats:
             "duration_seconds": 1800,
         })
 
-        watched = await stats_db.get_most_watched_shows(db, limit=5, period=Period.last(365))
-        popular = await stats_db.get_most_popular_shows(db, limit=5, period=Period.last(365))
+        watched = await stats_db.get_most_watched_shows(db, EVERYONE, limit=5, period=Period.last(365))
+        popular = await stats_db.get_most_popular_shows(db, EVERYONE, limit=5, period=Period.last(365))
         user_top = await stats_db.get_user_most_watched(db, "u2", limit=5, period=Period.last(365))
-        library_top = await stats_db.get_library_top_items(db, "Episode", limit=5, period=Period.last(365))
+        library_top = await stats_db.get_library_top_items(db, EVERYONE, "Episode", limit=5, period=Period.last(365))
 
         assert watched[0]["poster_id"] == "35974"
         assert popular[0]["poster_id"] == "35974"
@@ -606,7 +607,7 @@ class TestStats:
             "stopped_at": f"{today}T15:00:00",
         })
 
-        watched = await stats_db.get_watched_series_keys(db)
+        watched = await stats_db.get_watched_series_keys(db, EVERYONE)
 
         assert watched["series_ids"] == {"series-1"}
         assert watched["series_names"] == {"Severance"}
@@ -622,7 +623,7 @@ class TestStats:
                 "started_at": f"{today}T12:00:00", "stopped_at": f"{today}T14:00:00",
                 "duration_seconds": 7200,
             })
-        top = await stats_db.get_library_top_items(db, "Movie", limit=5, period=Period.last(365))
+        top = await stats_db.get_library_top_items(db, EVERYONE, "Movie", limit=5, period=Period.last(365))
         assert len(top) >= 1
         assert top[0]["title"] == "Top Movie"
 
@@ -655,7 +656,7 @@ class TestStats:
                 "started_at": f"{today}T12:00:00", "stopped_at": f"{today}T14:00:00",
                 "duration_seconds": 3600,
             })
-        stats = await stats_db.get_library_stats(db, "Movie")
+        stats = await stats_db.get_library_stats(db, EVERYONE, "Movie")
         assert stats["all_time"]["plays"] == 3
         assert stats["all_time"]["users"] == 3
         assert stats["all_time"]["duration"] == 10800
@@ -669,7 +670,7 @@ class TestStats:
             "started_at": f"{today}T12:00:00", "stopped_at": f"{today}T14:00:00",
             "duration_seconds": 7200,
         })
-        rows = await stats_db.get_library_plays_per_day(db, "Movie", period=Period.last(7))
+        rows = await stats_db.get_library_plays_per_day(db, EVERYONE, "Movie", period=Period.last(7))
         assert any(r["plays"] == 1 for r in rows)
 
     @pytest.mark.asyncio
@@ -683,7 +684,7 @@ class TestStats:
                 "started_at": f"{today}T12:00:00", "stopped_at": f"{today}T14:00:00",
                 "duration_seconds": 7200,
             })
-        top = await stats_db.get_library_top_users(db, "Movie", limit=5, period=Period.last(365))
+        top = await stats_db.get_library_top_users(db, EVERYONE, "Movie", limit=5, period=Period.last(365))
         assert len(top) >= 1
         assert top[0]["user_name"] == "Alice"
         assert top[0]["plays"] == 5

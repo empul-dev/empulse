@@ -184,6 +184,7 @@
         </div>
     </div>
 
+    {% if current_user.role == 'admin' %}
     <!-- ===== User Activity ===== -->
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -208,6 +209,7 @@
             <div class="chart-body chart-body-tall"><canvas id="g-top-users" role="img" aria-label="Most Active Users chart"></canvas></div>
         </div>
     </div>
+    {% endif %}
 
 </div>
 {% endblock %}
@@ -754,6 +756,7 @@ function loadGraphs() {
         });
     });
 
+    {% if current_user.role == 'admin' %}
     // --- 11. Top users by stream type ---
     fetch('/api/charts/top-users-stream-type?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('userStream');
@@ -823,6 +826,7 @@ function loadGraphs() {
         });
     });
 
+    {% endif %}
     // --- 13. Completion Rate doughnut ---
     fetch('/api/charts/completion-rate?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('completion');
@@ -1138,7 +1142,9 @@ function loadGraphs() {
         el.replaceChildren(
             makeCard('Total Plays', c.plays, '', c.plays, p.plays),
             makeCard('Watch Time', watchHrs, 'h', watchHrs, prevHrs),
+            {% if current_user.role == 'admin' %}
             makeCard('Unique Users', c.unique_users, '', c.unique_users, p.unique_users),
+            {% endif %}
             makeCard('Unique Items', c.unique_items, '', c.unique_items, p.unique_items)
         );
         el.style.display = '';

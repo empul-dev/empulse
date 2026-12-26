@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Users who are not admins now see only their own data.** Before, only the history and the pages of other users were closed to them, while the dashboard, graphs and other pages showed what everyone watches. Now their active streams, statistics, graphs and the numbers on movie, series and library pages cover their own plays, and "Unwatched" lists what they have not watched themselves. The list of users, everything that compares users (such as "Most Active Users" and "Most Popular Movies"), the user filter of the history and the pictures of other users are for admins only, and the menu has "My Stats" instead of "Users". Libraries and recently added titles stay visible to everyone. Nothing changes for admins, including the login with `AUTH_PASSWORD`.
 - The supplied `docker-compose.yml` now passes `AUTH_PASSWORD` on to Empulse. Before, the password from `.env` had no effect there.
 - Login page: when a proxy in front of Emby answers with an error page instead of a poster, it is left out of the poster wall. Before, the page was kept and served as if it were a poster.
 

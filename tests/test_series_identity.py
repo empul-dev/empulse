@@ -6,6 +6,7 @@ from empulse.db import history as history_db, series as series_db, stats as stat
 from empulse.period import Period
 from empulse.series_identity import SeriesIdentitySync
 from empulse.web import router as router_mod
+from empulse.play_scope import EVERYONE
 from tests.test_web import client  # noqa: F401
 
 MIN = 60 * 10_000_000
@@ -44,7 +45,7 @@ async def sync(db, *items):
 
 
 async def names(db):
-    return [r["series_name"] for r in await history_db.get_history(db, sort_order="asc")]
+    return [r["series_name"] for r in await history_db.get_history(db, EVERYONE, sort_order="asc")]
 
 
 @pytest.fixture
@@ -148,15 +149,15 @@ async def test_statistics_count_the_series_once(db, period):
     await add_play(db, "x1", "Wrong", day=3, series_id="s9")
     await sync(db, series(), episode(), series("Wrong", "s9"))
     expected = {("Right", "s1", 2), ("Wrong", "s9", 1)}
-    for shows in (await stats_db.get_most_watched_shows(db, period), await stats_db.get_most_popular_shows(db, period)):
+    for shows in (await stats_db.get_most_watched_shows(db, EVERYONE, period), await stats_db.get_most_popular_shows(db, EVERYONE, period)):
         assert {(s["series_name"], s["poster_id"], s["plays"]) for s in shows} == expected
     for shows in (
-        await stats_db.get_library_top_items(db, "Episode", period),
+        await stats_db.get_library_top_items(db, EVERYONE, "Episode", period),
         await stats_db.get_user_most_watched(db, "u1", period),
     ):
         assert {(s["title"], s["poster_id"], s["plays"]) for s in shows} == expected
-    assert (await stats_db.get_series_stats(db, "Right"))["all_time"]["plays"] == 2
-    assert await history_db.get_history_count(db, search="Right") == 2
+    assert (await stats_db.get_series_stats(db, EVERYONE, "Right"))["all_time"]["plays"] == 2
+    assert await history_db.get_history_count(db, EVERYONE, search="Right") == 2
 
 
 async def test_view_has_every_history_column(db):

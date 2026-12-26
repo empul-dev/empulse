@@ -6,6 +6,7 @@ from starlette.responses import Response
 from empulse.database import get_db
 from empulse.formatting import DEFAULT_DISPLAY
 from empulse.period import Period
+from empulse.play_scope import EVERYONE, PlayScope
 
 
 def get_database():
@@ -65,16 +66,12 @@ async def admin_only(request: Request) -> None:
         raise HTTPException(status_code=403)
 
 
-def scoped_user_filter(request: Request, user_id: str) -> str | None:
-    """Resolve the effective user_id filter for list/export endpoints.
+async def get_scope(request: Request) -> PlayScope:
+    """Route dependency: admins read everyone's plays, everyone else only their own.
 
-    Admins can filter by any user_id (or none, for "all users"). Non-admins
-    are always scoped to their own user_id, regardless of what was requested —
-    silently, so no information is leaked about other accounts.
+    Async, because FastAPI would run it in a thread otherwise, which takes longer than the check.
     """
     user = getattr(request.state, "user", None)
-    if user and user.role == "admin":
-        return user_id or None
-    if user:
-        return user.user_id
-    return user_id or None
+    if not user:
+        raise HTTPException(status_code=403)
+    return EVERYONE if user.role == "admin" else PlayScope(user.user_id)
