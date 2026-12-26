@@ -7,7 +7,7 @@ statistics can group by it. The views have both as "person", which is the user_i
 
 import aiosqlite
 
-from empulse.db.servers import REMOVED
+from empulse.db.servers import GONE_WHEN_LAST_ASKED
 from empulse.play_scope import PlayScope
 
 # The main user is the one on the first of the servers, who was there first. Someone left alone is no longer linked.
@@ -31,7 +31,7 @@ async def get_person_scope(db: aiosqlite.Connection, user_id: str) -> PlayScope:
     A user who is not in Emby opens no server, also if that is not certain: they were gone before their server was
     disconnected, or it could be a copy of one that is down."""
     rows = await db.execute_fetchall(
-        f"""SELECT emby_user_id, {REMOVED} OR is_missing AS is_gone FROM users
+        f"""SELECT emby_user_id, {GONE_WHEN_LAST_ASKED} OR is_missing AS is_gone FROM users
            WHERE emby_user_id = ? OR person_id = (SELECT person_id FROM users WHERE emby_user_id = ?)
            ORDER BY emby_user_id <> person_id, emby_user_id""",
         [user_id, user_id],

@@ -2,12 +2,13 @@
 
 import asyncio
 import re
+from datetime import timedelta
 from itertools import product
 
 import pytest
 
 from empulse.database import get_db
-from empulse.db import servers as servers_db, users as users_db
+from empulse.db import persons as persons_db, review as review_db, servers as servers_db, users as users_db
 from empulse.web.rate_limit import api_limiter
 from tests import test_own_data_only as own_data
 from tests.test_access_per_server import PUBLIC, SECRETS, Socket, libraries_synced, two  # noqa: F401
@@ -316,6 +317,50 @@ async def test_titles_of_a_closed_server_have_no_link(two):  # noqa: F811
         # The series was played last on North, but its poster comes from where Ben may open it
         review = (await ben.get("/api/users/s2-ben/review?year=2026")).json()
         assert {s["poster_id"] for s in review["series"]} == {"s2-61"}
+
+
+async def remove(user_id):
+    await get_db().execute("UPDATE users SET presence = 'removed' WHERE emby_user_id = ?", [user_id])
+    await get_db().commit()
+
+
+@pytest.mark.parametrize("item_id, is_there", [("s2-61", False), ("s2-999", False), ("s2-999", True)])
+async def test_series_page_does_not_lead_to_a_closed_server(embys, two, item_id, is_there):  # noqa: F811
+    async with two() as (admin, ben):
+        await add_plays()
+        await add_play("70", "ann", 9, series_id="60", **SHOW)  # the latest one
+        await assign_plays()
+        await link(admin, "ann", "s2-ben")
+        await remove("ann")
+        if not is_there:
+            embys["South"].items = [item for item in embys["South"].items if item["Id"] != "61"]
+        page = await ben.get(f"/item/{item_id}?type=series&name=Show")
+        assert page.status_code == 200 and "Show" in page.text and "from North" not in page.text
+        assert ("from South" in page.text) == is_there
+        assert all(i.startswith("s2-") for i in re.findall(r"/api/img/(?:backdrop/)?([\w-]+)", page.text))
+
+
+async def test_no_broken_posters_of_a_closed_server(two):  # noqa: F811
+    async with two() as (admin, ben):
+        for days, (item_id, user, fields) in enumerate((
+            ("77", "ann", {"item_name": "Only there"}), ("70", "ann", {"series_id": "60", **SHOW}),
+            ("s2-71", "s2-ben", {"series_id": "s2-61", **SHOW}),
+        ), 1):
+            at = (own_data.NOW - timedelta(days=days)).isoformat()
+            await add_play(item_id, user, 1, **fields, started_at=at, stopped_at=at)
+        await assign_plays()
+        await link(admin, "ann", "s2-ben")
+        await remove("ann")
+        cards = (await ben.get("/api/stats-cards")).text
+        assert "Only there" in cards and "<img  " not in cards and 'src=""' not in cards
+        for page in ("/libraries/Movie", "/libraries/Episode", "/api/stats-cards", "/users/s2-ben"):
+            text = (await ben.get(page)).text
+            assert "Only there" in text or "Show" in text, page
+            assert set(re.findall(r"/api/img/(?!user/)([\w-]+)", text)) <= {"s2-61", "s2-71"}, page
+        year = (own_data.NOW - timedelta(days=3)).year  # of the play on South
+        assert "s2-61" in str((await ben.get(f"/api/users/s2-ben/review?year={year}")).json()["series"])
+        scope = await persons_db.get_person_scope(get_db(), "s2-ben")
+        assert await review_db.get_top_posters(get_db(), scope, year) == ["s2-61"]
 
 
 @pytest.mark.parametrize("gone", ["presence = 'removed'", "presence = 'other_server', was_removed = 1"])

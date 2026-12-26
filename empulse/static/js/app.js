@@ -135,24 +135,36 @@ function initStatCards() {
         var fallback = posterWrap ? posterWrap.querySelector(".poster-fallback") : null;
         var defaultSrc = poster ? poster.getAttribute("src") : "";
         var defaultTitle = fallback ? fallback.textContent : "";
+        var hasBg = "bg" in card.dataset;
         var defaultBg = card.dataset.bg || "";
         var defaultIcon = posterWrap && posterWrap.classList.contains("stat-card-icon")
             ? posterWrap.innerHTML
             : "";
 
-        if (defaultBg) {
-            card.style.setProperty("--hover-bg", "url(" + defaultBg + ")");
+        // A title whose server is closed to the user has no poster, only the letters behind it
+        function showPoster(src, title) {
+            if (src) {
+                poster = poster || new Image();
+                poster.src = src;
+                if (!poster.parentNode) posterWrap.prepend(poster);
+            } else if (poster) {
+                poster.remove();
+            }
+            if (fallback) fallback.textContent = title;
         }
+
+        function showBg(src) {
+            if (hasBg) card.style.setProperty("--hover-bg", src ? "url(" + src + ")" : "none");
+        }
+
+        showBg(defaultBg);
 
         card.querySelectorAll("li").forEach(function(li) {
             li.addEventListener("mouseenter", function() {
-                if (li.dataset.img && poster) {
-                    poster.src = li.dataset.img;
-                    if (fallback && li.dataset.title) fallback.textContent = li.dataset.title;
-                    if (defaultBg) {
-                        card.style.setProperty("--hover-bg", "url(" + li.dataset.img + ")");
-                        card.classList.add("is-hovered");
-                    }
+                if ("img" in li.dataset) {
+                    showPoster(li.dataset.img, li.dataset.title);
+                    showBg(li.dataset.img);
+                    if (hasBg) card.classList.add("is-hovered");
                 }
                 if (li.dataset.icon && posterWrap && posterWrap.classList.contains("stat-card-icon")) {
                     posterWrap.innerHTML = iconSvg(iconKind(li.dataset.icon));
@@ -168,12 +180,9 @@ function initStatCards() {
         });
 
         card.addEventListener("mouseleave", function() {
-            if (poster && defaultSrc) poster.src = defaultSrc;
-            if (fallback) fallback.textContent = defaultTitle;
-            if (defaultBg) {
-                card.style.setProperty("--hover-bg", "url(" + defaultBg + ")");
-                card.classList.remove("is-hovered");
-            }
+            if (fallback) showPoster(defaultSrc, defaultTitle);
+            showBg(defaultBg);
+            card.classList.remove("is-hovered");
             if (posterWrap && posterWrap.classList.contains("stat-card-icon")) {
                 posterWrap.innerHTML = defaultIcon;
             }

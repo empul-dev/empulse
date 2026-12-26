@@ -6,7 +6,7 @@ import aiosqlite
 
 from empulse.db.cached import cached
 from empulse.db.persons import get_user_ids
-from empulse.db.servers import REMOVED, UNCLAIMED
+from empulse.db.servers import GONE_WHEN_LAST_ASKED, UNCLAIMED
 from empulse.emby.models import EmbyUser
 from empulse.models import Presence
 from empulse.play_scope import PlayScope
@@ -27,7 +27,7 @@ async def upsert_user(db: aiosqlite.Connection, data: dict):
              enabled = users.enabled AND (:is_first_server OR NOT users.is_admin),
              is_admin = excluded.is_admin,
              thumb_url = excluded.thumb_url,
-             server_id = CASE WHEN {REMOVED}
+             server_id = CASE WHEN {GONE_WHEN_LAST_ASKED}
                          THEN COALESCE(excluded.server_id, users.server_id) ELSE users.server_id END,
              presence = 'present',
              was_removed = 0,

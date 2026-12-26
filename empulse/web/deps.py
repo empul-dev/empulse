@@ -72,7 +72,7 @@ def require_visible(request: Request, scope: PlayScope, owner_id: str) -> Respon
     return None if scope.may_see(owner_id) else forbidden_response(request)
 
 
-async def get_viewer_scope(user: SessionUser) -> PlayScope:
+async def get_session_scope(user: SessionUser) -> PlayScope:
     """Asked for with every request and message, because an admin can link or unlink them any time."""
     return EVERYONE if user.role == "admin" else await persons_db.get_person_scope(database.get_db(), user.user_id)
 
@@ -83,7 +83,7 @@ async def get_full_scope(request: Request) -> PlayScope:
     user = getattr(request.state, "user", None)
     if not user:
         raise HTTPException(status_code=403)
-    request.state.scope = await get_viewer_scope(user)  # also for the links, see EmpulseTemplates
+    request.state.scope = await get_session_scope(user)  # also for the links, see EmpulseTemplates
     return request.state.scope
 
 

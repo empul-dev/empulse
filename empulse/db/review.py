@@ -12,6 +12,7 @@ import aiosqlite
 from empulse.db.cached import cached
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
+from empulse.db.stats import with_series_posters
 from empulse.period import Period, _local, _zone
 from empulse.play_scope import EVERYONE, PlayScope
 
@@ -68,9 +69,10 @@ async def has_review(
 async def get_top_posters(
     db: aiosqlite.Connection, scope: PlayScope, year: int, tz: str = "UTC", now: datetime | None = None
 ) -> list[str]:
-    """Item IDs of the titles that were played longest in that year. Hidden titles stay out."""
+    """Item IDs of the titles that were played longest in that year. Hidden titles stay out, and those they may not open."""
     cursor = await db.execute(
         f"""SELECT item_type, {_TITLE_KEY} as title_key,
+                   CASE item_type WHEN 'Episode' THEN series_name END as series_name,
                    CASE item_type WHEN 'Movie' THEN link_id ELSE COALESCE(NULLIF(series_id, ''), item_id) END as poster_id,
                    movie_key, item_id as played_id, SUM(duration_seconds) as seconds,
                    -- The poster is that of the latest play, for a series the latest one with a series ID.
@@ -83,7 +85,8 @@ async def get_top_posters(
     hidden = await _hidden_titles(db, scope.user_ids)
     rows = [r for r in await cursor.fetchall() if (r["item_type"], r["title_key"]) not in hidden]
     shown = await with_visible_links(db, scope, rows[:BANNER_POSTERS], "poster_id")
-    return [r["poster_id"] for r in shown]
+    shown = await with_series_posters(db, scope, shown, "series_name")
+    return [r["poster_id"] for r in shown if scope.may_see(r["poster_id"])]
 
 
 @cached

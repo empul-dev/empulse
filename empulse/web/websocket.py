@@ -5,7 +5,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from empulse.emby.client import EmbyClient
 from empulse.web.auth import SessionUser
-from empulse.web.deps import get_viewer_scope
+from empulse.web.deps import get_session_scope
 from empulse.web.servers import may_see_server
 
 logger = logging.getLogger("empulse.ws")
@@ -51,7 +51,7 @@ class BrowserWSManager:
         msg = json.dumps({"type": "refresh", "target": target})
         for ws, user in list(self.connections.items()):
             # Without any login, there is nothing to see
-            if user and not may_see_server(await get_viewer_scope(user), server):
+            if user and not may_see_server(await get_session_scope(user), server):
                 continue
             try:
                 await ws.send_text(msg)

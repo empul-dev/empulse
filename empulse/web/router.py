@@ -166,13 +166,15 @@ async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool
         rec = await history_db.get_latest_play_of_item(db, scope, item_id)
     if not rec:
         return {}
+    # The play can be of a linked user whose server is closed to them
+    series_id = rec["series_id"] if scope.may_see(rec["series_id"]) else None
     item = {
-        "Id": (rec.get("series_id") if as_series else None) or item_id,
+        "Id": (series_id if as_series else None) or item_id,
         "Name": (name or rec.get("series_name") or rec.get("item_name") or "Unknown"),
         "Type": "Series" if as_series else (rec.get("item_type") or ""),
         "ProductionYear": rec.get("year"),
         "SeriesName": rec.get("series_name") or "",
-        "SeriesId": rec.get("series_id") or "",
+        "SeriesId": series_id or "",
         "ParentIndexNumber": rec.get("season_number"),
         "IndexNumber": rec.get("episode_number"),
         "RunTimeTicks": rec.get("runtime_ticks") or 0,

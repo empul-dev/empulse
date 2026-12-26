@@ -146,12 +146,12 @@ async def get_most_popular_movies(
     return await with_visible_links(db, scope, await cursor.fetchall(), "item_id")
 
 
-async def _with_series_posters(
+async def with_series_posters(
     db: aiosqlite.Connection, scope: PlayScope, rows, name: str, plays: PlayScope | None = None
 ) -> list[dict]:
     """The rows, each with the series ID of its latest play as the poster, if there is one. Those they may open come first.
 
-    *plays* are those of one person, if *scope* only says what the viewer may open.
+    *plays* are those of one person, if *scope* only says what whoever looks at it may open.
     Looked up here for the few rows shown, because a subquery would run for every series.
     """
     plays = plays or scope
@@ -190,7 +190,7 @@ async def get_most_watched_shows(
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
-    return await _with_series_posters(db, scope, rows, "series_name")
+    return await with_series_posters(db, scope, rows, "series_name")
 
 
 @cached
@@ -209,7 +209,7 @@ async def get_most_popular_shows(
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
-    return await _with_series_posters(db, scope, rows, "series_name")
+    return await with_series_posters(db, scope, rows, "series_name")
 
 
 @cached
@@ -471,7 +471,7 @@ async def get_user_most_watched(
         [*period.bounds, *person_scope.params, limit],
     )
     rows = await with_visible_links(db, scope, await cursor.fetchall(), "poster_id")
-    return await _with_series_posters(db, scope, rows, "series_name", person_scope)
+    return await with_series_posters(db, scope, rows, "series_name", person_scope)
 
 
 @cached
@@ -508,7 +508,7 @@ async def get_library_top_items(
                ORDER BY plays DESC, h.series_name LIMIT ?""",
             [item_type, *period.bounds, *scope.params, limit],
         )
-        return await _with_series_posters(db, scope, await cursor.fetchall(), "title")
+        return await with_series_posters(db, scope, await cursor.fetchall(), "title")
     else:
         cursor = await db.execute(
             f"""SELECT item_name as title, link_id as poster_id, movie_key, item_id as played_id,

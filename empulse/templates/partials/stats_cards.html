@@ -1,7 +1,6 @@
 {# Helper: poster_id for recently watched items #}
 {% macro rw_poster(item) %}{% if item.item_type == 'Episode' and item.series_id %}{{ item.series_id }}{% else %}{{ item.item_id }}{% endif %}{% endmacro %}
 {% macro image(id) %}{% set id = id | trim %}{% if may_see(id) %}/api/img/{{ id }}{% endif %}{% endmacro %}
-{% macro source(id) %}{% if image(id) %}src="{{ image(id) }}"{% endif %}{% endmacro %}
 
 <div class="stats-grid">
 
@@ -9,7 +8,7 @@
     <div class="stat-card" {% if most_watched_movies %}data-bg="{{ image(most_watched_movies[0].item_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_watched_movies %}
-            <img {{ source(most_watched_movies[0].item_id) }} alt="{{ most_watched_movies[0].item_name }}" loading="lazy">
+            {% if image(most_watched_movies[0].item_id) %}<img src="{{ image(most_watched_movies[0].item_id) }}" alt="{{ most_watched_movies[0].item_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_watched_movies[0].item_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -35,7 +34,7 @@
     <div class="stat-card" {% if most_popular_movies %}data-bg="{{ image(most_popular_movies[0].item_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_popular_movies %}
-            <img {{ source(most_popular_movies[0].item_id) }} alt="{{ most_popular_movies[0].item_name }}" loading="lazy">
+            {% if image(most_popular_movies[0].item_id) %}<img src="{{ image(most_popular_movies[0].item_id) }}" alt="{{ most_popular_movies[0].item_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_popular_movies[0].item_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -61,7 +60,7 @@
     <div class="stat-card" {% if most_watched_shows %}data-bg="{{ image(most_watched_shows[0].poster_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_watched_shows %}
-            <img {{ source(most_watched_shows[0].poster_id) }} alt="{{ most_watched_shows[0].series_name }}" loading="lazy">
+            {% if image(most_watched_shows[0].poster_id) %}<img src="{{ image(most_watched_shows[0].poster_id) }}" alt="{{ most_watched_shows[0].series_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_watched_shows[0].series_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -87,7 +86,7 @@
     <div class="stat-card" {% if most_popular_shows %}data-bg="{{ image(most_popular_shows[0].poster_id) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if most_popular_shows %}
-            <img {{ source(most_popular_shows[0].poster_id) }} alt="{{ most_popular_shows[0].series_name }}" loading="lazy">
+            {% if image(most_popular_shows[0].poster_id) %}<img src="{{ image(most_popular_shows[0].poster_id) }}" alt="{{ most_popular_shows[0].series_name }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (most_popular_shows[0].series_name or '?')[:2] }}</div>
             {% endif %}
         </div>
@@ -113,7 +112,7 @@
     <div class="stat-card" {% if recently_watched %}data-bg="{{ image(rw_poster(recently_watched[0])) }}"{% endif %}>
         <div class="stat-card-poster">
             {% if recently_watched %}
-            <img {{ source(rw_poster(recently_watched[0])) }} alt="{{ recently_watched[0].display_title }}" loading="lazy">
+            {% if image(rw_poster(recently_watched[0])) %}<img src="{{ image(rw_poster(recently_watched[0])) }}" alt="{{ recently_watched[0].display_title }}" loading="lazy">{% endif %}
             <div class="poster-fallback">{{ (recently_watched[0].display_title or '?')[:2] }}</div>
             {% endif %}
         </div>

@@ -68,7 +68,7 @@ _IS_PLAYED_ELSEWHERE = f"(item_type, item_id, title, year) IN {_HIDDEN.format(_O
 _ITS_HIDDEN = f"""item_id <> '' AND ((item_type, item_id, title, year) IN {_HIDDEN.format(_ITS_PLAYS)}
                   OR (user_id IN {_USERS} AND item_id NOT GLOB 's[0-9]*-*' AND NOT {_IS_PLAYED_ELSEWHERE}))"""
 
-# In this order: the identities need the old IDs of the plays, and the plays those of the users
+# In this order: the identities and hidden titles need the server and the old IDs of the plays, and the plays those of the users
 _CHANGES = [
     f"UPDATE history SET server_id = :number WHERE user_id IN {_USERS}",
 
