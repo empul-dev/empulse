@@ -479,7 +479,7 @@ async def login_submit(
         answers = await ask_only_server(servers[0], username, password)
     if answers.accepted:
         login_limiter.reset_account(username, answers.accepted)
-        login_limiter.record_accepted_elsewhere(username, password, answers.refused)
+        await login_limiter.record_accepted_elsewhere(username, password, answers.refused)
         return await _sign_in(request, answers.accepted)
 
     # Emby has the say about a user while it answers. As bytes, because it refuses strings with umlauts

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -101,7 +102,7 @@ class LoginRateLimiter:
         self._attempts: dict[str | LoginTarget, list[float]] = defaultdict(list)
         self._account_lockouts: dict[LoginTarget, float] = {}
         self._account_strikes: dict[LoginTarget, int] = defaultdict(int)
-        self._key = secrets.token_bytes(32)  # passwords are kept as hashes that mean nothing after a restart
+        self._salt = secrets.token_bytes(32)  # new with each start
         self._accepted_elsewhere: set[tuple[int, bytes]] = set()
 
     def _key_limited(self, key: str | LoginTarget, max_att: int, window: int) -> bool:
@@ -126,12 +127,17 @@ class LoginRateLimiter:
         self._attempts[f"ip:{ip}"].append(time.time())
         self._record_account(username, servers)
 
-    def record_accepted_elsewhere(self, username: str, password: str, servers: Iterable[int]):
+    async def record_accepted_elsewhere(self, username: str, password: str, servers: Iterable[int]):
         """One attempt on the servers that did not accept a password another one did.
 
         Otherwise someone could guess the password of an equal name by changing their own. The same
         password counts once, so that signing in often locks nobody."""
-        tried = hmac.new(self._key, f"{name_key(username)}\n{password}".encode(), hashlib.sha256).digest()
+        servers = list(servers)
+        if not servers:
+            return
+        # Slow on purpose, so that nobody can find out the password from it. In a thread, or all requests would wait
+        tried = await asyncio.to_thread(
+            hashlib.scrypt, f"{name_key(username)}\n{password}".encode(), salt=self._salt, n=2**14, r=8, p=1)
         new = [server for server in servers if (server, tried) not in self._accepted_elsewhere]
         if len(self._accepted_elsewhere) > self.MAX_TRACKED_KEYS:
             self._accepted_elsewhere.clear()
