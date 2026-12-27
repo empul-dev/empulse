@@ -1,4 +1,4 @@
-"""Changes to recorded data. Most need a backup and must not meet a running play, linking users does not.
+"""Changes to recorded data. Most need a backup and must not meet a play that is running or not saved yet, linking users does not.
 
 Writes use their own connection: on the shared one, a commit or rollback by the
 poller could land in the middle of a change.
@@ -20,12 +20,12 @@ logger = logging.getLogger("empulse.safe_write")
 T = TypeVar("T")
 
 
-class ActiveSessions(Protocol):
+class UnsavedSessions(Protocol):
     """The snapshot safe writes need and the lock that keeps it stable."""
 
     lock: asyncio.Lock
 
-    def get_all_sessions(self) -> list[dict]: ...
+    def get_unsaved_sessions(self) -> list[dict]: ...
 
 
 class ChangeError(Exception):
@@ -34,11 +34,11 @@ class ChangeError(Exception):
 
 class SafeWriter:
     """Base of services that change recorded data. A change is a function that gets
-    the connection, the running sessions and its own arguments, in one transaction."""
+    the connection, the sessions whose play is still to be written and its own arguments, in one transaction."""
 
     _backup_kind: BackupKind
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: ActiveSessions):
+    def __init__(self, db_path: Path, secret_key: str, sessions: UnsavedSessions):
         self._db_path = db_path.resolve()
         self._secret_key = secret_key
         self._sessions = sessions
@@ -88,7 +88,7 @@ class SafeWriter:
         # its play time in memory and would write the old total back.
         async with self._sessions.lock:
             try:
-                return await run_io(self._write, change, self._sessions.get_all_sessions(), *args)
+                return await run_io(self._write, change, self._sessions.get_unsaved_sessions(), *args)
             except sqlite3.Error as error:
                 logger.exception("The change failed and was rolled back")
                 raise ChangeError("It failed and nothing was changed. See the server log.") from error

@@ -25,7 +25,7 @@ from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY, insert_sql
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, IncompleteAnswerError, PlaybackReportingError, describe_problem
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
-from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
+from empulse.safe_write import UnsavedSessions, ChangeError, SafeWriter
 from empulse.stream_kind import cost, stream_kind
 
 logger = logging.getLogger("empulse.playback_import")
@@ -324,7 +324,7 @@ def _find(db: sqlite3.Connection, source: _Source) -> ImportCheck:
 class PlaybackImport(SafeWriter):
     _backup_kind = "import"
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: ActiveSessions, client: EmbyClient):
+    def __init__(self, db_path: Path, secret_key: str, sessions: UnsavedSessions, client: EmbyClient):
         super().__init__(db_path, secret_key, sessions)
         self._client = client
         self._changes = 0

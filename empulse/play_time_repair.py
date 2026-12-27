@@ -120,7 +120,7 @@ class PlayTimeRepair(SafeWriter):
     _backup_kind = "repair"
 
     async def check(self) -> CheckResult:
-        return await run_io(self._read, _scan, _running_ids(self._sessions.get_all_sessions()))
+        return await run_io(self._read, _scan, _running_ids(self._sessions.get_unsaved_sessions()))
 
     async def repair(self) -> RepairEntry | None:
         """Repair what a fresh check finds. None if there is nothing to repair."""

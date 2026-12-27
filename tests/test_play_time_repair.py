@@ -10,7 +10,7 @@ import pytest_asyncio
 
 from empulse import database
 from empulse.activity.processor import ActivityProcessor
-from empulse.activity.session_state import SessionStateTracker
+from empulse.activity.session_state import SessionStateTracker, set_history_id
 from empulse.backups import backup_root, validate_backup
 from empulse.emby.models import EmbySessionInfo
 from empulse.play_time_repair import PlayTimeRepair
@@ -222,7 +222,7 @@ class TestRepair:
             while len(repair_backups(tmp_path)) < 2:
                 await asyncio.sleep(0.01)
             sessions.update_session("k", {"progress_ticks": 0})
-            sessions.set_history_id("k", play)
+            set_history_id(sessions.get_session("k"), play)
         assert await task is None
         assert repair_backups(tmp_path) == kept
 
@@ -246,7 +246,7 @@ class TestRepair:
     async def test_skips_plays_that_are_running(self, live, repair, sessions):
         play = await add_play(live, elapsed=210, counted=7500)
         sessions.update_session("k", {"progress_ticks": 0})
-        sessions.set_history_id("k", play)
+        set_history_id(sessions.get_session("k"), play)
         found = await repair.check()
         assert (found.plays, found.running) == ([], 1)
         assert await repair.repair() is None
@@ -260,7 +260,7 @@ class TestRepair:
             await asyncio.sleep(0.3)
             assert not task.done()
             sessions.update_session("k", {"progress_ticks": 0})
-            sessions.set_history_id("k", play, base_duration=7500)
+            set_history_id(sessions.get_session("k"), play, base_duration=7500)
         assert await task is None
         assert await counted(live, play) == 7500
 
@@ -308,7 +308,7 @@ class TestUndo:
         await live.execute("DELETE FROM history WHERE id = ?", [deleted])
         await live.commit()
         sessions.update_session("k", {"progress_ticks": 0})
-        sessions.set_history_id("k", running)
+        set_history_id(sessions.get_session("k"), running)
 
         undone = await repair.undo(done.id)
 

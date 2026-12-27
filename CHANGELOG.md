@@ -35,6 +35,7 @@
 - Item page: an episode without a series shows its plays. Before, it always had none.
 - Library pages exist only for movies, TV shows and music. Any other address under `/libraries/` is not found, instead of showing an empty page.
 - Fixed: if Empulse tried to save something while another part of it, such as an import or the repair of play times, changed the database, saving could fail from then on until a restart. No plays were recorded then, and nobody could sign in.
+- Fixed: if the database was busy at the moment a play started or stopped, the play was recorded incompletely, so that a movie watched to the end could count as not watched. Empulse now keeps the play and saves it with the next poll.
 
 ## 0.2.27
 
