@@ -1,8 +1,11 @@
-from datetime import datetime
+import json
+from datetime import datetime, timedelta
 from typing import Literal
 from urllib.parse import quote
 
 from pydantic import BaseModel
+
+from empulse.formatting import describe_stream
 
 
 class SessionInfo(BaseModel):
@@ -30,6 +33,8 @@ class SessionInfo(BaseModel):
     transcode_audio_codec: str | None = None
     video_decision: str | None = None
     audio_decision: str | None = None
+    stream_info: str = "{}"
+    updated_at: str = ""
     state: str = "playing"
 
     @property
@@ -46,8 +51,20 @@ class SessionInfo(BaseModel):
         return 0.0
 
     @property
+    def stream_summary(self) -> dict:
+        return describe_stream(json.loads(self.stream_info), self.play_method)
+
+    @property
     def runtime_minutes(self) -> int:
         return int(self.runtime_ticks / 600_000_000) if self.runtime_ticks else 0
+
+    @property
+    def ends_at(self) -> str:
+        """When it ends without a pause, or "" if that cannot be told."""
+        if self.is_paused or not self.runtime_ticks or not self.updated_at:
+            return ""
+        left = timedelta(microseconds=max(0, self.runtime_ticks - self.progress_ticks) // 10)
+        return (datetime.fromisoformat(self.updated_at) + left).isoformat()
 
     @property
     def progress_minutes(self) -> int:

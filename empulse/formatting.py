@@ -244,6 +244,82 @@ def derive_transcode_summary(info: dict) -> list[dict]:
     return out
 
 
+# ── Active streams ──────────────────────────────────────────────────────────
+
+
+def _resolution(width: int | None, height: int | None) -> str:
+    """Wide formats are cut at the top and bottom, so a 4K movie can have a height of 1600."""
+    width, height = width or 0, height or 0
+    for label, full_width, full_height in (
+        ("4K", 3840, 2160), ("1440p", 2560, 1440), ("1080p", 1920, 1080), ("720p", 1280, 720),
+    ):
+        # Some files are a few pixels smaller than their format
+        if width >= full_width * 0.95 or height >= full_height * 0.95:
+            return label
+    return f"{height}p" if height else ""
+
+
+def _channels(count: int | None) -> str:
+    if not count:
+        return ""
+    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count, f"{count}ch")
+
+
+def _bitrate(bits_per_second: int | None) -> str:
+    if not bits_per_second:
+        return ""
+    if bits_per_second < 1_000_000:
+        return f"{round(bits_per_second / 1000)} kbps"
+    return f"{bits_per_second / 1_000_000:.1f}".removesuffix(".0") + " Mbps"
+
+
+def _join(separator: str, *parts: str | None) -> str:
+    return separator.join(filter(None, parts))
+
+
+def _change(source: str, target: str) -> str:
+    return source if source == target else _join(" → ", source, target)
+
+
+def describe_stream(info: dict, play_method: str | None) -> dict:
+    """What the card of an active stream says: the picture (for music the sound) with the bitrate,
+    the sound if it is converted, and why Emby transcodes.
+
+    An arrow leads from the file to what the player gets."""
+    video = info.get("video") or {}
+    audio = info.get("audio") or {}
+    # Emby sends these details while it still calls the stream "DirectPlay"
+    tc = (info.get("transcode") or {}) if play_method != "DirectPlay" else {}
+    converts_video = bool(tc) and not tc.get("is_video_direct")
+    converts_audio = bool(tc) and not tc.get("is_audio_direct")
+
+    picture = _join(" ", _resolution(video.get("width"), video.get("height")), video.get("codec"))
+    if video and converts_video:
+        picture = _change(picture, _join(
+            " ",
+            _resolution(tc.get("width") or video.get("width"), tc.get("height") or video.get("height")),
+            tc.get("video_codec") or video.get("codec"),
+        ))
+    sound = file_sound = _join(" ", audio.get("codec"), _channels(audio.get("channels")))
+    if audio and converts_audio:
+        sound = _change(sound, _join(
+            " ", tc.get("audio_codec") or audio.get("codec"), _channels(tc.get("audio_channels") or audio.get("channels")),
+        ))
+
+    file_bitrate = _bitrate((info.get("media") or {}).get("bitrate"))
+    bitrate = _bitrate(tc.get("bitrate")) or file_bitrate
+    if converts_video if video else converts_audio:
+        bitrate = _change(file_bitrate, bitrate)
+
+    lines = [_join(" · ", picture if video else sound, bitrate)]
+    if video and sound != file_sound:
+        lines.append(sound)
+    return {
+        "lines": [line for line in lines if line],
+        "reasons": list(dict.fromkeys(map(format_transcode_reason, tc.get("reasons") or []))),
+    }
+
+
 # ── Curated timezone list ──────────────────────────────────────────────────
 
 COMMON_TIMEZONES = [

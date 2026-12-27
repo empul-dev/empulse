@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Dashboard: the cards of the active streams show resolution, codec and bitrate, and when the stream ends. For a transcode they also show what the player gets instead and why Emby transcodes, which was only in the history before.
+
 ## 0.2.27
 
 - **Empulse can watch several Emby servers.** Add `EMBY_URL_2` and `EMBY_API_KEY_2`, then `_3` and so on. A selector in the navigation switches the dashboard, history, graphs, users, libraries and "Unwatched" between all servers and a single one, and is remembered in the browser. The pages of a single user or title and the year in review always show everything. With one server, there is no selector.

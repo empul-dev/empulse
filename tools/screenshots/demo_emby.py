@@ -56,7 +56,7 @@ SESSIONS = [
     stream(0, "103", "Emby for LG", "Living room", "192.168.1.20", 21, Id="1030", Name="Signal Lost", Type="Episode",
            SeriesName="Last Orbit", SeriesId="103", ParentIndexNumber=2, IndexNumber=4),
     stream(3, "201", "Emby for iOS", "iPad", "100.101.12.7", 74, transcode={
-        "VideoCodec": "h264", "AudioCodec": "aac", "Container": "ts", "Bitrate": 8_000_000, "Width": 1920, "Height": 1080,
+        "VideoCodec": "h264", "AudioCodec": "aac", "Container": "ts", "Bitrate": 8_000_000, "Width": 1920, "Height": 1080, "AudioChannels": 2,
         "IsVideoDirect": False, "IsAudioDirect": False, "TranscodeReasons": ["ContainerBitrateExceedsLimit"]}),
     stream(4, "206", "Emby for Android TV", "Bedroom", "192.168.1.34", 38),
 ]

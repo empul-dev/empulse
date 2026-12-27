@@ -16,6 +16,7 @@
             <div class="progress-info">
                 <progress value="{{ s.progress_percent }}" max="100"></progress>
                 <small>{{ s.progress_minutes }}m / {{ s.runtime_minutes }}m ({{ s.progress_percent }}%)</small>
+                {% if s.ends_at %}<small>Ends at {{ s.ends_at | fmt_time(display) }}</small>{% endif %}
             </div>
             <div class="now-playing-footer">
                 <span class="play-method {% if s.play_method == 'Transcode' %}transcode{% elif s.play_method == 'DirectPlay' %}direct-play{% else %}direct-stream{% endif %}">
@@ -30,6 +31,17 @@
                 </button>
                 {% endif %}
             </div>
+            {% set stream = s.stream_summary %}
+            {% if stream.lines or stream.reasons %}
+            <div class="stream-lines">
+                {% for line in stream.lines %}
+                <div>{{ line }}</div>
+                {% endfor %}
+                {% if stream.reasons %}
+                <div class="stream-reasons">{{ stream.reasons | join(" · ") }}</div>
+                {% endif %}
+            </div>
+            {% endif %}
         </div>
     </div>
     {% endfor %}
