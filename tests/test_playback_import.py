@@ -161,6 +161,22 @@ class TestRead:
         assert len(emby.queries) == 3
         assert all(q.startswith("SELECT ") and ";" not in q for q in emby.queries)
 
+    async def test_a_server_that_repeats_a_page_is_not_asked_forever(self, live, importer, emby, monkeypatch):  # noqa: F811
+        monkeypatch.setattr("empulse.emby.client.PLAYBACK_REPORTING_PAGE", 1)
+        emby.row()
+        real_handle, asked = emby.handle, []
+
+        def first_page(request):
+            if request.url.path.startswith("/user_usage_stats"):
+                asked.append(request)
+                assert len(asked) < 5
+                request = asked[0]
+            return real_handle(request)
+        importer._client._client = httpx.AsyncClient(transport=httpx.MockTransport(first_page))
+        with pytest.raises(ChangeError, match="^Emby sent an incomplete answer.$"):
+            await importer.run()
+        assert await plays(live) == []
+
     @pytest.mark.parametrize("answer, text", [
         (httpx.Response(404), "Playback Reporting is not installed in Emby."),
         (httpx.Response(200, json={"colums": [], "results": [], "message":

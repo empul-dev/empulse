@@ -25,7 +25,7 @@ from empulse.sign_in import Answers, SignIn, ask_only_server, ask_several, waiti
 from empulse.web.auth import (
     check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, SESSION_MAX_AGE,
 )
-from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, require_self_or_admin, require_visible
+from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
 from empulse.web.playback_import import offers_import
 from empulse.web.review import review_banner
 
@@ -145,7 +145,7 @@ async def _load_under_other_id(
         if client is owner and status is EmbyStatus.UNREACHABLE:
             continue
         try:
-            other_ids = [i for i in await find_ids(client) if i != item_id]
+            other_ids = [i for i in await find_ids(client) if i != item_id and scope.may_see(i)]
         except Exception as e:
             logger.warning("Could not look for item %s under another ID: %s", item_id, type(e).__name__)
             continue
@@ -204,6 +204,8 @@ async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool
 async def item_detail(
     request: Request, item_id: str, type: str = "", name: str = "", scope: PlayScope = Depends(get_full_scope)
 ):
+    if not is_valid_id(item_id):
+        return Response(status_code=400)
     if (forbidden := require_visible(request, scope, item_id)) is not None:
         return forbidden
     db = get_db()

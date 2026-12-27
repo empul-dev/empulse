@@ -5,7 +5,8 @@ import pytest
 
 from empulse import identity_sync
 from empulse.db import history as history_db, movies as movies_db, stats as stats_db
-from empulse.emby.client import EmbyClient
+from empulse.emby.cache import get_catalog
+from empulse.emby.client import EmbyClient, IncompleteAnswerError
 from empulse.emby.server import DuplicateServerError, EmbyServer, KnownServer
 from empulse.movie_identity import MovieIdentitySync, resolve_identities
 from empulse.period import Period
@@ -648,3 +649,24 @@ async def test_old_link_of_a_movie_gone_completely_says_so(reimported):
     emby.items = {}
     r = await c.get("/item/9")
     assert "This item is no longer in Emby." in r.text
+
+
+@pytest.mark.parametrize("load", [
+    lambda emby: emby.get_all_movies(page_size=2),
+    lambda emby: emby.get_stored_items("Series"),
+    lambda emby: get_catalog(emby, "", "", "Movie"),
+])
+async def test_a_server_that_repeats_a_page_is_not_asked_forever(monkeypatch, load):
+    monkeypatch.setattr("empulse.emby.client.ITEMS_PAGE", 2)
+    monkeypatch.setattr("empulse.emby.cache.CATALOG_PAGE_SIZE", 2)
+    requests = []
+
+    def answer(request):
+        requests.append(request)
+        assert len(requests) < 5
+        return httpx.Response(200, json={"Items": [movie("1"), movie("2")]})
+
+    emby = EmbyClient(EmbyServer("http://localhost:8096"))
+    emby._client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    with pytest.raises(IncompleteAnswerError):  # and not a part of the library, or the rest would count as deleted
+        await load(emby)

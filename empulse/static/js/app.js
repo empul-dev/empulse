@@ -76,8 +76,12 @@
             }
         };
 
-        ws.onclose = function() {
+        ws.onclose = function(e) {
             clearTimeout(reconnectTimer);
+            if (e.code === 1008) {  // the session ended
+                location.reload();
+                return;
+            }
             reconnectTimer = setTimeout(connect, 3000);
         };
 

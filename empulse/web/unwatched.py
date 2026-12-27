@@ -193,6 +193,8 @@ async def fetch_unwatched_items(
         )
         for item in chain.from_iterable(catalogs):
             item_id = str(item.get("Id", "")).strip()
+            if not scope.may_see(item_id):  # another server replaced the only one since they signed in
+                continue
             name = (item.get("Name") or "").strip()
             catalog_type = (item.get("Type") or "").strip()
             premiere_date = (item.get("PremiereDate") or "")[:10]

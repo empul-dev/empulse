@@ -6,7 +6,6 @@ import io
 import json
 import logging
 import math
-import re
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -33,6 +32,7 @@ from empulse.web.deps import (
     get_period,
     get_filtered_scope,
     get_scope,
+    is_valid_id,
     require_self_or_admin,
     require_visible,
 )
@@ -98,8 +98,6 @@ def _generate_user_avatar(user_id: str, initial: str) -> bytes:
 logger = logging.getLogger("empulse.api")
 router = APIRouter()
 
-VALID_ID = re.compile(r"^[a-zA-Z0-9_-]+$")
-
 
 def cached_response(handler: Callable) -> Callable:
     """Remember the finished response of a chart, for each combination of arguments.
@@ -114,10 +112,6 @@ def cached_response(handler: Callable) -> Callable:
         return Response(response.body, media_type=response.media_type)
 
     return wrapper
-
-
-def _validate_id(value: str) -> bool:
-    return bool(VALID_ID.match(value)) and len(value) <= 64
 
 
 @router.get("/now-playing")
@@ -391,6 +385,12 @@ EXPORT_FIELDS = [
     "ip_address",
 ]
 EXPORT_MAX_ROWS = 10_000
+_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
+def _csv_value(value: object) -> object:
+    """Players name themselves, so a name can be a formula. Behind an apostrophe, spreadsheets take it for text."""
+    return f"'{value}" if isinstance(value, str) and value.startswith(_FORMULA_STARTS) else value
 
 
 @router.get("/export/history")
@@ -432,7 +432,7 @@ async def export_history(
     writer = csv.DictWriter(buf, fieldnames=EXPORT_FIELDS, extrasaction="ignore")
     writer.writeheader()
     for r in rows:
-        writer.writerow({k: r.get(k, "") for k in EXPORT_FIELDS})
+        writer.writerow({k: _csv_value(r.get(k, "")) for k in EXPORT_FIELDS})
 
     return Response(
         content=buf.getvalue(),
@@ -501,7 +501,7 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
 @router.get("/img/{item_id}")
 async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayScope = Depends(get_full_scope)):
     """Proxy Emby item images so the API key stays server-side."""
-    if not _validate_id(item_id):
+    if not is_valid_id(item_id):
         return Response(content=b"", status_code=400)
     if (forbidden := require_visible(request, scope, item_id)) is not None:
         return forbidden
@@ -521,7 +521,7 @@ async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayS
 @router.get("/img/backdrop/{item_id}")
 async def backdrop_proxy(request: Request, item_id: str, scope: PlayScope = Depends(get_full_scope)):
     """Proxy Emby item backdrop images."""
-    if not _validate_id(item_id):
+    if not is_valid_id(item_id):
         return Response(content=b"", status_code=400)
     if (forbidden := require_visible(request, scope, item_id)) is not None:
         return forbidden
@@ -533,7 +533,7 @@ async def user_image_proxy(
     request: Request, user_id: str, name: str = Query(""), scope: PlayScope = Depends(get_full_scope)
 ):
     """Proxy Emby user images, with generated avatar fallback."""
-    if not _validate_id(user_id):
+    if not is_valid_id(user_id):
         return Response(content=b"", status_code=400)
     if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
@@ -629,7 +629,8 @@ async def recently_added(
         pages = await gather_answers(
             emby_cache.get_recently_added(client, limit=limit, item_type=item_type) for client in clients
         )
-        items = [item for page in pages for item in page]
+        # Another server can have replaced the only one since someone signed in. The IDs tell
+        items = [item for page in pages for item in page if scope.may_see(str(item.get("Id") or ""))]
         if len(pages) > 1:
             items.sort(key=lambda item: item.get("DateCreated") or "", reverse=True)
             items = items[:limit]
@@ -1089,7 +1090,7 @@ async def delete_removed_user(request: Request, user_id: str):
 
 @router.put("/users/{user_id}/enabled", dependencies=[Depends(admin_only)])
 async def set_user_enabled(request: Request, user_id: str):
-    if not _validate_id(user_id):
+    if not is_valid_id(user_id):
         return Response(status_code=400)
     data = await request.json()
     enabled = bool(data.get("enabled", False))
