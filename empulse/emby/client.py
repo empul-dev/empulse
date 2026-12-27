@@ -42,7 +42,7 @@ class IncompleteAnswerError(Exception):
     """Emby announced more than it sent, or sends the same again."""
 
 
-def note_page(seen: set[str], ids: Iterable[str]) -> None:
+def require_new_items(seen: set[str], ids: Iterable[str]) -> None:
     """Raises IncompleteAnswerError if a page has nothing new, because then the listing would never end."""
     before = len(seen)
     seen.update(ids)
@@ -320,7 +320,7 @@ class EmbyClient:
                 break
             if not page or start >= total > 0:
                 break
-            note_page(seen, (item.id for item in page))
+            require_new_items(seen, (item.id for item in page))
         # Also if something was added or deleted in between, which moves the pages
         if len(found) < total:
             raise IncompleteAnswerError(f"{len(found)} of {total} items")
@@ -468,7 +468,7 @@ class EmbyClient:
             movies += [_with_prefixes(known, i) for i in page]
             if len(page) < page_size:
                 return movies
-            note_page(seen, (str(item.get("Id")) for item in page))
+            require_new_items(seen, (str(item.get("Id")) for item in page))
 
     async def get_movies_by_id(self, item_ids: list[str]) -> list[dict]:
         """Those of the given movies that still exist."""
@@ -531,6 +531,7 @@ class EmbyClient:
         started = "datetime(DateCreated, 'utc')"
         known = await self._known_server()
         rows: list[PlaybackReportingRow] = []
+        seen: set[str] = set()
         while True:
             last_id = rows[-1].row_id if rows else 0
             # The plugin takes no parameters. A number and a formatted time cannot break the query.
@@ -547,6 +548,7 @@ class EmbyClient:
                 rows.append(row)
             if len(page) < PLAYBACK_REPORTING_PAGE:
                 return rows
+            require_new_items(seen, (str(row.row_id) for row in rows[-len(page):]))
 
     async def _query_playback_reporting(self, query: str) -> list[dict]:
         r = await self._client.post(

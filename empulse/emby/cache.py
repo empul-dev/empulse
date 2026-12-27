@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 from weakref import WeakKeyDictionary, ref
 
-from empulse.emby.client import note_page
+from empulse.emby.client import require_new_items
 
 CATALOG_SECONDS = 300
 CATALOG_PAGE_SIZE = 1000
@@ -73,7 +73,7 @@ async def get_catalog(client: Any, search: str, parent_id: str, include_item_typ
             complete = len(items) >= total if total else len(found) < CATALOG_PAGE_SIZE
             if complete or not found:
                 return items
-            note_page(seen, (str(item.get("Id")) for item in found))
+            require_new_items(seen, (str(item.get("Id")) for item in found))
 
     # Searches are a kind of their own: every few typed letters are one
     key = ("search" if search else "catalog", search, parent_id, include_item_types)

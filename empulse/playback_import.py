@@ -23,7 +23,7 @@ from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
 from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY, insert_sql
 from empulse.emby.cache import remember_for
-from empulse.emby.client import EmbyClient, PlaybackReportingError
+from empulse.emby.client import EmbyClient, IncompleteAnswerError, PlaybackReportingError, describe_problem
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
 from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
 
@@ -379,6 +379,8 @@ class PlaybackImport(SafeWriter):
             if isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 401:
                 raise ChangeError("Emby did not accept the API key.") from error
             raise ChangeError("Emby could not be reached.") from error
+        except IncompleteAnswerError as error:
+            raise ChangeError(describe_problem(error)) from error
         except (ValueError, TypeError, AttributeError) as error:
             logger.warning("Unexpected answer while reading from Playback Reporting: %s", type(error).__name__)
             raise ChangeError("Emby sent an unexpected answer.") from error
