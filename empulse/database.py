@@ -8,7 +8,7 @@ from empulse.config import settings
 from empulse.backups import prepare_backup, prune_backups, read_release, run_io
 from empulse.db import persons as persons_db, servers as servers_db
 from empulse.period import register_sql_functions
-from empulse.stream_kind import KIND_COLUMNS, MIGRATION_COLUMNS, cost, earlier_stream_kind, stream_kind
+from empulse.stream_kind import KIND_COLUMNS, MIGRATION_COLUMNS, corrects_method, cost, earlier_stream_kind, stream_kind
 from empulse.version import get_version
 
 logger = logging.getLogger("empulse.db")
@@ -359,6 +359,14 @@ def _statements(script: str) -> list[str]:
     return [statement for statement in script.split(";") if statement.strip()]
 
 
+async def _last_release(db: aiosqlite.Connection) -> str | None:
+    """The version that used the database before, None if it did not leave its number yet."""
+    if not await db.execute_fetchall("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_metadata'"):
+        return None
+    rows = list(await db.execute_fetchall("SELECT value FROM app_metadata WHERE key = 'release'"))
+    return rows[0][0] if rows else None
+
+
 async def _migrate(db: aiosqlite.Connection):
     """Upgrade older databases while preserving retained application data."""
     # Retired notification and newsletter tables are no longer used.
@@ -420,9 +428,13 @@ async def _migrate(db: aiosqlite.Connection):
         await db.execute("ALTER TABLE history ADD COLUMN stream_kind TEXT")
         logger.info("Migration: added stream_kind column to history")
     # With every start, because an earlier version can have recorded plays meanwhile, or gone on with some
-    for function, columns in ((earlier_stream_kind, MIGRATION_COLUMNS), (stream_kind, KIND_COLUMNS)):
+    was_corrected = corrects_method(await _last_release(db))
+    for name, function, columns in (
+        ("earlier_stream_kind", lambda play: earlier_stream_kind(play, was_corrected), MIGRATION_COLUMNS),
+        ("stream_kind", stream_kind, KIND_COLUMNS),
+    ):
         await db.create_function(
-            function.__name__, len(columns),
+            name, len(columns),
             lambda *values, function=function, columns=columns: function(dict(zip(columns, values))), deterministic=True,
         )
     await db.create_function("stream_cost", 1, cost, deterministic=True)

@@ -275,7 +275,23 @@ async def test_migration_raises_a_kind_that_an_earlier_version_left_behind(db):
 ])
 async def test_migration_corrects_what_was_only_called_direct_play_at_the_start(db, data, seconds, stopped, kind):
     """Until 0.2.26, the play method stayed that of the first sighting."""
+    await migrate_from(db, "0.2.27", data, seconds, stopped, kind)
+
+
+@pytest.mark.parametrize("release, kind", [
+    (None, "AudioTranscode"), ("0.2.9", "AudioTranscode"), ("0.2.26", "AudioTranscode"),
+    ("0.2.27", "DirectPlay"), ("0.2.27rc4", "DirectPlay"), ("0.3.0", "DirectPlay"), ("unknown", "DirectPlay"),
+])
+async def test_migration_corrects_all_plays_of_an_earlier_version_whenever_it_was_updated(db, release, kind):
+    await migrate_from(db, release, play("DirectPlay", *AUDIO), 3600, "2027-02-01", kind)
+
+
+async def migrate_from(db, release, data, seconds, stopped, kind):
+    """release: the version that last used the database, None if it did not record that yet."""
     from empulse.database import _migrate
+    if release:
+        await db.execute("CREATE TABLE app_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        await db.execute("INSERT INTO app_metadata VALUES ('release', ?)", [release])
     await history_db.insert_history(db, {
         **data, "duration_seconds": seconds, "session_key": "s", "started_at": "2026-01-01", "stopped_at": f"{stopped}T20:00:00+00:00",
     })
