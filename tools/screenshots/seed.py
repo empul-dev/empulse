@@ -18,7 +18,7 @@ CLIENTS = [
     ("Emby for Android TV", "Bedroom", "192.168.1.34", 0.1, ["SubtitleCodecNotSupported"]),
     ("Emby for iOS", "iPhone", "100.101.12.7", 0.5, ["ContainerBitrateExceedsLimit"]),
     ("Emby Web", "Chrome", "100.88.4.31", 0.65, ["VideoCodecNotSupported", "AudioCodecNotSupported"]),
-    ("Emby for Apple TV", "Apple TV", "192.168.1.41", 0.04, ["SubtitleCodecNotSupported"]),
+    ("Emby for Apple TV", "Apple TV", "192.168.1.41", 0.12, ["SubtitleCodecNotSupported", "ContainerNotSupported"]),
     ("Emby for Samsung", "Kitchen", "192.168.1.52", 0.2, ["VideoCodecNotSupported"]),
 ]
 SERIES = [key for key, title in TITLES.items() if title[1] == "Series"]
@@ -33,7 +33,10 @@ def play(user: int, started: datetime, key: str, episode: int) -> tuple[dict, da
     complete = random.random() < 0.86
     seconds = int(minutes * 60 * (random.uniform(0.94, 1) if complete else random.uniform(0.25, 0.8)))
     height, bitrate = random.choice([(2160, 18_000_000), (1080, 9_000_000), (1080, 6_000_000), (720, 3_000_000)])
-    if transcode:
+    reason = random.choice(reasons)
+    video_direct = not transcode or reason in ("AudioCodecNotSupported", "ContainerNotSupported")
+    audio_direct = not transcode or reason in ("SubtitleCodecNotSupported", "ContainerNotSupported")
+    if not video_direct:
         height, bitrate = 2160, 18_000_000  # converted to 1080p
     info = {
         "video": {"codec": "HEVC" if height == 2160 else "H264", "height": height, "width": height * 16 // 9, "bitrate": bitrate,
@@ -42,16 +45,23 @@ def play(user: int, started: datetime, key: str, episode: int) -> tuple[dict, da
         "media": {"container": "MKV", "bitrate": bitrate + 640_000, "resolution": f"{height}p"},
     }
     if transcode:
-        info["transcode"] = {"video_codec": "H264", "audio_codec": "AAC", "bitrate": 5_000_000, "width": 1920, "height": 1080,
-                             "container": "TS", "video_bitrate": 4_800_000, "audio_bitrate": 192_000, "audio_channels": 2,
-                             "is_video_direct": False, "is_audio_direct": False, "reasons": random.sample(reasons, 1)}
+        video, audio = info["video"], info["audio"]
+        info["transcode"] = {
+            "container": "TS", "reasons": [reason], "is_video_direct": video_direct, "is_audio_direct": audio_direct,
+            **({"video_codec": video["codec"], "width": video["width"], "height": height, "video_bitrate": bitrate} if video_direct
+               else {"video_codec": "H264", "width": 1920, "height": 1080, "video_bitrate": 4_800_000}),
+            **({"audio_codec": "EAC3", "audio_channels": 6, "audio_bitrate": audio["bitrate"]} if audio_direct
+               else {"audio_codec": "AAC", "audio_channels": 2, "audio_bitrate": 192_000}),
+        }
+        info["transcode"]["bitrate"] = info["transcode"]["video_bitrate"] + info["transcode"]["audio_bitrate"]
     row = {
         "session_key": f"{user}-{started.timestamp()}", "user_id": f"u{user}", "user_name": USERS[user],
         "client": client, "device_name": device, "ip_address": ip, "item_id": key, "item_name": name, "item_type": kind,
         "year": year, "runtime_ticks": minutes * 600_000_000, "progress_ticks": seconds * 10_000_000,
         "play_method": "Transcode" if transcode else "DirectPlay",
-        "video_decision": "Transcode" if transcode else "Direct Play",
-        "audio_decision": "Transcode" if transcode else "Direct Play", "stream_info": json.dumps(info),
+        "video_decision": "Direct Play" if not transcode else "Direct Stream" if video_direct else "Transcode",
+        "audio_decision": "Direct Play" if not transcode else "Direct Stream" if audio_direct else "Transcode",
+        "stream_info": json.dumps(info),
         "started_at": started.isoformat(), "stopped_at": (started + timedelta(seconds=seconds)).isoformat(),
         "duration_seconds": seconds, "percent_complete": round(seconds / minutes / 0.6, 1), "watched": int(complete),
     }

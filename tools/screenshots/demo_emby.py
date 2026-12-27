@@ -13,6 +13,7 @@ from titles import TITLES, UNPLAYED
 POSTER_DIR = Path(os.environ["DEMO_POSTERS"])
 POSTERS = {item_id: POSTER_DIR / f"{item_id}.jpg" for item_id in TITLES}
 USERS = ["Mia", "Jonas", "Priya", "Tom", "Elena", "Noah", "Sofia", "Leo"]
+LIMITS = {"Priya": 5_000_000}  # of plays from outside
 SERVER = "demo-server"
 OVERVIEW = (
     "The crew of a repair ship is the last to leave a station above Saturn. Then someone on board answers a call "
@@ -114,7 +115,8 @@ async def answer(path: str, request: Request) -> Response:
     if path == "Sessions":
         return JSONResponse(SESSIONS)
     if path == "Users":
-        return JSONResponse([{"Id": f"u{i}", "Name": name, "ServerId": SERVER, "Policy": {"IsAdministrator": i == 0}}
+        return JSONResponse([{"Id": f"u{i}", "Name": name, "ServerId": SERVER,
+                              "Policy": {"IsAdministrator": i == 0, "RemoteClientBitrateLimit": LIMITS.get(name, 0)}}
                              for i, name in enumerate(USERS)])
     if path in ("System/Info", "System/Info/Public"):
         return JSONResponse({"ServerName": "Demo", "Version": "4.9", "Id": SERVER})
