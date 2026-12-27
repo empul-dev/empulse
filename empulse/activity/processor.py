@@ -28,9 +28,15 @@ def _use_last_transcoding(session: dict) -> None:
     last = session["last_transcoding"]
     if not last or session["play_method"] not in ("Transcode", "DirectStream"):
         return
-    now, then = (json.loads(d["stream_info"] or "{}").get("audio") for d in (session, last))
-    if not now or not then or now == then:
+    now, then = (json.loads(d["stream_info"] or "{}") for d in (session, last))
+    if not now.get("audio") or not then.get("audio") or now["audio"] == then["audio"]:
         session.update(last)
+        if now.get("video") or now.get("audio"):
+            # The selected subtitles can change without new details. They are known from every sighting with streams.
+            then.pop("subtitle", None)
+            if "subtitle" in now:
+                then["subtitle"] = now["subtitle"]
+            session["stream_info"] = json.dumps(then)
 
 
 def _is_other_conversion(method: str | None, earlier: str | None) -> bool:
@@ -75,6 +81,11 @@ class ActivityProcessor:
                         "language": ms.language,
                     }
 
+            selected = s.play_state.subtitle_stream_index if s.play_state else None
+            for ms in item.media_streams:
+                if ms.type == "Subtitle" and selected is not None and ms.index == selected:
+                    info["subtitle"] = {"codec": (ms.codec or "").upper() or None, "is_external": ms.is_external}
+
             # Media container
             if item.container:
                 total_bitrate = None
@@ -107,6 +118,9 @@ class ActivityProcessor:
                 "is_video_direct": tc.is_video_direct,
                 "is_audio_direct": tc.is_audio_direct,
                 "reasons": tc.transcode_reasons,
+                # Emby also says False if the picture is not converted or it does not know yet. Then the name is missing.
+                "is_decoder_hardware": tc.video_decoder_is_hardware if tc.video_decoder else None,
+                "is_encoder_hardware": tc.video_encoder_is_hardware if tc.video_encoder else None,
             }
             # ponytail: only log the mystery case — transcoding but Emby gave no
             # reason. Direct-play sessions and reason-tagged ones don't need noise.
