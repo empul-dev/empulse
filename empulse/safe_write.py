@@ -25,7 +25,7 @@ class ActiveSessions(Protocol):
 
     lock: asyncio.Lock
 
-    def get_all_sessions(self) -> list[dict]: ...
+    def get_unsaved_sessions(self) -> list[dict]: ...
 
 
 class ChangeError(Exception):
@@ -34,7 +34,7 @@ class ChangeError(Exception):
 
 class SafeWriter:
     """Base of services that change recorded data. A change is a function that gets
-    the connection, the running sessions and its own arguments, in one transaction."""
+    the connection, the sessions whose play is still to be written and its own arguments, in one transaction."""
 
     _backup_kind: BackupKind
 
@@ -88,7 +88,7 @@ class SafeWriter:
         # its play time in memory and would write the old total back.
         async with self._sessions.lock:
             try:
-                return await run_io(self._write, change, self._sessions.get_all_sessions(), *args)
+                return await run_io(self._write, change, self._sessions.get_unsaved_sessions(), *args)
             except sqlite3.Error as error:
                 logger.exception("The change failed and was rolled back")
                 raise ChangeError("It failed and nothing was changed. See the server log.") from error

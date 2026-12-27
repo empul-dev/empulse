@@ -163,14 +163,15 @@ async def is_user_enabled(db: aiosqlite.Connection, emby_user_id: str) -> bool:
     return bool(row and row[0])
 
 
-async def update_user_stats(db: aiosqlite.Connection, user_id: str, duration: int):
+async def update_user_stats(db: aiosqlite.Connection, user_id: str, duration: int, stopped_at: str):
+    """Add a play that ended at *stopped_at*, which can be a while ago."""
     await db.execute(
         """UPDATE users SET
              total_plays = total_plays + 1,
              total_duration = total_duration + ?,
-             last_seen = datetime('now')
+             last_seen = MAX(COALESCE(datetime(last_seen), ''), datetime(?))
            WHERE emby_user_id = ?""",
-        [duration, user_id],
+        [duration, stopped_at, user_id],
     )
     await db.commit()
 

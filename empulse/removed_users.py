@@ -33,7 +33,7 @@ class RemovedUsers(SafeWriter):
         async with self._exclusive():
             await self._refresh_presence(user_id)
             user = await users_db.get_user(get_db(), user_id)
-            _check_deletable(user, user_id, self._sessions.get_all_sessions())
+            _check_deletable(user, user_id, self._sessions.get_unsaved_sessions())
             plays = await self._write_with_backup(_delete, user_id)
             logger.info("Deleted removed user %s with %s plays", user_id, plays)
 
