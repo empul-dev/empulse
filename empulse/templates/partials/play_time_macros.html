@@ -2,8 +2,12 @@
 {% if seconds >= 3600 %}{{ seconds // 3600 }}h {{ seconds % 3600 // 60 }}m{% else %}{{ seconds // 60 }}m {{ seconds % 60 }}s{% endif %}
 {%- endmacro %}
 
+{% macro play_unit(count) -%}
+play{{ '' if count == 1 else 's' }}
+{%- endmacro %}
+
 {% macro play_count_label(count) -%}
-{{ count }} play{{ '' if count == 1 else 's' }}
+{{ count }} {{ play_unit(count) }}
 {%- endmacro %}
 
 {% macro user_count_label(count) -%}

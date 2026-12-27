@@ -148,6 +148,8 @@ class HistoryRecord(BaseModel):
             and self.episode_number is not None
         ):
             return f"{self.series_name} (S{self.season_number:02d} · E{self.episode_number:02d})"
+        if self.series_name:
+            return self.series_name
         if self.item_name and self.year:
             return f"{self.item_name} ({self.year})"
         return self.item_name or "Unknown"

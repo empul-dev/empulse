@@ -1,6 +1,9 @@
+{% from "partials/play_time_macros.html" import duration %}
 {# Helper: poster_id for recently watched items #}
 {% macro rw_poster(item) %}{% if item.item_type == 'Episode' and item.series_id %}{{ item.series_id }}{% else %}{{ item.item_id }}{% endif %}{% endmacro %}
 {% macro image(id) %}{% set id = id | trim %}{% if may_see(id) %}/api/img/{{ id }}{% endif %}{% endmacro %}
+{% macro metric_label() %}{{ 'plays' if metric == 'plays' else 'duration' }}{% endmacro %}
+{% macro metric_value(row) %}{{ row.plays if metric == 'plays' else duration(row.total_duration) }}{% endmacro %}
 
 <div class="stats-grid">
 
@@ -15,13 +18,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Watched Movies</span>
-                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
+                <span class="stat-card-label">{{ metric_label() }}</span>
             </div>
             <ol class="stat-list">
                 {% for m in most_watched_movies %}
                 <li data-img="{{ image(m.item_id) }}" data-title="{{ (m.item_name or '?')[:2] }}"{% if may_see(m.item_id) %} data-href="/item/{{ m.item_id }}"{% endif %}>
                     <span class="stat-list-name">{{ m.item_name }}{% if m.year %} ({{ m.year }}){% endif %}</span>
-                    <span class="stat-list-value">{{ m.plays if metric == 'plays' else (m.total_duration // 3600) ~ 'h' }}</span>
+                    <span class="stat-list-value">{{ metric_value(m) }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_watched_movies %}<li class="stat-empty">No data yet</li>{% endif %}
@@ -67,13 +70,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Watched TV Shows</span>
-                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
+                <span class="stat-card-label">{{ metric_label() }}</span>
             </div>
             <ol class="stat-list">
                 {% for s in most_watched_shows %}
                 <li data-img="{{ image(s.poster_id) }}" data-title="{{ (s.series_name or '?')[:2] }}"{% if may_see(s.poster_id) %} data-href="/item/{{ s.poster_id }}?type=series&name={{ s.series_name | urlencode }}"{% endif %}>
                     <span class="stat-list-name">{{ s.series_name }}</span>
-                    <span class="stat-list-value">{{ s.plays if metric == 'plays' else (s.total_duration // 3600) ~ 'h' }}</span>
+                    <span class="stat-list-value">{{ metric_value(s) }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_watched_shows %}<li class="stat-empty">No data yet</li>{% endif %}
@@ -142,13 +145,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Active Libraries</span>
-                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
+                <span class="stat-card-label">{{ metric_label() }}</span>
             </div>
             <ol class="stat-list">
                 {% for lib in most_active_libraries %}
                 <li data-icon="{{ lib.item_type or 'other' }}"{% if lib.has_page %} data-href="/libraries/{{ lib.item_type }}"{% endif %}>
                     <span class="stat-list-name">{{ lib.label }}</span>
-                    <span class="stat-list-value">{{ lib.plays if metric == 'plays' else (lib.total_duration // 3600) ~ 'h' }}</span>
+                    <span class="stat-list-value">{{ metric_value(lib) }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_active_libraries %}<li class="stat-empty">No data yet</li>{% endif %}
@@ -170,13 +173,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Active Users</span>
-                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
+                <span class="stat-card-label">{{ metric_label() }}</span>
             </div>
             <ol class="stat-list">
                 {% for u in most_active_users %}
                 <li data-href="/users/{{ u.user_id }}" data-img="/api/img/user/{{ u.user_id }}?name={{ u.user_name | urlencode }}" data-title="{{ (u.user_name or '?')[:1] }}">
                     <span class="stat-list-name">{{ u.user_name or 'Unknown' }}</span>
-                    <span class="stat-list-value">{{ u.plays if metric == 'plays' else (u.total_duration // 3600) ~ 'h' }}</span>
+                    <span class="stat-list-value">{{ metric_value(u) }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_active_users %}<li class="stat-empty">No data yet</li>{% endif %}
@@ -193,13 +196,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Active Platforms</span>
-                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
+                <span class="stat-card-label">{{ metric_label() }}</span>
             </div>
             <ol class="stat-list">
                 {% for p in most_active_platforms %}
                 <li data-icon="{{ p.client or 'Unknown' }}">
                     <span class="stat-list-name">{{ p.client or 'Unknown' }}</span>
-                    <span class="stat-list-value">{{ p.plays if metric == 'plays' else (p.total_duration // 3600) ~ 'h' }}</span>
+                    <span class="stat-list-value">{{ metric_value(p) }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_active_platforms %}<li class="stat-empty">No data yet</li>{% endif %}

@@ -22,7 +22,7 @@ from empulse.db.cached import remember
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyImageError
-from empulse.formatting import LIBRARY_LABELS
+from empulse.formatting import LIBRARY_LABELS, type_label
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -245,9 +245,8 @@ async def _stats_cards(request: Request, scope: PlayScope, period: Period, metri
 
     # Map library types to readable names
     for lib in most_active_libraries:
-        item_type = lib["item_type"]
-        lib["label"] = LIBRARY_LABELS.get(item_type) or {"TvChannel": "Live TV"}.get(item_type, item_type or "Other")
-        lib["has_page"] = item_type in LIBRARY_LABELS
+        lib["label"] = type_label(lib["item_type"])
+        lib["has_page"] = lib["item_type"] in LIBRARY_LABELS
 
     return templates.TemplateResponse(
         request,

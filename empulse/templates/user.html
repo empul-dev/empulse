@@ -31,7 +31,7 @@
 </div>
 
 <div class="section-header">
-    <h2>Charts <span class="section-period">Last 30 days</span></h2>
+    <h2>Charts <span class="section-period">Last {{ period.days }} days</span></h2>
     <div class="stat-controls">
         <div class="toggle-group" id="user-metric-toggle">
             <button class="toggle-btn active" data-value="plays">Play Count</button>
@@ -54,7 +54,7 @@
 </div>
 
 {% if most_watched %}
-<div class="section-header"><h2>Most Watched <span class="section-period">Last 30 days</span></h2></div>
+<div class="section-header"><h2>Most Watched <span class="section-period">Last {{ period.days }} days</span></h2></div>
 {{ watched_titles(most_watched) }}
 {% endif %}
 
@@ -110,7 +110,7 @@
         document.getElementById("user-daily-header").textContent = dur ? "Daily Play Duration" : "Daily Plays";
         document.getElementById("user-type-header").textContent = dur ? "Duration by Type" : "Plays by Type";
 
-        fetch("/api/charts/user/" + userId + "/daily-plays?days=30")
+        fetch("/api/charts/user/" + userId + "/daily-plays?days={{ period.days }}")
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 chartDaily = C.destroyChart(chartDaily);
@@ -141,7 +141,7 @@
                 });
             });
 
-        fetch("/api/charts/user/" + userId + "/by-type?days=30")
+        fetch("/api/charts/user/" + userId + "/by-type?days={{ period.days }}")
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 chartType = C.destroyChart(chartType);

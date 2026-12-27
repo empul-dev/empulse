@@ -242,6 +242,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         Other:   "#78909c"
     };
 
+    // The same as TYPE_LABELS in formatting.py
     var TYPE_LABELS = { Movie: "Movies", Episode: "TV Shows", Audio: "Music", TvChannel: "Live TV" };
 
     function typeColor(type) { return TYPE_COLORS[type] || TYPE_COLORS.Other; }

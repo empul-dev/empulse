@@ -86,14 +86,13 @@ async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends
         user_data = {"emby_user_id": user_id, "username": "Unknown", "total_plays": 0, "total_duration": 0}
     user = PersonInfo(**user_data)
     user_stats = await stats_db.get_user_stats(db, user_id)
-    most_watched = await stats_db.get_user_most_watched(
-        db, scope, user_id, Period.last(30, display_tz(request)), limit=10
-    )
+    period = Period.last(30, display_tz(request))
+    most_watched = await stats_db.get_user_most_watched(db, scope, user_id, period, limit=10)
     history_rows = await history_db.get_history_for_user(db, user_id, limit=50)
     history_list = [HistoryRecord(**r) for r in history_rows]
     return templates.TemplateResponse(request, "user.html", {
         "active": "users",
-        "user": user, "user_stats": user_stats,
+        "user": user, "user_stats": user_stats, "period": period,
         "most_watched": most_watched, "history": history_list,
     })
 
@@ -264,7 +263,13 @@ async def item_detail(
     poster_id = series_id if is_series and series_id else item_id
     backdrop_id = series_id if is_series and series_id else item_id
 
-    if is_series and series_name:
+    has_series_plays = is_series
+    if is_series and not as_series and item_data.get("Type") == "Episode":
+        # Emby can have added the series after the episode was played without one
+        latest = await history_db.get_latest_play_of_item(db, scope, item_id)
+        has_series_plays = not latest or bool(latest["series_name"])
+
+    if has_series_plays and series_name:
         play_stats = await stats_db.get_series_stats(db, scope, series_name, display_tz(request))
         user_stats = await stats_db.get_series_user_stats(db, scope, series_name) if scope.is_everyone else []
     else:
@@ -409,14 +414,15 @@ async def library_detail(request: Request, item_type: str, scope: PlayScope = De
         raise HTTPException(status_code=404)
     db = get_db()
     tz = display_tz(request)
+    period = Period.last(30, tz)
     lib_stats = await stats_db.get_library_stats(db, scope, item_type, tz)
-    top_items = await stats_db.get_library_top_items(db, scope, item_type, Period.last(30, tz), limit=10)
+    top_items = await stats_db.get_library_top_items(db, scope, item_type, period, limit=10)
     top_users = []
     if scope.is_everyone:
-        top_users = await stats_db.get_library_top_users(db, scope, item_type, Period.last(30, tz), limit=10)
+        top_users = await stats_db.get_library_top_users(db, scope, item_type, period, limit=10)
     return templates.TemplateResponse(request, "library.html", {
         "active": "libraries",
-        "item_type": item_type, "label": label,
+        "item_type": item_type, "label": label, "period": period,
         "lib_stats": lib_stats, "top_items": top_items, "top_users": top_users,
     })
 
