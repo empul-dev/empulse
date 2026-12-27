@@ -77,3 +77,19 @@ class TestSessionStateTracker:
         removed = tracker.remove_session("s1")
         assert removed is not None
         assert "paused_seconds" in removed
+
+
+def test_the_end_stays_while_the_position_only_lags():
+    tracker = SessionStateTracker()
+    second = 10_000_000
+
+    def see(position, **data):
+        tracker.update_session("s", {"progress_ticks": position * second, "runtime_ticks": 7200 * second, **data})
+        return tracker.get_session("s")["ends_at"]
+
+    end = see(600)
+    assert end and see(590) == end and see(610) == end
+    assert see(3000) < end  # skipped ahead
+    assert see(3000, is_paused=True) == ""
+    assert see(3000) != ""
+    assert see(3000, runtime_ticks=0) == ""

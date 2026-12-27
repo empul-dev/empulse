@@ -214,3 +214,41 @@ async def test_changing_frame_rate_is_not_written_with_every_poll(db, sample_emb
         session.transcoding_info.framerate = rate
         await processor.process_sessions([session])
     assert db.total_changes == before
+
+
+async def test_direct_stream_keeps_details_emby_sends_only_at_first(db, sample_emby_session_data):
+    """Emby 4.10 sends them for a few seconds and then never again."""
+    tracker = SessionStateTracker()
+    processor = ActivityProcessor(tracker, lambda: db)
+    for is_transcoding in (True, False, False):
+        await processor.process_sessions([_sighting(sample_emby_session_data, "DirectStream", is_transcoding)])
+    assert '"transcode"' in tracker.get_all_sessions()[0]["stream_info"]
+    await processor.process_sessions([])
+    await processor.process_sessions([_sighting(sample_emby_session_data, "DirectStream", False)])  # goes on after a break
+    assert '"transcode"' in tracker.get_all_sessions()[0]["stream_info"]
+    await processor.process_sessions([])
+    [play] = await history_db.get_history(db, EVERYONE)
+    assert (play["play_method"], play["transcode_audio_codec"], play["audio_decision"]) == ("DirectStream", "aac", "Transcode")
+
+
+async def test_details_of_another_audio_track_are_not_kept(db, sample_emby_session_data):
+    tracker = SessionStateTracker()
+    processor = ActivityProcessor(tracker, lambda: db)
+    data = {**sample_emby_session_data, "NowPlayingItem": {**sample_emby_session_data["NowPlayingItem"], "MediaStreams": [
+        {"Type": "Audio", "Codec": "dts", "Index": 1}, {"Type": "Audio", "Codec": "aac", "Index": 2}]}}
+    for track, is_transcoding in ((1, True), (2, False)):
+        data["PlayState"] = {**data["PlayState"], "AudioStreamIndex": track}
+        await processor.process_sessions([_sighting(data, "DirectStream", is_transcoding)])
+    info = json.loads(tracker.get_all_sessions()[0]["stream_info"])
+    assert info["audio"]["codec"] == "AAC" and "transcode" not in info
+
+
+async def test_details_of_a_transcode_are_not_those_of_a_direct_stream(db, sample_emby_session_data):
+    tracker = SessionStateTracker()
+    processor = ActivityProcessor(tracker, lambda: db)
+    await processor.process_sessions([_sighting(sample_emby_session_data, "Transcode", True)])
+    await processor.process_sessions([_sighting(sample_emby_session_data, "DirectStream", False)])
+    assert '"transcode"' not in tracker.get_all_sessions()[0]["stream_info"]
+    await processor.process_sessions([])
+    await processor.process_sessions([_sighting(sample_emby_session_data, "DirectStream", False)])
+    assert '"transcode"' not in tracker.get_all_sessions()[0]["stream_info"]
