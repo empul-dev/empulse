@@ -147,6 +147,19 @@ async def test_avatar_falls_back_to_generated_image(app_client, emby):
     assert ">A</text>" in r.text
 
 
+SVG_WITH_SCRIPT = b'<svg xmlns="http://www.w3.org/2000/svg"><script href="https://unpkg.com/x"/></svg>'
+
+
+@pytest.mark.parametrize("path", [*IMAGE_PATHS, "/api/img/user/u1?name=Alice"])
+@pytest.mark.parametrize("content_type", ["image/svg+xml", "Image/SVG+XML; charset=utf-8", "image/x-unknown"])
+async def test_images_that_could_run_scripts_are_not_passed_on(app_client, emby, path, content_type):
+    emby.reply = (content_type, SVG_WITH_SCRIPT)
+    r = await app_client.get(path)
+    assert r.status_code == 200
+    assert "<script" not in r.text
+    assert len(emby.requests) == 1  # asking again would not change it
+
+
 async def test_login_wall_leaves_out_what_is_not_an_image(client, monkeypatch):  # noqa: F811
     """These routes need no login, so an error page of a proxy must not end up there."""
 
@@ -442,3 +455,11 @@ async def test_tmdb_link_matches_the_item_type(app_client, library, url, expecte
     }
     r = await app_client.get(url)
     assert re.findall(r'href="(https://www\.themoviedb\.org/[^"]*)"', r.text) == [expected]
+
+
+@pytest.mark.parametrize("item_id", ["42%0AForged", "42%0A", "42%0D", "a%20b", "4" * 65])
+async def test_item_page_refuses_what_is_no_id(app_client, emby, caplog, item_id):
+    emby.reply = None
+    assert (await app_client.get(f"/item/{item_id}")).status_code == 400
+    assert not emby.requests
+    assert not [r for r in caplog.records if r.name == "empulse.router"]

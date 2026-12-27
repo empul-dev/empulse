@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -12,6 +13,14 @@ from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
 from empulse.web.auth import SessionUser
 from empulse.web.servers import SERVER_COOKIE, choosable_servers
+
+
+VALID_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+
+
+def is_valid_id(value: str) -> bool:
+    """Whether it can be an ID of Emby, with or without the prefix of its server."""
+    return VALID_ID.fullmatch(value) is not None
 
 
 def get_database():

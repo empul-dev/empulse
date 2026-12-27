@@ -11,13 +11,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from empulse.emby.client import RASTER_TYPES
 from empulse.emby.server import EmbyServer
 
 logger = logging.getLogger("empulse.media_cache")
 
 MAX_CACHE_BYTES = 200 * 1024 * 1024
 FRESH_SECONDS = 3600
-RASTER_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 _JSON_TYPE = "application/json"
 
 # Only files named like this are counted and evicted: the directory sits beside
