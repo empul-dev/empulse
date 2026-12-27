@@ -121,7 +121,7 @@ def validate_emby_url(server: EmbyServer) -> None:
 
 
 # Not SVG, which can contain scripts. Opened on its own, it would run them with the rights of the viewer
-RASTER_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp"}
+RASTER_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp"}
 
 
 class Image(NamedTuple):
