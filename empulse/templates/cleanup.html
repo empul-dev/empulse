@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Cleanup — Empulse{% endblock %}
+
+{% macro choice(name, label, options, chosen) %}
+<select name="{{ name }}" class="filter-select" aria-label="{{ label }}"
+        hx-get="/api/cleanup-table" hx-trigger="change">
+    {% for value, text in options %}
+    <option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
+{% block content %}
+<div class="section-header">
+    <div>
+        <h2>Cleanup</h2>
+        <p class="chart-desc">Movies and series nobody has used for a long time.</p>
+    </div>
+</div>
+
+{# Whoever asks last, wins: an answer that is still on its way is dropped #}
+<div hx-target="#cleanup-results" hx-include="#cleanup-filters" hx-sync="#cleanup-results:replace">
+<div class="history-toolbar" id="cleanup-filters">
+    <input type="search" name="search" value="{{ search }}" placeholder="Search titles" aria-label="Search titles"
+           class="search-input" hx-get="/api/cleanup-table" hx-trigger="input changed delay:250ms, search">
+    <select name="library_id" class="filter-select" aria-label="Library" hx-get="/api/cleanup-table" hx-trigger="change">
+        <option value="">All libraries</option>
+        {% for server, server_libraries in libraries %}
+        {% if server %}<optgroup label="{{ server }}">{% endif %}
+        {% for lib in server_libraries %}
+        <option value="{{ lib.emby_library_id }}"{% if library_id == lib.emby_library_id %} selected{% endif %}>{{ lib.name }}</option>
+        {% endfor %}
+        {% if server %}</optgroup>{% endif %}
+        {% endfor %}
+    </select>
+    <label class="cleanup-unused-for">Unused for {{ choice("unused_for", "Unused for", unused_for.items(), 12) }}</label>
+    {{ choice("plays", "Plays", plays.items(), "") }}
+    {{ choice("sort", "Sort order", sorts.items(), "size_desc") }}
+    <select name="page_size" class="filter-select" aria-label="Results per page" hx-get="/api/cleanup-table" hx-trigger="change">
+        {% for size in page_sizes %}
+        <option value="{{ size }}"{% if size == 50 %} selected{% endif %}>{{ size }} per page</option>
+        {% endfor %}
+    </select>
+</div>
+
+<div id="cleanup-results" aria-live="polite">
+    {% include "partials/cleanup_loading.html" %}
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function() {
+    var filters = document.getElementById('cleanup-filters');
+    function update() {
+        // A title that was played at an unknown time cannot be unused for a certain time
+        filters.querySelector('[name="unused_for"]').disabled = filters.querySelector('[name="plays"]').value === 'unknown';
+    }
+    filters.addEventListener('change', update);
+    window.addEventListener('pageshow', update);  // the browser may restore an earlier choice
+})();
+</script>
+{% endblock %}

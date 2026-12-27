@@ -57,7 +57,7 @@ def urls(db: sqlite3.Connection, api_source: str) -> list[str]:
         for query in ("", "page=4", "sort=year_desc", "search=title 01", "sort=name_desc&page_size=20&page=9")
     ]
     found += [
-        "/", "/history", "/graphs", "/libraries", "/libraries/Movie", "/libraries/Episode", "/unwatched",
+        "/", "/history", "/graphs", "/libraries", "/libraries/Movie", "/libraries/Episode", "/cleanup",
         "/settings", "/reviews", "/login", "/missing", "/api/review-banner/posters", "/api/now-playing",
         "/api/recently-added", "/api/export/history?format=json", "/api/export/history?search=the",
         "/api/display-settings", "/api/timezones", "/api/img/900001?w=300", "/api/img/backdrop/900001",

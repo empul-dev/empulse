@@ -161,6 +161,7 @@ class TestPageRoutes:
             },
         )
 
+        client.cookies.set(COOKIE_NAME, await _create_viewer_session(db, "alice-id", "Alice"))
         r = await client.get(
             "/unwatched?library_id=tv-lib-1&sort=year_desc&page_size=25"
         )

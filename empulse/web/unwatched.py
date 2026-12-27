@@ -1,5 +1,4 @@
 import logging
-import unicodedata
 from itertools import chain
 from urllib.parse import quote
 
@@ -11,6 +10,7 @@ from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import LIBRARY_ITEM_TYPES, DEFAULT_ITEM_TYPES
 from empulse.play_scope import PlayScope
+from empulse.titles import canonical_name
 from empulse.web.servers import client_for, clients_for, has_several_servers
 
 logger = logging.getLogger("empulse.unwatched")
@@ -40,17 +40,8 @@ def _normalize_sort(sort: str) -> str:
     return sort if sort in VALID_SORTS else "name_asc"
 
 
-def _canonical_name(value: str) -> str:
-    """Letters and digits of any script, or everything if there are none, as in "!!!"."""
-    name = unicodedata.normalize("NFKC", (value or "").casefold())
-    if not any(c.isalnum() for c in name):
-        return name
-    # In some scripts, vowels are marks
-    return "".join(c for c in name if c.isalnum() or unicodedata.category(c)[0] == "M")
-
-
 def _item_signature(name: str, year: object, premiered: str, catalog_type: str) -> tuple[str, object, str, str]:
-    return (_canonical_name(name), year or "", premiered or "", catalog_type or "")
+    return (canonical_name(name), year or "", premiered or "", catalog_type or "")
 
 
 def _sort_items(items: list[dict], sort: str) -> list[dict]:
@@ -179,13 +170,13 @@ async def fetch_unwatched_items(
             if not several_servers:
                 for name, year in watched["names_with_year"]:
                     # A remake has another year. None is for a movie whose year Emby does not know.
-                    watched_names.update((catalog_type, _canonical_name(name), y) for y in (year, None))
-                watched_names.update((catalog_type, _canonical_name(name)) for name in watched["names_without_year"])
+                    watched_names.update((catalog_type, canonical_name(name), y) for y in (year, None))
+                watched_names.update((catalog_type, canonical_name(name)) for name in watched["names_without_year"])
         elif not several_servers or catalog_type == "Series":
-            watched_names.update((catalog_type, _canonical_name(name)) for name in watched["series_names"])
+            watched_names.update((catalog_type, canonical_name(name)) for name in watched["series_names"])
         else:
             watched_names.update(
-                (catalog_type, _canonical_name(name), year) for name, year in watched["names_with_year"]
+                (catalog_type, canonical_name(name), year) for name, year in watched["names_with_year"]
             )
 
     matched_by_key: dict[tuple[str, object, str, str], dict] = {}
@@ -210,7 +201,7 @@ async def fetch_unwatched_items(
                 continue
             # Across catalogs a name alone is not evidence that two movies or songs are the same. The other
             # versions of a movie are among the IDs, while series have nothing but the name.
-            key = catalog_type, _canonical_name(name)
+            key = catalog_type, canonical_name(name)
             if name and (key in watched_names or (*key, item.get("ProductionYear")) in watched_names):
                 continue
 

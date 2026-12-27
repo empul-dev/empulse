@@ -1,4 +1,4 @@
-"""load.py <port> <seconds> <database>: requests over eight connections while plays are recorded.
+"""load.py <port> <seconds> <database>: requests over nine connections while plays are recorded.
 
 One raw connection each, because the pool of an HTTP client makes requests wait by itself.
 The writes outdate the cached results; without them hardly any query would run.
@@ -19,6 +19,7 @@ PATHS = [
     "/api/now-playing",
     "/api/stats-cards?days=30",
     "/api/unwatched-table",
+    "/api/cleanup-table",
     "/history",
 ]
 ANSWER_LIMIT = 15  # seconds
@@ -58,12 +59,13 @@ async def main(port: int, seconds: float, database: str) -> bool:
     with httpx.Client(base_url=base, timeout=60) as client:
         client.post("/login", data={"password": "bench"}, headers={"Origin": base})
         cookie = "; ".join(f"{name}={value}" for name, value in client.cookies.items())
+        paths = [path for path in PATHS if client.get(path).status_code != 404]  # an earlier version may lack some
     end = time.monotonic() + seconds
     writes = asyncio.create_task(record_plays(database, end))
-    results = await asyncio.gather(*(ask(port, path, cookie, end) for path in PATHS), return_exceptions=True)
+    results = await asyncio.gather(*(ask(port, path, cookie, end) for path in paths), return_exceptions=True)
     await writes
     print(f"port {port}")
-    for path, times in zip(PATHS, results):
+    for path, times in zip(paths, results):
         if isinstance(times, BaseException):
             print(f"  FAILED {path}: {times!r}")
         else:
