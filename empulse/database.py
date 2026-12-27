@@ -8,7 +8,7 @@ from empulse.config import settings
 from empulse.backups import prepare_backup, prune_backups, read_release, run_io
 from empulse.db import persons as persons_db, servers as servers_db
 from empulse.period import register_sql_functions
-from empulse.stream_kind import KIND_COLUMNS, earlier_stream_kind
+from empulse.stream_kind import KIND_COLUMNS, MIGRATION_COLUMNS, cost, earlier_stream_kind, stream_kind
 from empulse.version import get_version
 
 logger = logging.getLogger("empulse.db")
@@ -419,15 +419,19 @@ async def _migrate(db: aiosqlite.Connection):
     if "stream_kind" not in cols:
         await db.execute("ALTER TABLE history ADD COLUMN stream_kind TEXT")
         logger.info("Migration: added stream_kind column to history")
-    # With every start, because an earlier version can have recorded plays meanwhile
-    columns = (*KIND_COLUMNS, "duration_seconds")
-    await db.create_function(
-        "earlier_stream_kind", len(columns), lambda *values: earlier_stream_kind(dict(zip(columns, values))), deterministic=True,
-    )
+    # With every start, because an earlier version can have recorded plays meanwhile, or gone on with some
+    for function, columns in ((earlier_stream_kind, MIGRATION_COLUMNS), (stream_kind, KIND_COLUMNS)):
+        await db.create_function(
+            function.__name__, len(columns),
+            lambda *values, function=function, columns=columns: function(dict(zip(columns, values))), deterministic=True,
+        )
+    await db.create_function("stream_cost", 1, cost, deterministic=True)
     await db.execute(
-        f"UPDATE history SET stream_kind = earlier_stream_kind({', '.join(columns)}) "
+        f"UPDATE history SET stream_kind = earlier_stream_kind({', '.join(MIGRATION_COLUMNS)}) "
         "WHERE stream_kind IS NULL AND play_method IS NOT NULL"
     )
+    kind = f"stream_kind({', '.join(KIND_COLUMNS)})"
+    await db.execute(f"UPDATE history SET stream_kind = {kind} WHERE stream_cost({kind}) > stream_cost(stream_kind)")
     if "server_id" not in lib_cols:
         await db.execute("ALTER TABLE libraries ADD COLUMN server_id INTEGER")
         logger.info("Migration: added server_id column to libraries")

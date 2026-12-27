@@ -14,6 +14,8 @@ STREAM_KINDS = {
 }
 # What the kind of a play depends on
 KIND_COLUMNS = ("play_method", "video_decision", "audio_decision", "stream_info", "item_type")
+MIGRATION_COLUMNS = (*KIND_COLUMNS, "duration_seconds", "stopped_at")
+_METHOD_CORRECTED_SINCE = "2026-12-26T20:58"  # UTC, when the play method began to be corrected in the history
 _IS_DIRECT = {"Direct Stream": True, "Transcode": False}  # "Direct Play" is also recorded if Emby told nothing
 
 
@@ -22,7 +24,8 @@ def _details(stream_info: str | None) -> dict:
         info = json.loads(stream_info or "{}")
     except ValueError:
         return {}
-    return (info.get("transcode") if isinstance(info, dict) else None) or {}
+    details = info.get("transcode") if isinstance(info, dict) else None
+    return details if isinstance(details, dict) else {}
 
 
 def stream_kind(play: Mapping[str, str | None]) -> str | None:
@@ -51,13 +54,14 @@ def stream_kind(play: Mapping[str, str | None]) -> str | None:
 
 
 def earlier_stream_kind(play: Mapping) -> str | None:
-    """Of a play that was recorded without its kind, from its KIND_COLUMNS and duration_seconds.
+    """Of a play that was recorded without its kind, from its MIGRATION_COLUMNS.
 
     Until 0.2.26, the play method stayed that of the first sighting, when Emby can call any stream
     "DirectPlay". It corrects that within seconds. If a longer play still had details of a conversion
     when it was last seen, it was one."""
     is_mistaken = (
-        play["play_method"] == "DirectPlay" and (play["duration_seconds"] or 0) >= 60 and _details(play["stream_info"])
+        play["play_method"] == "DirectPlay" and play["stopped_at"] < _METHOD_CORRECTED_SINCE
+        and (play["duration_seconds"] or 0) >= 60 and _details(play["stream_info"])
     )
     return stream_kind({**play, "play_method": "Transcode"} if is_mistaken else play)
 

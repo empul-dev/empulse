@@ -81,7 +81,7 @@ The picture is converted, whatever happens to the sound.
 Only the sound is converted; the picture is passed on as it is.
 
 **Remux**:
-Picture and sound are passed on as they are, in another container.
+Picture and sound are passed on as they are, in another container, by what Emby calls a transcode. If Emby itself calls it a direct stream, it is one.
 
 **Transcode cause**:
 One combination of reasons for video transcodes, on one device or on several with the same app.

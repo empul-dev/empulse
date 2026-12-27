@@ -54,6 +54,8 @@ def play(method, video=None, audio=None, *, decisions=(None, None), item_type="M
     ({**play("Transcode"), "stream_info": "{broken"}, "Transcode"),
     ({**play("DirectStream"), "stream_info": None}, "DirectStream"),
     ({**play("DirectStream"), "stream_info": '{"transcode": null}'}, "DirectStream"),
+    ({**play("DirectStream"), "stream_info": '{"transcode": "x"}'}, "DirectStream"),
+    ({**play("DirectStream"), "stream_info": "[1]"}, "DirectStream"),
 ])
 def test_kind(data, kind):
     assert stream_kind(data) == kind
@@ -247,18 +249,35 @@ async def test_card_says_the_kind(client, db, sample_emby_session_data, method, 
     assert re.findall(r'class="play-method"[^>]*>\s*([^<]+?)\s*<', page) == [label]
 
 
-@pytest.mark.parametrize("data, seconds, kind", [
-    (play("DirectPlay", *AUDIO), 3600, "AudioTranscode"),
-    (play("DirectPlay", *REMUX), 3600, "Remux"),
-    (play("DirectPlay", *AUDIO), 59, "DirectPlay"),  # can have ended before Emby corrected it
-    (play("DirectPlay"), 3600, "DirectPlay"),
-    (play("DirectPlay", decisions=("Direct Stream", "Transcode")), 3600, "DirectPlay"),  # only at the start
+async def test_migration_raises_a_kind_that_an_earlier_version_left_behind(db):
+    """After a downgrade, it goes on with a recorded play and knows nothing of the kind."""
+    from empulse.database import _migrate
+    for i, (before, after) in enumerate((
+        (play("DirectPlay"), play("Transcode", *VIDEO)), (play("Transcode", *VIDEO), play("Transcode", *AUDIO)),
+        (play("DirectPlay", *VIDEO), play("DirectPlay", *VIDEO)),
+    )):
+        await history_db.insert_history(db, {
+            **before, "duration_seconds": 3600, "session_key": str(i), "started_at": "2026-01-01", "stopped_at": "2026-01-01"})
+        await db.execute("UPDATE history SET play_method = ?, stream_info = ? WHERE session_key = ?",
+                         [after["play_method"], after["stream_info"], str(i)])
+    await _migrate(db)
+    rows = await db.execute_fetchall("SELECT stream_kind FROM history ORDER BY id")
+    assert [row[0] for row in rows] == ["VideoTranscode", "VideoTranscode", "DirectPlay"]
+
+
+@pytest.mark.parametrize("data, seconds, stopped, kind", [
+    (play("DirectPlay", *AUDIO), 3600, "2026-12-25", "AudioTranscode"),
+    (play("DirectPlay", *REMUX), 3600, "2026-12-25", "Remux"),
+    (play("DirectPlay", *AUDIO), 59, "2026-12-25", "DirectPlay"),  # can have ended before Emby corrected it
+    (play("DirectPlay", *AUDIO), 3600, "2026-12-27", "DirectPlay"),  # 0.2.27 records the correction
+    (play("DirectPlay"), 3600, "2026-12-25", "DirectPlay"),
+    (play("DirectPlay", decisions=("Direct Stream", "Transcode")), 3600, "2026-12-25", "DirectPlay"),  # only at the start
 ])
-async def test_migration_corrects_what_was_only_called_direct_play_at_the_start(db, data, seconds, kind):
+async def test_migration_corrects_what_was_only_called_direct_play_at_the_start(db, data, seconds, stopped, kind):
     """Until 0.2.26, the play method stayed that of the first sighting."""
     from empulse.database import _migrate
     await history_db.insert_history(db, {
-        **data, "duration_seconds": seconds, "session_key": "s", "started_at": "2026-01-01", "stopped_at": "2026-01-01",
+        **data, "duration_seconds": seconds, "session_key": "s", "started_at": "2026-01-01", "stopped_at": f"{stopped}T20:00:00+00:00",
     })
     await db.execute("UPDATE history SET stream_kind = NULL")
     await _migrate(db)
