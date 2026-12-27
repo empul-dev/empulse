@@ -16,6 +16,7 @@ EmbyDate = Annotated[datetime | None, AfterValidator(_known_date)]
 
 class EmbyMediaStream(BaseModel):
     type: str = Field(alias="Type", default="")
+    index: int | None = Field(alias="Index", default=None)
     codec: str | None = Field(alias="Codec", default=None)
     profile: str | None = Field(alias="Profile", default=None)
     level: int | None = Field(alias="Level", default=None)
@@ -126,6 +127,7 @@ class EmbyPlayState(BaseModel):
     position_ticks: int | None = Field(alias="PositionTicks", default=0)
     is_paused: bool = Field(alias="IsPaused", default=False)
     play_method: str | None = Field(alias="PlayMethod", default=None)
+    audio_stream_index: int | None = Field(alias="AudioStreamIndex", default=None)
 
     model_config = {"populate_by_name": True}
 

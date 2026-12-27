@@ -9,6 +9,7 @@ import math
 import re
 import time
 from collections.abc import Callable
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -133,6 +134,7 @@ async def now_playing(request: Request, scope: PlayScope = Depends(get_scope)):
         "partials/now_playing.html",
         {
             "sessions": sessions,
+            "now": datetime.now(timezone.utc).isoformat(),
         },
     )
 

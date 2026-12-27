@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 
 import aiosqlite
@@ -5,7 +6,7 @@ import aiosqlite
 from empulse.db.cached import cached
 from empulse.db.movies import find_movie, with_visible_links
 from empulse.db.persons import get_person_scope, with_person_names
-from empulse.formatting import format_transcode_reason
+from empulse.formatting import format_transcode_reason, video_format
 from empulse.period import Period, _local, _zone
 from empulse.play_scope import PlayScope
 
@@ -638,24 +639,25 @@ async def get_source_resolution_distribution(
     db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT
-               CASE
-                   WHEN json_extract(stream_info, '$.video.height') >= 2160 THEN '4K'
-                   WHEN json_extract(stream_info, '$.video.height') >= 1080 THEN '1080p'
-                   WHEN json_extract(stream_info, '$.video.height') >= 720 THEN '720p'
-                   WHEN json_extract(stream_info, '$.video.height') >= 480 THEN '480p'
-                   WHEN json_extract(stream_info, '$.video.height') > 0 THEN 'Other'
-                   ELSE 'Unknown'
-               END as resolution,
-               COUNT(*) as plays
+        f"""SELECT json_extract(stream_info, '$.video.width') AS width,
+                  json_extract(stream_info, '$.video.height') AS height,
+                  COUNT(*) AS plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
-           GROUP BY resolution
-           ORDER BY plays DESC""",
+           GROUP BY width, height""",
         [*period.bounds, *scope.params],
     )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+    plays: Counter[str] = Counter()
+    for width, height, count in await cursor.fetchall():
+        if not height:
+            resolution = "Unknown"
+        else:
+            resolution = video_format(width, height) or ("480p" if height >= 480 else "Other")
+        plays[resolution] += count
+    return [
+        {"resolution": resolution, "plays": count}
+        for resolution, count in sorted(plays.items(), key=lambda entry: (-entry[1], entry[0]))
+    ]
 
 
 async def get_transcode_ratio(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:

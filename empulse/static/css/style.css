@@ -715,6 +715,10 @@ input.days-input {
 }
 
 .now-playing-info .progress-info {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 0.6rem;
     margin: 0.25rem 0;
 }
 
@@ -725,10 +729,20 @@ input.days-input {
 }
 
 .now-playing-info .progress-info small {
-    display: block;
     margin-top: 0.15rem;
     color: var(--text-muted);
     font-size: 0.72em;
+}
+
+.now-playing-info .stream-lines {
+    margin-top: 0.35rem;
+    color: var(--text-secondary);
+    font-size: 0.72em;
+    line-height: 1.5;
+}
+
+.now-playing-info .stream-reasons {
+    color: var(--danger);
 }
 
 .now-playing-footer {

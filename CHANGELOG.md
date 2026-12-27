@@ -5,6 +5,10 @@
 - **"Cleanup" shows admins what they can delete to free disk space.** It replaces "Unwatched" for them and lists the movies and series nobody has used for a long time, the largest first, with the size of each and of all together. Besides titles that were never played, it finds those last played long ago. What users watched before Empulse was installed counts too, because Emby is asked for the played status of every user. Titles that were played at an unknown time have a filter of their own. Each title links to its page in Emby. Empulse itself deletes nothing.
 - With several servers, "Cleanup" shows the size on each. If a server does not answer completely, none of its titles are listed.
 - Unplayed songs are no longer listed for admins. Normal users keep "Unwatched" as it is.
+- Dashboard: the cards of the active streams show resolution, codec and bitrate, and when the stream ends. For a transcode they also show what the player gets instead and why Emby transcodes, which was only in the history before.
+- Graphs: "Source Resolution" counts wide movies as the format they were cut from. Before, a 4K movie with 3840×1600 pixels counted as 1080p, and one with 1920×800 as 720p. 1440p has its own share. This also applies to earlier plays.
+- History: a play that Emby calls "DirectStream" keeps what was converted and why. Emby tells that only during the first seconds, and Empulse forgot it afterwards. Plays that are already recorded stay as they are.
+- History: for a file with several audio tracks, the details show the track that was played. Before, it was always the first one. Plays that are already recorded stay as they are.
 
 ## 0.2.27
 

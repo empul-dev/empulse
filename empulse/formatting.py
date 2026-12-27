@@ -262,6 +262,95 @@ def derive_transcode_summary(info: dict) -> list[dict]:
     return out
 
 
+# ── Resolution ──────────────────────────────────────────────────────────────
+
+
+def video_format(width: int | None, height: int | None) -> str:
+    """"4K", "1440p", "1080p" or "720p", or "" if it is smaller.
+
+    Wide formats are cut at the top and bottom, so a 4K movie can have a height of 1600."""
+    width, height = width or 0, height or 0
+    if height > width > 0:  # filmed upright
+        width, height = height, width
+    for label, full_width, full_height in (
+        ("4K", 3840, 2160), ("1440p", 2560, 1440), ("1080p", 1920, 1080), ("720p", 1280, 720),
+    ):
+        # Black bars are often cut off at the sides too
+        if width >= full_width * 0.9 or height >= full_height * 0.9:
+            return label
+    return ""
+
+
+# ── Active streams ──────────────────────────────────────────────────────────
+
+
+def _resolution(width: int | None, height: int | None) -> str:
+    return video_format(width, height) or (f"{height}p" if height else "")
+
+
+def _channels(count: int | None) -> str:
+    if not count:
+        return ""
+    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count, f"{count}ch")
+
+
+def _bitrate(bits_per_second: int | None) -> str:
+    if not bits_per_second:
+        return ""
+    if (kbps := round(bits_per_second / 1000)) < 1000:
+        return f"{kbps}\u00a0kbps"
+    return f"{bits_per_second / 1_000_000:.1f}".removesuffix(".0") + "\u00a0Mbps"
+
+
+def _join(separator: str, *parts: str | None) -> str:
+    return separator.join(filter(None, parts))
+
+
+def _arrow(source: str, target: str) -> str:
+    return source if source == target else _join(" → ", source, target)
+
+
+def describe_stream(info: dict, play_method: str | None) -> dict:
+    """What the card of an active stream says: the picture (for music the sound) with its bitrate,
+    the sound if it is converted, and why Emby transcodes.
+
+    An arrow leads from the file to what the player gets."""
+    video = info.get("video") or {}
+    audio = info.get("audio") or {}
+    # Emby sends these details while it still calls the stream "DirectPlay"
+    tc = (info.get("transcode") or {}) if play_method != "DirectPlay" else {}
+    converts_video = tc.get("is_video_direct") is False
+    converts_audio = tc.get("is_audio_direct") is False
+
+    picture = _join(" ", _resolution(video.get("width"), video.get("height")), video.get("codec"))
+    if video and converts_video:
+        size = tc if tc.get("width") or tc.get("height") else video
+        picture = _arrow(picture, _join(
+            " ", _resolution(size.get("width"), size.get("height")), tc.get("video_codec") or video.get("codec"),
+        ))
+    sound = file_sound = _join(" ", audio.get("codec"), _channels(audio.get("channels")))
+    if audio and converts_audio:
+        sound = _arrow(sound, _join(
+            " ", tc.get("audio_codec") or audio.get("codec"), _channels(tc.get("audio_channels") or audio.get("channels")),
+        ))
+
+    # Not the recorded sum of both: for some files, the bitrate of the picture already is that of the whole file
+    main, target, is_converted = (
+        (video, tc.get("video_bitrate"), converts_video) if video else (audio, tc.get("audio_bitrate"), converts_audio)
+    )
+    bitrate = _bitrate(main.get("bitrate"))
+    if is_converted:
+        bitrate = _arrow(bitrate, _bitrate(target or tc.get("bitrate")) or bitrate)
+
+    lines = [_join(" · ", picture if video else sound, bitrate)]
+    if video and sound != file_sound:
+        lines.append(sound)
+    return {
+        "lines": [line for line in lines if line],
+        "reasons": list(dict.fromkeys(map(format_transcode_reason, tc.get("reasons") or []))),
+    }
+
+
 # ── Curated timezone list ──────────────────────────────────────────────────
 
 COMMON_TIMEZONES = [

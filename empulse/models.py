@@ -1,8 +1,11 @@
+import json
 from datetime import datetime
 from typing import Literal
 from urllib.parse import quote
 
 from pydantic import BaseModel
+
+from empulse.formatting import describe_stream
 
 
 class SessionInfo(BaseModel):
@@ -30,6 +33,8 @@ class SessionInfo(BaseModel):
     transcode_audio_codec: str | None = None
     video_decision: str | None = None
     audio_decision: str | None = None
+    stream_info: str = "{}"
+    ends_at: str = ""
     state: str = "playing"
 
     @property
@@ -44,6 +49,10 @@ class SessionInfo(BaseModel):
         if self.runtime_ticks and self.runtime_ticks > 0:
             return round(self.progress_ticks / self.runtime_ticks * 100, 1)
         return 0.0
+
+    @property
+    def stream_summary(self) -> dict:
+        return describe_stream(json.loads(self.stream_info), self.play_method)
 
     @property
     def runtime_minutes(self) -> int:
