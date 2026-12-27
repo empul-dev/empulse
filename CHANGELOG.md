@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Dashboard: the cards of the active streams show resolution, codec and bitrate, and when the stream ends. For a transcode they also show what the player gets instead and why Emby transcodes, which was only in the history before.
+- Graphs: "Source Resolution" counts wide movies as the format they were cut from. Before, a 4K movie with 3840×1600 pixels counted as 1080p, and one with 1920×800 as 720p. 1440p has its own share. This also applies to earlier plays.
 - History: for a file with several audio tracks, the details show the track that was played. Before, it was always the first one. Plays that are already recorded stay as they are.
 
 ## 0.2.27

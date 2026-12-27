@@ -244,11 +244,13 @@ def derive_transcode_summary(info: dict) -> list[dict]:
     return out
 
 
-# ── Active streams ──────────────────────────────────────────────────────────
+# ── Resolution ──────────────────────────────────────────────────────────────
 
 
-def _resolution(width: int | None, height: int | None) -> str:
-    """Wide formats are cut at the top and bottom, so a 4K movie can have a height of 1600."""
+def video_format(width: int | None, height: int | None) -> str:
+    """"4K", "1440p", "1080p" or "720p", or "" if it is smaller.
+
+    Wide formats are cut at the top and bottom, so a 4K movie can have a height of 1600."""
     width, height = width or 0, height or 0
     if height > width > 0:  # filmed upright
         width, height = height, width
@@ -258,7 +260,14 @@ def _resolution(width: int | None, height: int | None) -> str:
         # Black bars are often cut off at the sides too
         if width >= full_width * 0.9 or height >= full_height * 0.9:
             return label
-    return f"{height}p" if height else ""
+    return ""
+
+
+# ── Active streams ──────────────────────────────────────────────────────────
+
+
+def _resolution(width: int | None, height: int | None) -> str:
+    return video_format(width, height) or (f"{height}p" if height else "")
 
 
 def _channels(count: int | None) -> str:
