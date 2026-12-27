@@ -3,6 +3,8 @@
 {% set media = info.get('media', {}) %}
 {% set tc = info.get('transcode', {}) %}
 {% set has_detail = video or audio %}
+{# Plays recorded until 0.2.26 have newer details than decisions #}
+{% set sent_as = {true: 'Direct Stream', false: 'Transcode'} %}
 {% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}Unknown{% else %}{{ '%d' % ((sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
 
 <div class="detail-inner">
@@ -59,17 +61,17 @@
         <div class="detail-streams">
             <div class="detail-stream-section">
                 <div class="detail-stream-header">
-                    <span class="play-method-badge {% if record.play_method == 'Transcode' %}transcode{% elif record.play_method == 'DirectPlay' %}direct-play{% elif record.play_method == 'DirectStream' %}direct-stream{% endif %}">{{ record.play_method or 'Unknown' }}</span>
+                    <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") }}</span>
                 </div>
                 {% set summary = info | transcode_summary %}
                 {% if summary or tc.get('reasons') %}
                 {# Why this transcoded: Emby's own reasons, plus derived source->stream changes. #}
                 <div class="stream-summary">
                     {% for s in summary %}
-                    <span class="stream-summary-badge {{ s.kind }}">{{ s.text }}</span>
+                    <span class="stream-summary-badge" data-kind="{{ s.kind }}">{{ s.text }}</span>
                     {% endfor %}
                     {% for reason in tc.get('reasons') or [] %}
-                    <span class="stream-summary-badge transcode">{{ reason | fmt_transcode_reason }}</span>
+                    <span class="stream-summary-badge" data-kind="{{ "Transcode" if record.stream_kind == "DirectPlay" else record.stream_kind }}">{{ reason | fmt_transcode_reason }}</span>
                     {% endfor %}
                 </div>
                 {% endif %}
@@ -83,7 +85,7 @@
                     </tr>
                     {% endif %}
                     {% if video %}
-                    <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ record.video_decision or 'direct play' }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ sent_as.get(tc.get('is_video_direct')) or record.video_decision or 'direct play' }}</span></td></tr>
                     <tr>
                         <td class="ds-label">Codec</td>
                         <td class="ds-src">{{ video.get('codec', '') }}{% if video.get('profile') %} ({{ video.get('profile') }}){% endif %}</td>
@@ -132,7 +134,7 @@
                     {% endif %}
                     {% endif %}
                     {% if audio %}
-                    <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ record.audio_decision or 'direct play' }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ sent_as.get(tc.get('is_audio_direct')) or record.audio_decision or 'direct play' }}</span></td></tr>
                     <tr>
                         <td class="ds-label">Codec</td>
                         <td class="ds-src">{{ audio.get('codec', '') }}</td>
@@ -180,7 +182,7 @@
         {# Fallback for old records without stream_info JSON #}
         <div class="detail-streams">
             <div class="detail-stream-header">
-                <span class="play-method-badge {% if record.play_method == 'Transcode' %}transcode{% elif record.play_method == 'DirectPlay' %}direct-play{% elif record.play_method == 'DirectStream' %}direct-stream{% endif %}">{{ record.play_method or 'Unknown' }}</span>
+                <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") }}</span>
             </div>
             <table class="detail-stream-tbl">
                 {% if record.video_decision %}

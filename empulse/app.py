@@ -19,6 +19,7 @@ from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
 from empulse.play_scope import EVERYONE
+from empulse.stream_kind import STREAM_KINDS
 from empulse.formatting import (
     format_date,
     format_time,
@@ -84,6 +85,7 @@ templates = EmpulseTemplates(directory=str(BASE_DIR / "templates"))
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
 templates.env.globals["server_cookie"] = SERVER_COOKIE
+templates.env.globals["stream_kinds"] = STREAM_KINDS
 
 templates.env.filters["fmt_date"] = format_date
 templates.env.filters["fmt_time"] = format_time

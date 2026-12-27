@@ -274,6 +274,7 @@ async def history_table(
     user_id: str = "",
     item_type: str = "",
     play_method: str = "",
+    stream_kind: str = "",
     sort_by: str = "date",
     sort_order: str = "desc",
     scope: PlayScope = Depends(get_filtered_scope),
@@ -291,6 +292,7 @@ async def history_table(
         offset=offset,
         item_type=item_type or None,
         play_method=play_method or None,
+        stream_kind=stream_kind or None,
         search=search or None,
         sort_by=sort_by,
         sort_order=sort_order,
@@ -300,6 +302,7 @@ async def history_table(
         scope,
         item_type=item_type or None,
         play_method=play_method or None,
+        stream_kind=stream_kind or None,
         search=search or None,
     )
     records = [HistoryRecord(**r) for r in rows]
@@ -313,6 +316,8 @@ async def history_table(
         filter_params += f"&item_type={quote(item_type)}"
     if play_method:
         filter_params += f"&play_method={quote(play_method)}"
+    if stream_kind:
+        filter_params += f"&stream_kind={quote(stream_kind)}"
     if search:
         filter_params += f"&search={quote(search)}"
     if sort_by != "date":
@@ -382,6 +387,7 @@ EXPORT_FIELDS = [
     "client",
     "device_name",
     "ip_address",
+    "stream_kind",
 ]
 EXPORT_MAX_ROWS = 10_000
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
@@ -398,6 +404,7 @@ async def export_history(
     format: str = "csv",
     item_type: str = "",
     play_method: str = "",
+    stream_kind: str = "",
     search: str = "",
     scope: PlayScope = Depends(get_filtered_scope),
 ):
@@ -410,6 +417,7 @@ async def export_history(
         offset=0,
         item_type=item_type or None,
         play_method=play_method or None,
+        stream_kind=stream_kind or None,
         search=search or None,
         sort_by="date",
         sort_order="desc",

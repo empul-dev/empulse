@@ -20,6 +20,8 @@
     --success: #22c55e;
     --warning: #eab308;
     --danger: #ef4444;
+    --blue: #60a5fa;
+    --teal: #2dd4bf;
 
     --font-display: 'DM Sans', system-ui, sans-serif;
     --font-body: 'Source Sans 3', system-ui, sans-serif;
@@ -752,7 +754,7 @@ input.days-input {
 }
 
 .now-playing-info .stream-reasons {
-    color: var(--danger);
+    color: var(--kind);
 }
 
 .now-playing-footer {
@@ -762,7 +764,23 @@ input.days-input {
     margin-top: 0.3rem;
 }
 
-/* Play method badges */
+/* Stream kinds (stream_kind.py), grey if unknown */
+[data-kind] { --kind: var(--text-secondary); }
+[data-kind="DirectPlay"], [data-kind="direct"] { --kind: var(--success); }
+[data-kind="DirectStream"] { --kind: var(--teal); }
+[data-kind="Remux"] { --kind: var(--blue); }
+[data-kind="AudioTranscode"] { --kind: var(--warning); }
+[data-kind="VideoTranscode"] { --kind: var(--danger); }
+
+.play-method, .play-method-badge, .stream-summary-badge {
+    background: color-mix(in srgb, var(--kind) 15%, transparent);
+    color: var(--kind);
+}
+
+html[data-theme="light"] :is(.play-method, .play-method-badge, .stream-summary-badge, .stream-reasons) {
+    color: color-mix(in srgb, var(--kind) 60%, black);
+}
+
 .play-method {
     font-family: var(--font-display);
     font-size: 0.72em;
@@ -771,21 +789,6 @@ input.days-input {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.03em;
-}
-
-.play-method.direct-play {
-    background: rgba(34, 197, 94, 0.15);
-    color: var(--success);
-}
-
-.play-method.direct-stream {
-    background: rgba(234, 179, 8, 0.15);
-    color: var(--warning);
-}
-
-.play-method.transcode {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--danger);
 }
 
 .paused-badge {
@@ -985,18 +988,6 @@ select.filter-select {
     background: var(--accent);
     color: #000;
     font-weight: 700;
-}
-
-.filter-btn.direct-play.active {
-    background: var(--success);
-}
-
-.filter-btn.direct-stream.active {
-    background: var(--warning);
-}
-
-.filter-btn.transcode.active {
-    background: var(--danger);
 }
 
 .history-search {
@@ -1518,7 +1509,7 @@ table a {
     color: var(--text-primary);
 }
 
-/* Play method colored dot */
+/* Stream kind as a colored dot */
 .pm-dot {
     display: inline-block;
     width: 8px;
@@ -1526,12 +1517,8 @@ table a {
     border-radius: 50%;
     margin-right: 0.4em;
     vertical-align: middle;
-    background: var(--text-muted);
+    background: var(--kind);
 }
-
-.pm-dot.direct-play { background: var(--success); }
-.pm-dot.direct-stream { background: var(--warning); }
-.pm-dot.transcode { background: var(--danger); }
 
 /* Badge variant for modal use */
 .play-method-badge {
@@ -1543,21 +1530,6 @@ table a {
     text-transform: uppercase;
     letter-spacing: 0.03em;
     display: inline-block;
-}
-
-.play-method-badge.direct-play {
-    background: rgba(34, 197, 94, 0.15);
-    color: var(--success);
-}
-
-.play-method-badge.direct-stream {
-    background: rgba(234, 179, 8, 0.15);
-    color: var(--warning);
-}
-
-.play-method-badge.transcode {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--danger);
 }
 
 /* At-a-glance transcode summary band at the top of the history detail row */
@@ -1573,16 +1545,6 @@ table a {
     padding: 0.3em 0.7em;
     border-radius: 5px;
     font-weight: 600;
-}
-
-.stream-summary-badge.direct {
-    background: rgba(34, 197, 94, 0.14);
-    color: var(--success, #22c55e);
-}
-
-.stream-summary-badge.transcode {
-    background: rgba(239, 68, 68, 0.14);
-    color: var(--danger);
 }
 
 /* === Title Link === */

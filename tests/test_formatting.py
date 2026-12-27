@@ -218,7 +218,7 @@ def test_derive_summary_audio_only_no_reasons():
     }
     out = derive_transcode_summary(info)
     assert {"kind": "direct", "text": "Video: Direct Stream"} in out
-    assert {"kind": "transcode", "text": "Audio: compatibility / track"} in out
+    assert {"kind": "AudioTranscode", "text": "Audio: compatibility / track"} in out
 
 
 def test_derive_summary_full_transcode():
@@ -234,7 +234,7 @@ def test_derive_summary_full_transcode():
         },
     }
     texts = [x["text"] for x in derive_transcode_summary(info)]
-    assert "Remux MKV → MP4" in texts
+    assert "Container: MKV → MP4" in texts
     assert "Video: HEVC → H264, Downscale 1080p → 720p, Bitrate 10000 → 4000 kbps" in texts
     assert "Audio: DTS → AAC, Downmix 6 → 2ch, Bitrate 1500 → 256 kbps" in texts
 

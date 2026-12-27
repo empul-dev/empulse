@@ -7,7 +7,7 @@ Empulse is a playback dashboard for [Emby](https://emby.media), similar to Tautu
 ## Features
 
 - Active streams with player, progress and end time. If Emby transcodes, you see what it converts and why.
-- Playback history that you can search and filter by user, media type and play method
+- Playback history that you can search and filter by user, media type and what Emby converted
 - Graphs of when your server is busy, how many streams run at once, which players transcode and why
 - [Cleanup](#cleanup): the movies and series nobody has used for a long time, and how much space each takes
 - [Several Emby servers](#several-emby-servers) in one dashboard

@@ -81,6 +81,7 @@ QUERY_VALUES = {
     "kind": [None, "Movie"],
     "item_type": [None, "Movie"],
     "play_method": [None, "Transcode"],
+    "stream_kind": [None, "Remux"],
     "library_id": [None, "lib"],
     "unused_for": [None, "60"],
     "plays": [None, "never"],

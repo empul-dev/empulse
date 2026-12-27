@@ -1,0 +1,56 @@
+"""The stream kind: what Emby did to a stream, by its most expensive part. See GLOSSARY.md."""
+
+import json
+from collections.abc import Mapping
+
+# From the cheapest to the most expensive. "Transcode" is one of which nothing else is known.
+STREAM_KINDS = {
+    "DirectPlay": "Direct Play",
+    "DirectStream": "Direct Stream",
+    "Transcode": "Transcode",
+    "Remux": "Remux",
+    "AudioTranscode": "Audio transcode",
+    "VideoTranscode": "Video transcode",
+}
+# What the kind of a play depends on
+KIND_COLUMNS = ("play_method", "video_decision", "audio_decision", "stream_info", "item_type")
+_IS_DIRECT = {"Direct Stream": True, "Transcode": False}  # "Direct Play" is also recorded if Emby told nothing
+
+
+def _details(stream_info: str | None) -> dict:
+    try:
+        info = json.loads(stream_info or "{}")
+    except ValueError:
+        return {}
+    return (info.get("transcode") if isinstance(info, dict) else None) or {}
+
+
+def stream_kind(play: Mapping[str, str | None]) -> str | None:
+    """Of an active stream or a play, from its KIND_COLUMNS. None if Emby did not say how it plays."""
+    method = play.get("play_method")
+    if method not in ("Transcode", "DirectStream"):
+        # Emby sends details while it still calls a stream "DirectPlay" at the start
+        return "DirectPlay" if method == "DirectPlay" else None
+
+    # The details come first: until 0.2.26, they were renewed during a play, but the decisions were not
+    details = _details(play.get("stream_info"))
+    is_direct = {}
+    for part in ("video", "audio"):
+        told = details.get(f"is_{part}_direct")
+        is_direct[part] = _IS_DIRECT.get(play.get(f"{part}_decision")) if told is None else told
+    if play.get("item_type") == "Audio":
+        is_direct["video"] = None  # music has no picture
+
+    if is_direct["video"] is False:
+        return "VideoTranscode"
+    if is_direct["audio"] is False:
+        return "AudioTranscode"
+    if method == "DirectStream":
+        return "DirectStream"
+    return "Remux" if True in is_direct.values() else "Transcode"
+
+
+def cost_sql(kind: str) -> str:
+    """Expression that ranks a stream kind, or a play method, by how expensive it is, -1 if it is unknown."""
+    ranks = " ".join(f"WHEN '{name}' THEN {rank}" for rank, name in enumerate(STREAM_KINDS))
+    return f"CASE {kind} {ranks} ELSE -1 END"

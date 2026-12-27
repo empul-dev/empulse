@@ -19,8 +19,8 @@
                 {% if s.ends_at > now %}{# not while Emby is unreachable for long #}<small>Ends at {{ s.ends_at | fmt_time(display) }}</small>{% endif %}
             </div>
             <div class="now-playing-footer">
-                <span class="play-method {% if s.play_method == 'Transcode' %}transcode{% elif s.play_method == 'DirectPlay' %}direct-play{% else %}direct-stream{% endif %}">
-                    {{ s.play_method or "Unknown" }}
+                <span class="play-method" data-kind="{{ s.stream_kind }}">
+                    {{ stream_kinds.get(s.stream_kind, "Unknown") }}
                 </span>
                 {% if s.is_paused %}
                 <span class="paused-badge">Paused</span>
@@ -38,7 +38,7 @@
                 <div>{{ line }}</div>
                 {% endfor %}
                 {% if stream.reasons %}
-                <div class="stream-reasons">{{ stream.reasons | join(" · ") }}</div>
+                <div class="stream-reasons" data-kind="{{ s.stream_kind }}">{{ stream.reasons | join(" · ") }}</div>
                 {% endif %}
             </div>
             {% endif %}

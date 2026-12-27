@@ -8,6 +8,7 @@ from empulse.config import settings
 from empulse.backups import prepare_backup, prune_backups, read_release, run_io
 from empulse.db import persons as persons_db, servers as servers_db
 from empulse.period import register_sql_functions
+from empulse.stream_kind import KIND_COLUMNS, stream_kind
 from empulse.version import get_version
 
 logger = logging.getLogger("empulse.db")
@@ -30,7 +31,7 @@ SELECT h.id, h.session_key, h.user_id, h.user_name, h.client, h.device_name, h.i
        h.series_id, h.season_number, h.episode_number, h.year, h.runtime_ticks, h.progress_ticks,
        h.play_method, h.transcode_video_codec, h.transcode_audio_codec, h.video_decision,
        h.audio_decision, h.stream_info, h.started_at, h.stopped_at, h.duration_seconds,
-       h.paused_seconds, h.pause_events, h.percent_complete, h.watched, h.server_id, h.person_id
+       h.paused_seconds, h.pause_events, h.percent_complete, h.watched, h.server_id, h.person_id, h.stream_kind
 FROM history h
 LEFT JOIN series_identity s ON h.item_type = 'Episode' AND s.series_id = h.series_id
      AND s.series_name = h.series_name"""
@@ -56,7 +57,7 @@ SELECT *, COALESCE(person_id, user_id) AS person FROM history WHERE duration_sec
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_time ON history(started_at, duration_seconds,
     item_type, user_id, user_name, client, play_method, percent_complete, stopped_at,
-    series_name, series_id, item_id, item_name, year, server_id, person_id);
+    series_name, series_id, item_id, item_name, year, server_id, person_id, stream_kind);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_user ON history(user_id, started_at,
     duration_seconds, item_type, series_name, series_id, item_id, item_name, year, server_id, person_id);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_type ON history(item_type, started_at,
@@ -127,7 +128,8 @@ CREATE TABLE IF NOT EXISTS history (
     percent_complete REAL DEFAULT 0,
     watched INTEGER DEFAULT 0,
     server_id INTEGER,  -- servers.id, NULL if unknown
-    person_id TEXT  -- users.person_id of the user
+    person_id TEXT,  -- users.person_id of the user
+    stream_kind TEXT  -- see stream_kind.py, NULL if unknown
 );
 
 CREATE INDEX IF NOT EXISTS idx_history_item_id ON history(item_id);
@@ -414,6 +416,17 @@ async def _migrate(db: aiosqlite.Connection):
     if "person_id" not in cols:
         await db.execute("ALTER TABLE history ADD COLUMN person_id TEXT")
         logger.info("Migration: added person_id column to history")
+    if "stream_kind" not in cols:
+        await db.execute("ALTER TABLE history ADD COLUMN stream_kind TEXT")
+        logger.info("Migration: added stream_kind column to history")
+    # With every start, because an earlier version can have recorded plays meanwhile
+    await db.create_function(
+        "stream_kind_of", len(KIND_COLUMNS), lambda *values: stream_kind(dict(zip(KIND_COLUMNS, values))), deterministic=True,
+    )
+    await db.execute(
+        f"UPDATE history SET stream_kind = stream_kind_of({', '.join(KIND_COLUMNS)}) "
+        "WHERE stream_kind IS NULL AND play_method IS NOT NULL"
+    )
     if "server_id" not in lib_cols:
         await db.execute("ALTER TABLE libraries ADD COLUMN server_id INTEGER")
         logger.info("Migration: added server_id column to libraries")
@@ -449,10 +462,10 @@ async def _migrate(db: aiosqlite.Connection):
     for name in ("user_id", "started_at", "item_type", "user_started"):
         await db.execute(f"DROP INDEX IF EXISTS idx_history_{name}")
 
-    for name in ("time", "user", "type"):
+    for name, newest in (("time", "stream_kind"), ("user", "person_id"), ("type", "person_id")):
         index = f"idx_history_plays_by_{name}"
         columns = {row[2] for row in await db.execute_fetchall(f"PRAGMA index_info({index})")}
-        if "person_id" not in columns:
+        if newest not in columns:
             await db.execute(f"DROP INDEX IF EXISTS {index}")
     for statement in _statements(_INDEXES):
         await db.execute(statement)

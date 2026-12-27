@@ -347,10 +347,20 @@ class TestPlays:
                  TranscodeReasons="AudioCodecNotSupported ContainerNotSupported", DeviceName="TV")
         [play] = await imported(live, importer)  # the longest part describes the play
         assert (play["play_method"], play["device_name"]) == ("Transcode", "TV")
+        assert play["stream_kind"] == "VideoTranscode"
         assert (play["video_decision"], play["transcode_video_codec"]) == ("Transcode", "h264")
         assert (play["audio_decision"], play["transcode_audio_codec"]) == ("Direct Stream", None)
         reasons = await stats_db.get_transcode_reasons_by_client(live, EVERYONE, Period.last(30, now=START))
         assert reasons["counts"] == {"Audio codec not supported": [1], "Container not supported": [1]}
+
+    @pytest.mark.parametrize("method, kind", [
+        ("Transcode (v:direct a:aac)", "AudioTranscode"), ("Transcode (v:direct a:direct)", "Remux"),
+        ("Transcode", "Transcode"), ("DirectStream", "DirectStream"), ("DirectPlay", "DirectPlay"),
+    ])
+    async def test_stream_kind(self, live, importer, emby, method, kind):  # noqa: F811
+        emby.row(PlaybackMethod=method)
+        [play] = await imported(live, importer)
+        assert play["stream_kind"] == kind
 
     async def test_unknown_method(self, live, importer, emby):  # noqa: F811
         emby.row(PlaybackMethod="na")
