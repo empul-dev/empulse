@@ -145,7 +145,7 @@ async def _load_under_other_id(
         if client is owner and status is EmbyStatus.UNREACHABLE:
             continue
         try:
-            other_ids = [i for i in await find_ids(client) if i != item_id]
+            other_ids = [i for i in await find_ids(client) if i != item_id and scope.may_see(i)]
         except Exception as e:
             logger.warning("Could not look for item %s under another ID: %s", item_id, type(e).__name__)
             continue

@@ -301,30 +301,27 @@ async def test_libraries_of_an_earlier_server_without_a_prefix(db):
     assert await names(PlayScope(("s2-ben",))) == []
 
 
-async def test_server_that_replaced_the_only_one_stays_closed(embys, start):  # noqa: F811
+@pytest.mark.parametrize("url", ["/api/recently-added", "/api/unwatched", "/item/60?type=series&name=Show"])
+async def test_server_that_replaced_the_only_one_stays_closed(embys, start, monkeypatch, url):  # noqa: F811
     """Someone signed in on the earlier one, while Empulse kept running."""
-    urls = "/api/recently-added", "/api/unwatched", "/item/60?type=series&name=Show"
     of_north, of_south = r'from North|/item/42\b|"42"', r"from South|\bs2-"
     async with start("North") as admin, another_browser(admin.app) as sam:
         await synced("ann", "sam")
         await enable(admin, "sam")
         assert await sign_in(sam, "sam", "North-sam") == "/"
-        for url in urls:
-            assert re.search(of_north, (await sam.get(url)).text), url
+        assert re.search(of_north, (await sam.get(url)).text)
 
         embys["North"].is_down = True
 
         async def is_noticed():
             return admin.app.state.emby_client.problem is not None
         await until(is_noticed)
+        monkeypatch.setattr("empulse.config.settings.poll_interval", 60)  # the request is what notices the other server
+        await asyncio.sleep(0.1)
         embys["South"].users = ["ben"]  # with a user of North, it would be North under a new ID
         embys["North"] = embys["South"]
-
-        async def is_replaced():
-            return admin.app.state.emby_client.owns("s2-ben")
-        await until(is_replaced)
         emby_cache._answers.clear()
-        for url in urls:
-            assert re.search(of_south, (await admin.get(url)).text), url
+        for _ in range(2):
             page = re.sub(r'nonce="[^"]*"', "", (await sam.get(url)).text)  # random, so it can contain "s2-"
-            assert not re.search(of_south, page), url
+            assert not re.search(of_south, page)
+        assert re.search(of_south, (await admin.get(url)).text)

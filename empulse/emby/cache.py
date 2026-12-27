@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 from weakref import WeakKeyDictionary, ref
 
-from empulse.emby.client import IncompleteAnswerError
+from empulse.emby.client import note_page
 
 CATALOG_SECONDS = 300
 CATALOG_PAGE_SIZE = 1000
@@ -58,7 +58,7 @@ async def get_catalog(client: Any, search: str, parent_id: str, include_item_typ
 
     async def load() -> list[dict]:
         items: list[dict] = []
-        found_ids: set[str] = set()
+        seen: set[str] = set()
         while True:
             page = await client.get_catalog_page(
                 limit=CATALOG_PAGE_SIZE,
@@ -73,10 +73,7 @@ async def get_catalog(client: Any, search: str, parent_id: str, include_item_typ
             complete = len(items) >= total if total else len(found) < CATALOG_PAGE_SIZE
             if complete or not found:
                 return items
-            before = len(found_ids)
-            found_ids.update(str(item.get("Id")) for item in found)
-            if len(found_ids) == before:
-                raise IncompleteAnswerError("Emby repeats a page")
+            note_page(seen, (str(item.get("Id")) for item in found))
 
     # Searches are a kind of their own: every few typed letters are one
     key = ("search" if search else "catalog", search, parent_id, include_item_types)

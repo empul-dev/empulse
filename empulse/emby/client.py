@@ -4,7 +4,7 @@ import logging
 import ipaddress
 import re
 import socket
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timezone
 from functools import partial
 from typing import NamedTuple, TypeVar
@@ -39,7 +39,15 @@ class PlaybackReportingError(Exception):
 
 
 class IncompleteAnswerError(Exception):
-    """Emby announced more than it sent."""
+    """Emby announced more than it sent, or sends the same again."""
+
+
+def note_page(seen: set[str], ids: Iterable[str]) -> None:
+    """Raises IncompleteAnswerError if a page has nothing new, because then the listing would never end."""
+    before = len(seen)
+    seen.update(ids)
+    if len(seen) == before:
+        raise IncompleteAnswerError("Emby repeats a page")
 
 
 def describe_problem(error: Exception) -> str:
@@ -173,10 +181,6 @@ class EmbyClient:
                 self.base_url,
             )
 
-    @property
-    def is_recognised(self) -> bool:
-        return self._known is not None
-
     def owns(self, owner_id: str) -> bool:
         return self._known is not None and self._known.strip_prefix(owner_id) is not None
 
@@ -293,6 +297,7 @@ class EmbyClient:
         *is_last* tells from a page that those after it are not needed."""
         known = await self._known_server()
         found: dict[str, Item] = {}
+        seen: set[str] = set()
         start = total = 0
         while True:
             r = await self._client.get(
@@ -307,7 +312,6 @@ class EmbyClient:
             answer = r.json()
             # Only the fields that are needed: with its streams, an episode takes several KB
             page = [model.model_validate(item) for item in answer["Items"]]
-            before = len(found)
             found.update((item.id, item) for item in page)
             start += len(page)
             total = max(total, answer.get("TotalRecordCount") or 0)
@@ -316,8 +320,7 @@ class EmbyClient:
                 break
             if not page or start >= total > 0:
                 break
-            if len(found) == before:
-                raise IncompleteAnswerError("Emby repeats a page")
+            note_page(seen, (item.id for item in page))
         # Also if something was added or deleted in between, which moves the pages
         if len(found) < total:
             raise IncompleteAnswerError(f"{len(found)} of {total} items")
@@ -447,7 +450,7 @@ class EmbyClient:
         """Every movie in every library, with provider IDs."""
         known = await self._known_server()
         movies: list[dict] = []
-        found: set[str] = set()
+        seen: set[str] = set()
         while True:
             r = await self._client.get(
                 f"{self.base_url}/Items",
@@ -465,10 +468,7 @@ class EmbyClient:
             movies += [_with_prefixes(known, i) for i in page]
             if len(page) < page_size:
                 return movies
-            before = len(found)
-            found.update(str(item.get("Id")) for item in page)
-            if len(found) == before:
-                raise IncompleteAnswerError("Emby repeats a page")
+            note_page(seen, (str(item.get("Id")) for item in page))
 
     async def get_movies_by_id(self, item_ids: list[str]) -> list[dict]:
         """Those of the given movies that still exist."""

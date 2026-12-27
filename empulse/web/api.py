@@ -629,7 +629,8 @@ async def recently_added(
         pages = await gather_answers(
             emby_cache.get_recently_added(client, limit=limit, item_type=item_type) for client in clients
         )
-        items = [item for page in pages for item in page]
+        # Another server can have replaced the only one since someone signed in. The IDs tell
+        items = [item for page in pages for item in page if scope.may_see(str(item.get("Id") or ""))]
         if len(pages) > 1:
             items.sort(key=lambda item: item.get("DateCreated") or "", reverse=True)
             items = items[:limit]

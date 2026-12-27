@@ -1,5 +1,6 @@
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -14,20 +15,26 @@ logger = logging.getLogger("empulse.ws")
 router = APIRouter()
 
 
+@dataclass(frozen=True)
+class Tab:
+    user: SessionUser | None
+    token_hash: str | None  # of the session it was opened with
+
+
 class BrowserWSManager:
     MAX_CONNECTIONS = 500
     # Not per address: behind a proxy, everyone has the same one
     MAX_PER_USER = 20
 
     def __init__(self):
-        self.connections: dict[WebSocket, SessionUser | None] = {}
-        self._sessions: dict[WebSocket, str] = {}  # the hash of the token each was opened with
+        self.connections: dict[WebSocket, Tab] = {}
         self._opening: list[SessionUser | None] = []  # count too, or several tabs at once would all be the last one
 
     async def connect(self, ws: WebSocket, user: SessionUser | None, token_hash: str | None = None) -> bool:
         """False if there are too many, then it is closed. With *token_hash*, it ends with that session."""
         user_id = user and user.user_id
-        taken = [other and other.user_id for other in (*self.connections.values(), *self._opening)]
+        users = *(tab.user for tab in self.connections.values()), *self._opening
+        taken = [other and other.user_id for other in users]
         if len(taken) >= self.MAX_CONNECTIONS or taken.count(user_id) >= self.MAX_PER_USER:
             await ws.close(code=1013)  # Try Again Later
             return False
@@ -36,26 +43,23 @@ class BrowserWSManager:
             await ws.accept()
         finally:
             self._opening.remove(user)
-        self.connections[ws] = user
-        if token_hash:
-            self._sessions[ws] = token_hash
+        self.connections[ws] = Tab(user, token_hash)
         logger.debug(f"Browser WS connected ({len(self.connections)} total)")
         return True
 
     def disconnect(self, ws: WebSocket):
         if ws in self.connections:
             del self.connections[ws]
-            self._sessions.pop(ws, None)
             logger.debug(f"Browser WS disconnected ({len(self.connections)} total)")
 
     async def _close_ended_sessions(self) -> None:
-        if not self._sessions:
+        if not any(tab.token_hash for tab in self.connections.values()):
             return
         rows = await get_db().execute_fetchall(
             "SELECT token_hash FROM login_sessions WHERE revoked = 0 AND expires_at > ?",
             [datetime.now(timezone.utc).isoformat()])
         valid = {row[0] for row in rows}
-        for ws in [ws for ws, token_hash in self._sessions.items() if token_hash not in valid]:
+        for ws in [ws for ws, tab in self.connections.items() if tab.token_hash and tab.token_hash not in valid]:
             self.disconnect(ws)
             try:
                 await ws.close(code=1008)
@@ -66,9 +70,9 @@ class BrowserWSManager:
         """Tell the browsers of everyone who may see this server that something changed there."""
         await self._close_ended_sessions()
         msg = json.dumps({"type": "refresh", "target": target})
-        for ws, user in list(self.connections.items()):
+        for ws, tab in list(self.connections.items()):
             # Without any login, there is nothing to see
-            if user and not may_see_server(await get_session_scope(user), server):
+            if tab.user and not may_see_server(await get_session_scope(tab.user), server):
                 continue
             try:
                 await ws.send_text(msg)
