@@ -11,6 +11,12 @@
 - Graphs: "Source Resolution" counts wide movies as the format they were cut from. Before, a 4K movie with 3840×1600 pixels counted as 1080p, and one with 1920×800 as 720p. 1440p has its own share. This also applies to earlier plays.
 - History: a play that Emby calls "DirectStream" keeps what was converted and why. Emby tells that only during the first seconds, and Empulse forgot it afterwards. Plays that are already recorded stay as they are.
 - History: for a file with several audio tracks, the details show the track that was played. Before, it was always the first one. Plays that are already recorded stay as they are.
+- **Security:** images from Emby are only shown in formats that cannot contain scripts. Before, an SVG image that someone opened on its own could run scripts with their rights in Empulse.
+- Security: in the CSV export of the history, text that a spreadsheet would take for a formula has an apostrophe in front of it, because players choose their own names.
+- Security: open pages get no more live updates once their session has ended, such as after the user was disabled. They reload and lead to the login.
+- Security: if another Emby server replaces the only one while Empulse is running, users who signed in on the earlier one no longer see its titles.
+- Security: a line break in the address of a title page can no longer forge an entry in the log.
+- If Emby sends the same page of a library or of Playback Reporting again and again, Empulse stops with an error. Before, it kept asking forever.
 
 ## 0.2.27
 
