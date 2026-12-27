@@ -4,15 +4,17 @@ import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import aiosqlite
+import httpx
 import pytest
 
 from empulse import database
+from empulse.activity.poller import SessionPoller
 from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
-from empulse.db import users as users_db
+from empulse.db import history as history_db, users as users_db
 from empulse.emby.models import EmbySessionInfo, EmbyUser
 from empulse.play_time_repair import PlayTimeRepair
 from empulse.removed_users import RemovedUsers
@@ -47,9 +49,12 @@ def tracker():
 
 
 @pytest.fixture
-def poll(db, tracker, clock):  # noqa: F811
-    processor = ActivityProcessor(tracker, lambda: db)
+def processor(db, tracker):
+    return ActivityProcessor(tracker, lambda: db)
 
+
+@pytest.fixture
+def poll(processor, clock):  # noqa: F811
     async def poll(*sessions, after=10):
         clock.advance(after)
         await processor.process_sessions(list(sessions))
@@ -195,3 +200,29 @@ async def test_changes_by_an_admin_leave_a_stop_alone_that_is_not_written_yet(db
         await RemovedUsers(path, "secret", tracker, emby).delete("ann")
     await poll()
     assert (await plays(db))[0]["duration_seconds"] == 10
+
+
+async def test_a_stop_is_written_while_emby_cannot_be_reached(db, poll, locked, processor):
+    await poll(film(50))
+    await poll(film(90))
+    async with locked():
+        await poll()
+    emby = Mock(get_sessions=AsyncMock(side_effect=httpx.ConnectError("down")))
+    with pytest.raises(httpx.ConnectError):
+        await SessionPoller(emby, processor, Mock())._poll()
+    assert [p["percent_complete"] for p in await plays(db)] == [90]
+
+
+async def test_a_late_stop_does_not_replace_what_another_device_wrote(db, poll, monkeypatch):
+    update = history_db.update_active_history
+
+    async def fail(*args):
+        monkeypatch.setattr(history_db, "update_active_history", update)
+        raise sqlite3.OperationalError("database is locked")
+
+    phone = film(20, device="phone")
+    await poll(film(80), phone)
+    monkeypatch.setattr(history_db, "update_active_history", fail)
+    await poll(film(21, device="phone"), after=40)  # its progress is due, and the lock is gone again
+    await poll(film(22, device="phone"))
+    assert [p["percent_complete"] for p in await plays(db)] == [22]

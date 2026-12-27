@@ -46,7 +46,7 @@ def _playing_now(request: Request, scope: PlayScope) -> list[Play]:
     tracker = getattr(request.app.state, "state_tracker", None)
     now = datetime.now(timezone.utc)
     plays = []
-    for s in tracker.get_all_sessions() if tracker else ():
+    for s in tracker.get_unsaved_sessions() if tracker else ():
         if not scope.includes(s.get("user_id"), s.get("server_id")):
             continue
         if s.get("item_type") == "Movie":

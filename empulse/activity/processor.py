@@ -194,6 +194,11 @@ class ActivityProcessor:
         async with self.state.lock:
             await self._process_sessions(emby_sessions)
 
+    async def save_ended(self):
+        """Try again to save the plays that ended, while Emby cannot say what is playing."""
+        async with self.state.lock:
+            await self._save_ended()
+
     async def _process_sessions(self, emby_sessions: list[EmbySessionInfo]):
         # Filter to only sessions that are actually playing something
         active = {
@@ -228,8 +233,10 @@ class ActivityProcessor:
             # and so does a play that goes on, whose kind can be another one than before.
             self._queue_history_update(key, force=is_corrected or transition in ("paused", "resumed"))
 
-        # Flush all queued updates in a single transaction
-        await self._flush_history_updates()
+        # Flush all queued updates in a single transaction. An ended play goes first, or it would
+        # replace what another device has written to the same record since.
+        if is_writable:
+            await self._flush_history_updates()
 
     @staticmethod
     def _settle_transcoding(data: dict, earlier: dict | None, *, is_reported: bool) -> None:
@@ -340,8 +347,8 @@ class ActivityProcessor:
         except sqlite3.OperationalError as e:
             logger.warning(f"Could not save the start of a play, trying again with the next poll: {e}")
             return False
-        except Exception:
-            logger.exception(f"Could not save the start of the play {session.get('session_key')}")
+        except Exception as e:
+            logger.error(f"Could not save the start of the play {session.get('session_key')}: {e}")
         return True
 
     async def _start_history(self, session: dict):
@@ -424,7 +431,8 @@ class ActivityProcessor:
                 except (ValueError, TypeError):
                     pass
 
-        self._pending_updates.append(session_key)
+        if session_key not in self._pending_updates:
+            self._pending_updates.append(session_key)
 
     async def _flush_history_updates(self):
         """Batch-write all queued history updates in a single transaction."""
