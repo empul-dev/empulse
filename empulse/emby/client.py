@@ -6,14 +6,14 @@ import re
 import socket
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
 from urllib.parse import urlparse
 
 import httpx
 from empulse.config import settings
 from empulse.emby.models import (
     EmbyLibrary, EmbyLogin, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
-    PlaybackReportingAnswer, PlaybackReportingRow,
+    EmbyStoredItem, EmbyUsedItem, PlaybackReportingAnswer, PlaybackReportingRow,
 )
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
 
@@ -28,11 +28,34 @@ LIBRARY_ITEM_TYPES = {
 DEFAULT_ITEM_TYPES = "Movie,Series,Audio"
 
 PLAYBACK_REPORTING_PAGE = 5000
+ITEMS_PAGE = 1000
+Item = TypeVar("Item", EmbyStoredItem, EmbyUsedItem)
 NOT_ASKED = "Emby has not answered yet."
 
 
 class PlaybackReportingError(Exception):
     """The plugin is missing or refused a query. The message is safe to show."""
+
+
+class IncompleteAnswerError(Exception):
+    """Emby announced more than it sent."""
+
+
+def describe_problem(error: Exception) -> str:
+    """Why a request failed. Safe to show to admins."""
+    if isinstance(error, UnknownServerError):
+        return str(error)
+    if isinstance(error, IncompleteAnswerError):
+        return "Emby sent an incomplete answer."
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        return "Emby did not accept the API key." if status == 401 else f"Emby answered with status {status}."
+    if isinstance(error, httpx.TimeoutException):
+        return "Emby did not answer in time."
+    if isinstance(error, httpx.HTTPError):
+        return "Emby could not be reached."
+    return "Emby sent an unexpected answer."
+
 
 _LINK_LOCAL_NETS = [
     ipaddress.ip_network("169.254.0.0/16"),  # IPv4 link-local / cloud metadata
@@ -189,19 +212,7 @@ class EmbyClient:
 
     def note_problem(self, error: Exception | None) -> None:
         """Remember how the last request went. Safe to show to admins."""
-        if error is None:
-            self.problem = None
-        elif isinstance(error, UnknownServerError):
-            self.problem = str(error)
-        elif isinstance(error, httpx.HTTPStatusError):
-            status = error.response.status_code
-            self.problem = "Emby did not accept the API key." if status == 401 else f"Emby answered with status {status}."
-        elif isinstance(error, httpx.TimeoutException):
-            self.problem = "Emby did not answer in time."
-        elif isinstance(error, httpx.HTTPError):
-            self.problem = "Emby could not be reached."
-        else:
-            self.problem = "Emby sent an unexpected answer."
+        self.problem = None if error is None else describe_problem(error)
 
     def check_server_again(self) -> None:
         """Before the next ID is used, because after an outage another server can be at this address."""
@@ -267,6 +278,56 @@ class EmbyClient:
         r = await self._client.get(f"{self.base_url}/Items", params=params)
         r.raise_for_status()
         return r.json().get("TotalRecordCount", 0)
+
+    async def _get_every(self, path: str, model: type[Item], item_types: str, **params: str) -> list[Item]:
+        """All items, with their prefixes. Raises IncompleteAnswerError rather than leaving some out."""
+        known = await self._known_server()
+        found: dict[str, Item] = {}
+        start = total = 0
+        while True:
+            r = await self._client.get(
+                f"{self.base_url}{path}",
+                params={
+                    "Recursive": "true", "IncludeItemTypes": item_types, "SortBy": "SortName",
+                    "StartIndex": str(start), "Limit": str(ITEMS_PAGE), **params,
+                },
+                timeout=httpx.Timeout(60, connect=5),
+            )
+            r.raise_for_status()
+            answer = r.json()
+            # Only the fields that are needed: with its streams, an episode takes several KB
+            page = [model.model_validate(item) for item in answer["Items"]]
+            found.update((item.id, item) for item in page)
+            start += len(page)
+            total = max(total, answer.get("TotalRecordCount") or 0)
+            if not page or (start >= total if total else len(page) < ITEMS_PAGE):
+                break
+        # Also if something was added or deleted in between, which moves the pages
+        if len(found) < total:
+            raise IncompleteAnswerError(f"{len(found)} of {total} items")
+        for item in found.values():
+            item.id = known.add_prefix(item.id)
+            item.series_id = known.add_prefix(item.series_id)
+        return list(found.values())
+
+    async def get_stored_items(self, item_type: str) -> list[EmbyStoredItem]:
+        """Every item of this type, with its files."""
+        return await self._get_every(
+            "/Items", EmbyStoredItem, item_type, Fields="ProductionYear,DateCreated,MediaSources,Path",
+        )
+
+    async def get_used_items(self, user_id: str) -> list[EmbyUsedItem]:
+        """The movies and episodes this user played, or started without finishing them."""
+        emby_id = (await self._known_server()).strip_prefix(user_id)
+        used = []
+        for status in ("IsPlayed", "IsResumable"):
+            used += await self._get_every(f"/Users/{emby_id}/Items", EmbyUsedItem, "Movie,Episode", Filters=status)
+        return used
+
+    def web_link(self, item_id: str) -> str:
+        """The page of an item in Emby."""
+        emby_id = self._known.strip_prefix(item_id) if self._known else None
+        return f"{self.base_url}/web/index.html#!/item?id={emby_id}&serverId={self.server_id}"
 
     async def get_item(self, item_id: str) -> dict:
         """Fetch full item metadata. Uses /Items?Ids= which works without user context."""

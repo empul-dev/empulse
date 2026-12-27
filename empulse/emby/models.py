@@ -1,4 +1,17 @@
-from pydantic import BaseModel, Field
+from datetime import datetime, timezone
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def _known_date(value: datetime | None) -> datetime | None:
+    """Emby writes some missing dates as the year 1."""
+    if value is None or value.year <= 1970:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+EmbyDate = Annotated[datetime | None, AfterValidator(_known_date)]
 
 
 class EmbyMediaStream(BaseModel):
@@ -44,6 +57,37 @@ class EmbyRatedItem(BaseModel):
     community_rating: float | None = Field(alias="CommunityRating", default=None)
 
     model_config = {"populate_by_name": True}
+
+
+class EmbyMediaSource(BaseModel):
+    """A file, or one of several versions."""
+
+    id: str | None = Field(alias="Id", default=None)
+    path: str | None = Field(alias="Path", default=None)
+    size: int | None = Field(alias="Size", default=None)
+
+
+class EmbyStoredItem(BaseModel):
+    """A movie, series or episode with its files."""
+
+    id: str = Field(alias="Id")
+    name: str = Field(alias="Name", default="")
+    production_year: int | None = Field(alias="ProductionYear", default=None)
+    series_id: str | None = Field(alias="SeriesId", default=None)
+    date_created: EmbyDate = Field(alias="DateCreated", default=None)
+    location_type: str | None = Field(alias="LocationType", default=None)
+    media_sources: list[EmbyMediaSource] = Field(alias="MediaSources", default_factory=list)
+
+
+class EmbyUsedItem(BaseModel):
+    """A movie or episode that a user played or started."""
+
+    class UserData(BaseModel):
+        last_played: EmbyDate = Field(alias="LastPlayedDate", default=None)
+
+    id: str = Field(alias="Id")
+    series_id: str | None = Field(alias="SeriesId", default=None)
+    user_data: UserData = Field(alias="UserData", default_factory=UserData)
 
 
 class PlaybackReportingRow(BaseModel):

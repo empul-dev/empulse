@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **"Cleanup" shows admins what they can delete to free disk space.** It replaces "Unwatched" for them and lists the movies and series nobody has used for a long time, the largest first, with the size of each and of all together. Besides titles that were never played, it finds those last played long ago. What users watched before Empulse was installed counts too, because Emby is asked for the played status of every user. Titles that were played at an unknown time have a filter of their own. Each title links to its page in Emby. Empulse itself deletes nothing.
+- With several servers, "Cleanup" shows the size on each. If a server does not answer completely, none of its titles are listed.
+- Unplayed songs are no longer listed for admins. Normal users keep "Unwatched" as it is.
+
 ## 0.2.27
 
 - **Empulse can watch several Emby servers.** Add `EMBY_URL_2` and `EMBY_API_KEY_2`, then `_3` and so on. A selector in the navigation switches the dashboard, history, graphs, users, libraries and "Unwatched" between all servers and a single one, and is remembered in the browser. The pages of a single user or title and the year in review always show everything. With one server, there is no selector.

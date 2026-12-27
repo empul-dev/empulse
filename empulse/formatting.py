@@ -67,6 +67,24 @@ def format_date_short(iso_str: str, settings: dict) -> str:
     return dt.strftime("%m-%d")
 
 
+def format_month(iso_str: str, settings: dict) -> str:
+    """Month only: ``Feb 2026``."""
+    return _to_dt(iso_str, settings).strftime("%b %Y") if iso_str else ""
+
+
+# ── Sizes ───────────────────────────────────────────────────────────────────
+
+
+def format_size(size: int) -> str:
+    """Decimal like the capacity of a disk: ``3.2 TB``."""
+    value = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 999.95:
+            return f"{value:.0f} B" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1000
+    return f"{value:.1f} TB"
+
+
 # ── Time formatting ─────────────────────────────────────────────────────────
 
 

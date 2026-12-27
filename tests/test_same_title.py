@@ -1,5 +1,7 @@
 """Movies and series that are on several servers, on a running Empulse."""
 
+import re
+
 import httpx
 import pytest
 
@@ -15,13 +17,20 @@ class Library(Cinema):
         super().__init__(name, *users)
         self.is_playing = False
         self.items = list(items)
+        self.user_data = {}  # by user and item ID, what Emby has as UserData
 
     def answer(self, request):
-        if request.url.path != "/Items" or self.is_down:
+        user = re.fullmatch(r"/Users/(\w+)/Items", request.url.path)
+        if (request.url.path != "/Items" and not user) or self.is_down:
             return super().answer(request)
         asked = request.url.params
+        items = self.items
+        if user:
+            wanted = {"IsPlayed": "Played", "IsResumable": "PlaybackPositionTicks"}[asked["Filters"]]
+            of_user = self.user_data.get(user[1], {})
+            items = [item | {"UserData": of_user[item["Id"]]} for item in items if of_user.get(item["Id"], {}).get(wanted)]
         found = [
-            item for item in self.items
+            item for item in items
             if ("Ids" not in asked or item["Id"] in asked["Ids"].split(","))
             and item["Type"] in asked.get("IncludeItemTypes", item["Type"]).split(",")
             and asked.get("SearchTerm", "").lower() in item["Name"].lower()

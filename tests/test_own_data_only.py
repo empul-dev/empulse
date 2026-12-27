@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
 from empulse.activity.session_state import SessionStateTracker
 from empulse.db import history as history_db, libraries as libraries_db, users as users_db
+from empulse.emby.models import EmbyStoredItem, EmbyUser
 from empulse.web.auth import COOKIE_NAME
 from empulse.web.rate_limit import api_limiter
 from tests.test_web import _create_viewer_session, client  # noqa: F401
@@ -80,6 +81,8 @@ QUERY_VALUES = {
     "item_type": [None, "Movie"],
     "play_method": [None, "Transcode"],
     "library_id": [None, "lib"],
+    "unused_for": [None, "60"],
+    "plays": [None, "never"],
     "page": [None, "2"],
     "page_size": [None, "1"],
     "limit": [None, "1"],
@@ -138,6 +141,23 @@ class Emby:
         {"Id": "unseen-series", "Name": "Severance", "Type": "Series", "ProductionYear": 2022},
         {"Id": "movie", "Name": "Heat", "Type": "Movie", "ProductionYear": 1995},
     ]
+
+    base_url = server_name = "emby"
+
+    async def get_users(self):
+        return [EmbyUser(Id="alice-id")]
+
+    async def get_used_items(self, user_id):
+        return []
+
+    async def get_stored_items(self, item_type):
+        return [
+            EmbyStoredItem.model_validate(item | {"DateCreated": "2001-01-01T00:00:00Z"})
+            for item in self.CATALOG if item["Type"] == item_type
+        ]
+
+    def web_link(self, item_id):
+        return item_id
 
     async def get_item(self, item_id):
         raise httpx.ConnectError("down")
@@ -265,10 +285,10 @@ async def test_a_normal_user_can_change_nothing(client, alice):  # noqa: F811
 
 async def test_what_is_only_for_admins(client, alice):  # noqa: F811
     await add_bob(client)
-    refused = ["/users", "/users/bob-id", "/api/charts/top-users", "/api/charts/top-users-stream-type",
+    refused = ["/cleanup", "/api/cleanup-table", "/users", "/users/bob-id", "/api/charts/top-users", "/api/charts/top-users-stream-type",
                "/api/img/user/bob-id"]
     texts = {
-        "/": ['href="/users"'],
+        "/": ['href="/users"', 'href="/cleanup"'],
         "/history": ['<select name="user_id"'],
         "/graphs": ["g-top-users", "g-user-stream", "Unique Users"],
         "/api/stats-cards": ["Most Active Users", "Most Popular Movies", "Most Popular TV Shows"],

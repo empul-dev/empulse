@@ -1,0 +1,78 @@
+{% macro size_of(size) -%}
+{% if size.known %}{{ size.known | fmt_size }}{% if size.has_unknown %} + unknown{% endif %}{% else %}Unknown{% endif %}
+{%- endmacro %}
+
+{% for server, problem in problems.items() %}
+<p class="item-notice">{{ server }} is not included. {{ problem }}</p>
+{% endfor %}
+{% if not has_servers %}
+<div class="empty-state">
+    <div class="empty-state-title">Emby is not connected</div>
+</div>
+{% elif titles %}
+<div class="unwatched-meta">
+    <span>{{ count }} title{{ "" if count == 1 else "s" }} · {{ size_of(total) }}</span>
+    <span>Page {{ page }} of {{ total_pages }}</span>
+</div>
+
+<div class="history-table-wrap">
+<table class="unwatched-table cleanup-table">
+    <thead>
+        <tr>
+            <th>Title</th>
+            <th class="cleanup-type">Type</th>
+            <th>Last use</th>
+            <th class="cleanup-size">Size</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for title, links in titles %}
+        <tr>
+            <td>
+                <a href="{{ (links.values() | list)[0] }}" class="title-link" target="_blank" rel="noopener">
+                    <span class="title-text">{{ title.name or "Unknown item" }}</span>
+                </a>
+                {% if title.year %}<span class="cleanup-year">{{ title.year }}</span>{% endif %}
+            </td>
+            <td class="cleanup-type">{{ title.item_type }}</td>
+            <td>
+                {% if title.last_played %}
+                <span title="{{ title.last_played.isoformat() | fmt_date(display) }}">Last played {{ title.last_played.isoformat() | fmt_month(display) }}</span>
+                {% elif title.is_played %}
+                Played, date unknown
+                {% else %}
+                <span title="{{ title.added.isoformat() | fmt_date(display) }}">Never played, added {{ title.added.isoformat() | fmt_month(display) }}</span>
+                {% endif %}
+            </td>
+            <td class="cleanup-size">
+                {% for number, size in title.sizes.items() %}
+                <div>
+                    {% if server_names %}<a href="{{ links[number] }}" class="cleanup-server" target="_blank" rel="noopener">{{ server_names.get(number, "") }}</a>{% endif %}
+                    {{ size_of(size) }}
+                </div>
+                {% endfor %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% if total_pages > 1 %}
+<nav class="history-pagination">
+    <ul>
+        {% for number, text in ((page - 1, "« Prev"), (page, None), (page + 1, "Next »")) %}
+        {% if not text %}
+        <li><small>Page {{ page }} of {{ total_pages }}</small></li>
+        {% elif 1 <= number <= total_pages %}
+        <li><a href="#" hx-get="/api/cleanup-table" hx-vals='{"page": {{ number }}}'>{{ text }}</a></li>
+        {% endif %}
+        {% endfor %}
+    </ul>
+</nav>
+{% endif %}
+{% elif not problems %}
+<div class="empty-state">
+    <div class="empty-state-title">No titles found</div>
+</div>
+{% endif %}

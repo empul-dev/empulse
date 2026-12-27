@@ -371,6 +371,9 @@ async def unwatched_page(
     library_id: str = "",
     scope: PlayScope = Depends(get_scope),
 ):
+    if scope.is_everyone:
+        query = urlencode({name: value for name, value in (("library_id", library_id), ("search", search)) if value})
+        return RedirectResponse(f"/cleanup?{query}" if query else "/cleanup", status_code=302)
     db = get_db()
     all_libraries = await libraries_db.get_all_libraries(db, scope)
     initial_query = urlencode(

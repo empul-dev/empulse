@@ -79,6 +79,7 @@ Three patterns:
 | `empulse/activity/processor.py` | State transition detection |
 | `empulse/play_scope.py` | Whose plays someone may see, and what of which servers; every statistics query takes it |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
+| `empulse/cleanup.py` | Cleanup: since when nobody has used a title, and its size. `emby/storage.py` loads both from Emby, `web/cleanup.py` has the page |
 | `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |
 | `empulse/sign_in.py` | Which servers accept a name and password. With several servers, one only gets passwords of names it has, and nothing tells the outside which servers or users exist |
 | `empulse/connections.py` | The configured Emby servers: which one each address leads to, their state, the connection test |
