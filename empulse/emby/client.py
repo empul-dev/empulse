@@ -120,6 +120,10 @@ def validate_emby_url(server: EmbyServer) -> None:
         )
 
 
+# Not SVG, which can contain scripts. Opened on its own, it would run them with the rights of the viewer
+RASTER_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp"}
+
+
 class Image(NamedTuple):
     content: bytes
     content_type: str
@@ -377,7 +381,7 @@ class EmbyClient:
     async def get_item_image(
         self, item_id: str, kind: str, width: int, *, retries: int = 1, timeout: float = 10
     ) -> Image | None:
-        """The image of this kind, such as Primary. None if Emby has none.
+        """The image of this kind, such as Primary. None if Emby has none that is safe to show.
 
         Raises EmbyImageError, and nothing else, if every attempt failed."""
         return await self._get_image("Items", item_id, kind, width, retries, timeout)
@@ -412,6 +416,8 @@ class EmbyClient:
             elif not content_type.startswith("image/"):
                 # e.g. a proxy answering 200 with its own error page
                 error = f"unexpected content type {content_type}"
+            elif content_type not in RASTER_TYPES:
+                return None
             else:
                 return Image(r.content, content_type)
         raise EmbyImageError(error)

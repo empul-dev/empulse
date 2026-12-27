@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import pytest
 import pytest_asyncio
@@ -846,6 +848,23 @@ class TestAPIRoutes:
         assert "Export Movie" in r.text
         assert "Alice" in r.text
         assert "started_at" in r.text  # header row
+
+    async def test_exported_text_is_no_formula_in_a_spreadsheet(self, client):
+        play = {
+            "session_key": "exp3", "user_id": "u1", "user_name": "@Alice", "item_name": "+1", "item_type": "Movie",
+            "series_name": "-30-", "started_at": "2024-01-01T12:00:00", "stopped_at": "2024-01-01T14:00:00",
+            "duration_seconds": 7200, "client": "\t=1+1", "device_name": '=HYPERLINK("http://x","y")',
+        }
+        await history_db.insert_history(client._test_db, play)
+
+        [row] = csv.DictReader(io.StringIO((await client.get("/api/export/history?format=csv")).text))
+        assert [row[k] for k in ("user_name", "item_name", "series_name", "client", "device_name")] == [
+            "'@Alice", "'+1", "'-30-", "'\t=1+1", '\'=HYPERLINK("http://x","y")',
+        ]
+        assert (row["started_at"], row["duration_seconds"]) == ("2024-01-01T12:00:00", "7200")
+
+        [row] = (await client.get("/api/export/history?format=json")).json()
+        assert row["device_name"] == play["device_name"]
 
     @pytest.mark.asyncio
     async def test_export_history_json(self, client):
