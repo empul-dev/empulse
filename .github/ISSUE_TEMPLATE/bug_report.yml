@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in Empulse does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected and how to reproduce it. A screenshot often helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Empulse version
+      placeholder: 0.2.27
+    validations:
+      required: true
+  - type: input
+    id: emby
+    attributes:
+      label: Emby Server version
+  - type: input
+    id: setup
+    attributes:
+      label: How do you run Empulse?
+      placeholder: Docker Compose, Unraid, Synology
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "From `docker compose logs empulse`. Remove IP addresses, user names and keys first."
+      render: text

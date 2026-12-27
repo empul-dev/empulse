@@ -1,0 +1,11 @@
+name: Feature request
+description: Suggest something Empulse should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe what you want to find out or achieve, and how you do it today.
+    validations:
+      required: true

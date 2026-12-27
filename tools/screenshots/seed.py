@@ -33,6 +33,8 @@ def play(user: int, started: datetime, key: str, episode: int) -> tuple[dict, da
     complete = random.random() < 0.86
     seconds = int(minutes * 60 * (random.uniform(0.94, 1) if complete else random.uniform(0.25, 0.8)))
     height, bitrate = random.choice([(2160, 18_000_000), (1080, 9_000_000), (1080, 6_000_000), (720, 3_000_000)])
+    if transcode:
+        height, bitrate = 2160, 18_000_000  # converted to 1080p
     info = {
         "video": {"codec": "HEVC" if height == 2160 else "H264", "height": height, "width": height * 16 // 9, "bitrate": bitrate,
                   "framerate": 24.0, "bit_depth": 10 if height == 2160 else 8, "video_range": "HDR 10" if height == 2160 else "SDR"},
