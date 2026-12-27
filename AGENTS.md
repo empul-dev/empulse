@@ -90,7 +90,7 @@ Three patterns:
 | `empulse/returning_server.py` | New IDs for the earlier plays of a server, if another one in the config has the same or could have them |
 | `empulse/linked_users.py` | Link users who are the same person, and undo it |
 | `empulse/removed_users.py` | Delete the data of users who no longer exist in Emby |
-| `empulse/safe_write.py` | Base for changes to recorded data: backup, own connection, no running plays |
+| `empulse/safe_write.py` | Base for changes to recorded data: backup, own connection, no plays that are running or not saved yet |
 | `empulse/web/linked_users.py` | Settings partial for linked users |
 | `empulse/web/play_time.py` | Settings partials for the play time repair |
 | `empulse/web/playback_import.py` | Import: dashboard timeline and settings partials |

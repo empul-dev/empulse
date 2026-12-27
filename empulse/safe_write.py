@@ -1,4 +1,4 @@
-"""Changes to recorded data. Most need a backup and must not meet a running play, linking users does not.
+"""Changes to recorded data. Most need a backup and must not meet a play that is running or not saved yet, linking users does not.
 
 Writes use their own connection: on the shared one, a commit or rollback by the
 poller could land in the middle of a change.
@@ -20,7 +20,7 @@ logger = logging.getLogger("empulse.safe_write")
 T = TypeVar("T")
 
 
-class ActiveSessions(Protocol):
+class UnsavedSessions(Protocol):
     """The snapshot safe writes need and the lock that keeps it stable."""
 
     lock: asyncio.Lock
@@ -38,7 +38,7 @@ class SafeWriter:
 
     _backup_kind: BackupKind
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: ActiveSessions):
+    def __init__(self, db_path: Path, secret_key: str, sessions: UnsavedSessions):
         self._db_path = db_path.resolve()
         self._secret_key = secret_key
         self._sessions = sessions

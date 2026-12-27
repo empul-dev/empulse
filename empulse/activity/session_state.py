@@ -172,6 +172,11 @@ class SessionStateTracker:
             logger.info(f"Session ended: {session_key} - {session.get('user_name')}")
         return session
 
+    def end_session(self, session_key: str) -> None:
+        """Playback stopped. The session stays in *ended* until its end is in the history."""
+        if session := self.remove_session(session_key):
+            self.ended.append(session)
+
     def get_all_sessions(self) -> list[dict]:
         return list(self._sessions.values())
 

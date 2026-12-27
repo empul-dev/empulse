@@ -43,6 +43,7 @@ async def _get_storage(client: EmbyClient) -> Storage:
 
 
 def _playing_now(request: Request, scope: PlayScope) -> list[Play]:
+    """Also what has just ended and is not in the history yet."""
     tracker = getattr(request.app.state, "state_tracker", None)
     now = datetime.now(timezone.utc)
     plays = []

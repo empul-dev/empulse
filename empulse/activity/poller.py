@@ -74,7 +74,7 @@ class SessionPoller:
             if isinstance(error, DuplicateServerError):  # another poller has its streams now
                 await self.processor.process_sessions([])
             else:
-                await self.processor.save_ended()
+                await self.processor.save_missing()
             raise
         self.client.note_problem(None)
         await self.processor.process_sessions(sessions)

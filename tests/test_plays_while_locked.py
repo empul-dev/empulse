@@ -213,6 +213,19 @@ async def test_a_stop_is_written_while_emby_cannot_be_reached(db, poll, locked, 
     assert [p["percent_complete"] for p in await plays(db)] == [90]
 
 
+async def test_a_start_is_written_while_emby_cannot_be_reached(db, poll, locked, processor, clock):  # noqa: F811
+    async with locked():
+        await poll(film(50))
+        started = clock.now_value
+    clock.advance(10)
+    emby = Mock(get_sessions=AsyncMock(side_effect=httpx.ConnectError("down")))
+    with pytest.raises(httpx.ConnectError):
+        await SessionPoller(emby, processor, Mock())._poll()
+    [play] = await plays(db)
+    assert play["percent_complete"] == 50
+    assert datetime.fromisoformat(play["started_at"]) == datetime.fromisoformat(play["stopped_at"]) == started
+
+
 async def test_a_late_stop_does_not_replace_what_another_device_wrote(db, poll, monkeypatch):
     update = history_db.update_active_history
 

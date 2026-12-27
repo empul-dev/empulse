@@ -194,10 +194,13 @@ class ActivityProcessor:
         async with self.state.lock:
             await self._process_sessions(emby_sessions)
 
-    async def save_ended(self):
-        """Try again to save the plays that ended, while Emby cannot say what is playing."""
+    async def save_missing(self):
+        """Try again to save the starts and stops the database did not take, while Emby cannot say what is playing."""
         async with self.state.lock:
-            await self._save_ended()
+            is_writable = await self._save_ended()
+            for session in self.state.get_all_sessions():
+                if is_writable and not session["history_id"]:
+                    is_writable = await self._save_start(session)
 
     async def _process_sessions(self, emby_sessions: list[EmbySessionInfo]):
         # Filter to only sessions that are actually playing something
@@ -211,9 +214,8 @@ class ActivityProcessor:
         current_keys = self.state.get_active_keys()
         new_keys = set(active.keys())
 
-        # Stopped sessions — finalize their history records
         for key in current_keys - new_keys:
-            self.state.ended.append(self.state.remove_session(key))
+            self.state.end_session(key)
         # An ended play has to be in the history first, because a new one can continue it
         is_writable = await self._save_ended()
 
@@ -392,7 +394,7 @@ class ActivityProcessor:
             except (ValueError, TypeError):
                 pass
             # Store base values so future updates accumulate correctly.
-            # Don't update DB here — the update queued after this does it with correct totals.
+            # Don't update DB here — what follows a start does it with correct totals.
             set_history_id(session, history_id, base_duration, base_paused, base_pause_events)
             logger.info(
                 f"History resumed (id={history_id}): {session.get('user_name')} - "
@@ -478,7 +480,7 @@ class ActivityProcessor:
     async def _finalize_history(self, session: dict):
         """Finalize a history record when playback stops and update user stats.
 
-        Can be repeated after an error: the user stats come last, so they never count a play twice."""
+        Can be repeated if the database was locked: the user stats come last, so they count a play once."""
         db = self.get_db()
         if not session["history_id"]:
             await self._start_history(session)
