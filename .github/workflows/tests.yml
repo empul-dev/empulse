@@ -50,6 +50,26 @@ jobs:
       - name: Run tests
         run: pytest tests/ -q
 
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install the browser
+        run: uv run --locked --extra dev --with playwright==1.60.0 playwright install --with-deps chromium
+
+      - name: Run the browser tests
+        run: uv run --locked --extra dev --with playwright==1.60.0 pytest tests/test_browser.py -q
+
   # The release workflow only builds on tags, so build and start the image here first.
   docker:
     strategy:
