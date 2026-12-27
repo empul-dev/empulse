@@ -10,6 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 from empulse.database import get_db
 from empulse.db import libraries as libraries_db, movies as movies_db, review as review_db, stats as stats_db
 from empulse.db.movies import MovieIdentity
+from empulse.emby import cache as emby_cache
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
 from empulse.web.auth import COOKIE_NAME
@@ -212,6 +213,9 @@ class Socket:
     async def accept(self):
         self.is_open.set()
 
+    async def close(self, code):
+        self.is_closed.set()
+
     async def send_text(self, text):
         self.received.append(text)
 
@@ -248,6 +252,40 @@ async def test_browsers_are_only_told_about_activity_on_their_server(embys, two)
             socket.is_closed.set()
 
 
+@pytest.mark.parametrize("ending", ["disabled", "logout", "expired"])
+async def test_browsers_are_told_nothing_once_their_session_ends(two, ending):
+    from empulse.web.websocket import websocket_endpoint
+
+    async with two() as (admin, ben), asyncio.TaskGroup() as tasks:
+        for_admin, for_ben = Socket(admin), Socket(ben)
+        for socket in (for_admin, for_ben):
+            tasks.create_task(websocket_endpoint(socket))
+            await socket.is_open.wait()
+
+        async def told():
+            return bool(for_ben.received)
+        await until(told)
+
+        if ending == "disabled":
+            await admin.put("/api/users/s2-ben/enabled", json={"enabled": False})
+        elif ending == "logout":
+            await ben.post("/logout")
+        else:
+            await get_db().execute(
+                "UPDATE login_sessions SET expires_at = '2020-01-01T00:00:00+00:00' WHERE emby_user_id = 's2-ben'")
+            await get_db().commit()
+        async with asyncio.timeout(3):
+            await for_ben.is_closed.wait()
+        for_admin.received.clear()
+        for_ben.received.clear()
+
+        async def admin_told():
+            return len(for_admin.received) >= 3
+        await until(admin_told)
+        assert for_ben.received == [] and not for_admin.is_closed.is_set()
+        for_admin.is_closed.set()
+
+
 async def test_libraries_of_an_earlier_server_without_a_prefix(db):
     """From before the update, when IDs did not tell servers apart. Their number does."""
     await db.execute("INSERT INTO servers (id, emby_id, id_prefix) VALUES (1, 'old', ''), (2, 'now', '')")
@@ -261,3 +299,32 @@ async def test_libraries_of_an_earlier_server_without_a_prefix(db):
     assert await names(EVERYONE) == ["Now", "Old", "Unknown"]
     assert await names(PlayScope(("ann",))) == ["Now", "Unknown"]
     assert await names(PlayScope(("s2-ben",))) == []
+
+
+async def test_server_that_replaced_the_only_one_stays_closed(embys, start):  # noqa: F811
+    """Someone signed in on the earlier one, while Empulse kept running."""
+    urls = "/api/recently-added", "/api/unwatched", "/item/60?type=series&name=Show"
+    of_north, of_south = r'from North|/item/42\b|"42"', r"from South|\bs2-"
+    async with start("North") as admin, another_browser(admin.app) as sam:
+        await synced("ann", "sam")
+        await enable(admin, "sam")
+        assert await sign_in(sam, "sam", "North-sam") == "/"
+        for url in urls:
+            assert re.search(of_north, (await sam.get(url)).text), url
+
+        embys["North"].is_down = True
+
+        async def is_noticed():
+            return admin.app.state.emby_client.problem is not None
+        await until(is_noticed)
+        embys["South"].users = ["ben"]  # with a user of North, it would be North under a new ID
+        embys["North"] = embys["South"]
+
+        async def is_replaced():
+            return admin.app.state.emby_client.owns("s2-ben")
+        await until(is_replaced)
+        emby_cache._answers.clear()
+        for url in urls:
+            assert re.search(of_south, (await admin.get(url)).text), url
+            page = re.sub(r'nonce="[^"]*"', "", (await sam.get(url)).text)  # random, so it can contain "s2-"
+            assert not re.search(of_south, page), url

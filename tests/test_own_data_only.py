@@ -143,6 +143,7 @@ class Emby:
     ]
 
     base_url = server_name = "emby"
+    is_recognised = False
 
     async def get_users(self):
         return [EmbyUser(Id="alice-id")]

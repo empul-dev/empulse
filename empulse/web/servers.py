@@ -109,7 +109,9 @@ def clients_for(request: Request, scope: PlayScope) -> list[EmbyClient]:
     """The servers a page asks. Those that are down would only delay the answers of the others."""
     servers = _by_number(request)
     if not has_several_servers(request):
-        return list(servers.values())
+        # Another one can have replaced it since someone signed in. Until it is recognised, nobody knows
+        return [client for client in servers.values()
+                if scope.is_everyone or not client.is_recognised or may_see_server(scope, client)]
     clients = [
         client for number, client in servers.items()
         if scope.server in (None, number) and may_see_server(scope, client)

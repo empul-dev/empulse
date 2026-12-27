@@ -173,6 +173,10 @@ class EmbyClient:
                 self.base_url,
             )
 
+    @property
+    def is_recognised(self) -> bool:
+        return self._known is not None
+
     def owns(self, owner_id: str) -> bool:
         return self._known is not None and self._known.strip_prefix(owner_id) is not None
 
@@ -303,6 +307,7 @@ class EmbyClient:
             answer = r.json()
             # Only the fields that are needed: with its streams, an episode takes several KB
             page = [model.model_validate(item) for item in answer["Items"]]
+            before = len(found)
             found.update((item.id, item) for item in page)
             start += len(page)
             total = max(total, answer.get("TotalRecordCount") or 0)
@@ -311,6 +316,8 @@ class EmbyClient:
                 break
             if not page or start >= total > 0:
                 break
+            if len(found) == before:
+                raise IncompleteAnswerError("Emby repeats a page")
         # Also if something was added or deleted in between, which moves the pages
         if len(found) < total:
             raise IncompleteAnswerError(f"{len(found)} of {total} items")
@@ -440,6 +447,7 @@ class EmbyClient:
         """Every movie in every library, with provider IDs."""
         known = await self._known_server()
         movies: list[dict] = []
+        found: set[str] = set()
         while True:
             r = await self._client.get(
                 f"{self.base_url}/Items",
@@ -457,6 +465,10 @@ class EmbyClient:
             movies += [_with_prefixes(known, i) for i in page]
             if len(page) < page_size:
                 return movies
+            before = len(found)
+            found.update(str(item.get("Id")) for item in page)
+            if len(found) == before:
+                raise IncompleteAnswerError("Emby repeats a page")
 
     async def get_movies_by_id(self, item_ids: list[str]) -> list[dict]:
         """Those of the given movies that still exist."""
