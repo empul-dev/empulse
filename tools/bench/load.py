@@ -1,7 +1,8 @@
-"""load.py <port> <seconds> <database>: requests over nine connections while plays are recorded.
+"""load.py <port> <seconds> <database> [path ...]: requests over many connections while plays are recorded.
 
 One raw connection each, because the pool of an HTTP client makes requests wait by itself.
-The writes outdate the cached results; without them hardly any query would run.
+The writes outdate the cached results; without them hardly any query would run. Further paths, such as
+those of a changed query, are asked besides the usual ones.
 """
 
 import asyncio
@@ -47,21 +48,30 @@ async def ask(port: int, path: str, cookie: str, end: float) -> list[float]:
 
 
 async def record_plays(database: str, end: float) -> None:
-    db = sqlite3.connect(database)
+    db, reader = sqlite3.connect(database), sqlite3.connect(database)
+
+    def version() -> int:  # what db/cached.py looks at
+        return reader.execute("PRAGMA data_version").fetchone()[0]
+
+    before = version()
     while time.monotonic() < end:
         # A real change: SQLite does not write a row that stays the same, and nothing would be outdated
         db.execute("UPDATE history SET watched = 1 - watched WHERE id = 1")
         db.commit()
+        if version() == before:
+            raise RuntimeError("the writes do not outdate the cached results, so the times would mean nothing")
+        before = version()
         await asyncio.sleep(WRITE_EVERY)
     db.close()
+    reader.close()
 
 
-async def main(port: int, seconds: float, database: str) -> bool:
+async def main(port: int, seconds: float, database: str, more: list[str]) -> bool:
     base = f"http://127.0.0.1:{port}"
     with httpx.Client(base_url=base, timeout=60) as client:
         client.post("/login", data={"password": "bench"}, headers={"Origin": base})
         cookie = "; ".join(f"{name}={value}" for name, value in client.cookies.items())
-        paths = [path for path in PATHS if client.get(path).status_code != 404]  # an earlier version may lack some
+        paths = [path for path in PATHS + more if client.get(path).status_code != 404]  # an earlier version may lack some
     end = time.monotonic() + seconds
     writes = asyncio.create_task(record_plays(database, end))
     results = await asyncio.gather(*(ask(port, path, cookie, end) for path in paths), return_exceptions=True)
@@ -76,4 +86,4 @@ async def main(port: int, seconds: float, database: str) -> bool:
 
 
 if __name__ == "__main__":
-    sys.exit(not asyncio.run(main(int(sys.argv[1]), float(sys.argv[2]), sys.argv[3])))
+    sys.exit(not asyncio.run(main(int(sys.argv[1]), float(sys.argv[2]), sys.argv[3], sys.argv[4:])))
