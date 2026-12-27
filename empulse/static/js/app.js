@@ -242,6 +242,12 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         Other:   "#78909c"
     };
 
+    var TYPE_LABELS = { Movie: "Movies", Episode: "TV Shows", Audio: "Music", TvChannel: "Live TV" };
+
+    function typeColor(type) { return TYPE_COLORS[type] || TYPE_COLORS.Other; }
+
+    function typeLabel(type) { return TYPE_LABELS[type] || type || "Other"; }
+
     function getCSS(prop) {
         return getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
     }
@@ -343,12 +349,10 @@ document.body.addEventListener("htmx:responseError", function(evt) {
                 chartType = new Chart(typeEl, {
                     type: "doughnut",
                     data: {
-                        labels: data.map(function(d) { return d.item_type; }),
+                        labels: data.map(function(d) { return typeLabel(d.item_type); }),
                         datasets: [{
                             data: data.map(pickValue),
-                            backgroundColor: data.map(function(d) {
-                                return TYPE_COLORS[d.item_type] || COLORS[0];
-                            })
+                            backgroundColor: data.map(function(d) { return typeColor(d.item_type); })
                         }]
                     },
                     options: {
@@ -456,6 +460,8 @@ document.body.addEventListener("htmx:responseError", function(evt) {
     // Expose for other pages
     window.empulseCharts = {
         COLORS: COLORS,
+        typeColor: typeColor,
+        typeLabel: typeLabel,
         setupDefaults: setupDefaults,
         destroyChart: destroyChart,
         getCSS: getCSS,

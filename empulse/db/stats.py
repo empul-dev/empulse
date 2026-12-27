@@ -283,15 +283,16 @@ async def get_watched_item_keys(
 
 @cached
 async def get_most_active_platforms(
-    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
+    order = _safe_order(metric)
     cursor = await db.execute(
         f"""SELECT client, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY client
-           ORDER BY plays DESC, client LIMIT ?""",
+           ORDER BY {order} DESC, client LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
@@ -300,15 +301,16 @@ async def get_most_active_platforms(
 
 @cached
 async def get_most_active_libraries(
-    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
+    order = _safe_order(metric)
     cursor = await db.execute(
         f"""SELECT item_type, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY item_type
-           ORDER BY plays DESC, item_type LIMIT ?""",
+           ORDER BY {order} DESC, item_type LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
@@ -442,7 +444,8 @@ async def get_user_plays_by_type(
 ) -> list[dict]:
     person_scope = await get_person_scope(db, user_id)
     cursor = await db.execute(
-        f"""SELECT item_type, COUNT(*) as plays
+        f"""SELECT item_type, COUNT(*) as plays,
+                  SUM(duration_seconds) as total_duration
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{person_scope.sql}
            GROUP BY item_type ORDER BY plays DESC""",
@@ -499,18 +502,18 @@ async def get_library_top_items(
 ) -> list[dict]:
     if item_type == "Episode":
         cursor = await db.execute(
-            f"""SELECT h.series_name as title,
+            f"""SELECT COALESCE(h.series_name, h.item_name) as title, h.series_name,
                       MIN(h.item_id) as poster_id,
                       COUNT(*) as plays,
                       SUM(duration_seconds) as total_duration,
                       COUNT(DISTINCT person) as users
                FROM counted_plays h
                WHERE h.item_type = ? AND h.started_at >= ? AND started_at < ?{scope.sql}
-               GROUP BY h.series_name
-               ORDER BY plays DESC, h.series_name LIMIT ?""",
+               GROUP BY COALESCE(h.series_name, h.item_name)
+               ORDER BY plays DESC, title LIMIT ?""",
             [item_type, *period.bounds, *scope.params, limit],
         )
-        return await with_series_posters(db, scope, await cursor.fetchall(), "title")
+        return await with_series_posters(db, scope, await cursor.fetchall(), "series_name")
     else:
         cursor = await db.execute(
             f"""SELECT item_name as title, link_id as poster_id, movie_key, item_id as played_id,

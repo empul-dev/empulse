@@ -22,6 +22,9 @@ DEFAULT_DISPLAY = {
 }
 
 
+# The item types that have a library page
+LIBRARY_LABELS = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
+
 # ── Timezone conversion ────────────────────────────────────────────────────
 
 

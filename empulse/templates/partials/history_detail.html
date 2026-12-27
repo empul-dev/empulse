@@ -102,7 +102,7 @@
                         <td class="ds-label">Bitrate</td>
                         <td class="ds-src">{{ '%d' % ((video.get('bitrate', 0) or 0) / 1000) }} kbps</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ '%d' % ((tc.get('video_bitrate', 0) or video.get('bitrate', 0) or 0) / 1000) }} kbps</td>
+                        <td class="ds-dst">{% if tc.get('video_codec') and not tc.get('is_video_direct') and not tc.get('video_bitrate') %}Unknown{% else %}{{ '%d' % ((tc.get('video_bitrate') or video.get('bitrate')) / 1000) }} kbps{% endif %}</td>
                     </tr>
                     {% endif %}
                     {% if video.get('framerate') %}
@@ -151,7 +151,7 @@
                         <td class="ds-label">Bitrate</td>
                         <td class="ds-src">{{ '%d' % ((audio.get('bitrate', 0) or 0) / 1000) }} kbps</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ '%d' % ((tc.get('audio_bitrate', 0) or audio.get('bitrate', 0) or 0) / 1000) }} kbps</td>
+                        <td class="ds-dst">{% if tc.get('audio_codec') and not tc.get('is_audio_direct') and not tc.get('audio_bitrate') %}Unknown{% else %}{{ '%d' % ((tc.get('audio_bitrate') or audio.get('bitrate')) / 1000) }} kbps{% endif %}</td>
                     </tr>
                     {% endif %}
                     {% if audio.get('sample_rate') %}

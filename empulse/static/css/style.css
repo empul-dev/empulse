@@ -298,6 +298,16 @@ nav.container-fluid ul:has(.nav-server) {
     gap: 0.75rem;
 }
 
+.section-period {
+    margin-left: 0.4rem;
+    font-family: var(--font-body);
+    font-size: 0.72em;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--text-muted);
+}
+
 .section-header h2 {
     margin: 0;
     font-family: var(--font-display);
@@ -1899,6 +1909,7 @@ a.title-link:hover .title-text {
 }
 
 .item-user-card {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.8rem;
@@ -1936,6 +1947,13 @@ a.title-link:hover .title-text {
     font-family: var(--font-display);
     font-weight: 600;
     font-size: 0.85em;
+}
+
+/* The whole card leads to the user */
+.item-user-name::after {
+    content: "";
+    position: absolute;
+    inset: 0;
 }
 
 .item-user-name:hover {
@@ -2519,7 +2537,9 @@ input[readonly] {
 }
 
 .user-watched-item {
+    display: block;
     text-align: center;
+    text-decoration: none;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 10px;

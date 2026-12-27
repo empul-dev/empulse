@@ -148,7 +148,7 @@
         <div class="item-stat-label">{{ label }}</div>
         <div class="item-stat-values">
             <span class="stat-big accent">{{ play_stats.get(key, {}).get('plays', 0) }}</span>
-            <span class="stat-unit">plays</span>
+            <span class="stat-unit">{{ 'play' if play_stats.get(key, {}).get('plays') == 1 else 'plays' }}</span>
             <span class="stat-sep">/</span>
             <span class="stat-big accent">{{ (play_stats.get(key, {}).get('duration', 0) // 60) }}</span>
             <span class="stat-unit">mins</span>
@@ -173,7 +173,7 @@
         </div>
         <div class="item-user-info">
             <a href="/users/{{ u.user_id }}" class="item-user-name">{{ u.user_name or 'Unknown' }}</a>
-            <div><span class="stat-big accent">{{ u.plays }}</span> <span class="stat-unit">plays</span></div>
+            <div><span class="stat-big accent">{{ u.plays }}</span> <span class="stat-unit">{{ 'play' if u.plays == 1 else 'plays' }}</span></div>
         </div>
     </div>
     {% endfor %}

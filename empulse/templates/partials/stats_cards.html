@@ -142,13 +142,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Active Libraries</span>
-                <span class="stat-card-label">plays</span>
+                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
             </div>
             <ol class="stat-list">
                 {% for lib in most_active_libraries %}
-                <li data-icon="{{ lib.item_type or 'other' }}">
+                <li data-icon="{{ lib.item_type or 'other' }}"{% if lib.has_page %} data-href="/libraries/{{ lib.item_type }}"{% endif %}>
                     <span class="stat-list-name">{{ lib.label }}</span>
-                    <span class="stat-list-value">{{ lib.plays }}</span>
+                    <span class="stat-list-value">{{ lib.plays if metric == 'plays' else (lib.total_duration // 3600) ~ 'h' }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_active_libraries %}<li class="stat-empty">No data yet</li>{% endif %}
@@ -170,7 +170,7 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Active Users</span>
-                <span class="stat-card-label">plays</span>
+                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
             </div>
             <ol class="stat-list">
                 {% for u in most_active_users %}
@@ -193,13 +193,13 @@
         <div class="stat-card-content">
             <div class="stat-card-header">
                 <span class="stat-card-title">Most Active Platforms</span>
-                <span class="stat-card-label">plays</span>
+                <span class="stat-card-label">{{ 'plays' if metric == 'plays' else 'duration' }}</span>
             </div>
             <ol class="stat-list">
                 {% for p in most_active_platforms %}
                 <li data-icon="{{ p.client or 'Unknown' }}">
                     <span class="stat-list-name">{{ p.client or 'Unknown' }}</span>
-                    <span class="stat-list-value">{{ p.plays }}</span>
+                    <span class="stat-list-value">{{ p.plays if metric == 'plays' else (p.total_duration // 3600) ~ 'h' }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_active_platforms %}<li class="stat-empty">No data yet</li>{% endif %}

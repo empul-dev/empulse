@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 import hmac
 
-from fastapi import APIRouter, Depends, Request, Form
+from fastapi import APIRouter, Depends, HTTPException, Request, Form
 from fastapi.responses import RedirectResponse, Response
 from empulse.web.servers import by_server, client_for, clients_for, clients_for_login, connections_of, has_several_servers
 from empulse.app import templates
@@ -18,6 +18,7 @@ from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import persons as persons_db, users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
+from empulse.formatting import LIBRARY_LABELS
 from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -256,7 +257,8 @@ async def item_detail(
         notice += " Showing saved details."
 
     # For series/episodes, use series name for stats
-    is_series = as_series or item_data.get("Type") in ("Series", "Episode")
+    is_series = as_series or item_data.get("Type") == "Series" or bool(
+        item_data.get("Type") == "Episode" and item_data.get("SeriesName"))
     series_name = name or item_data.get("SeriesName") or item_data.get("Name", "")
     series_id = item_data.get("SeriesId", "")
     poster_id = series_id if is_series and series_id else item_id
@@ -402,9 +404,10 @@ async def unwatched_page(
 
 @router.get("/libraries/{item_type}")
 async def library_detail(request: Request, item_type: str, scope: PlayScope = Depends(get_scope)):
+    label = LIBRARY_LABELS.get(item_type)
+    if not label:
+        raise HTTPException(status_code=404)
     db = get_db()
-    type_labels = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
-    label = type_labels.get(item_type, item_type)
     tz = display_tz(request)
     lib_stats = await stats_db.get_library_stats(db, scope, item_type, tz)
     top_items = await stats_db.get_library_top_items(db, scope, item_type, Period.last(30, tz), limit=10)

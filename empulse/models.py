@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime
 from typing import Literal
 from urllib.parse import quote
@@ -171,9 +172,9 @@ class HistoryRecord(BaseModel):
             return "Fire TV"
         if "roku" in d or "roku" in c:
             return "Roku"
-        if "samsung" in d or "tizen" in c:
+        if "samsung" in d or "samsung" in c or "tizen" in c:
             return "Tizen"
-        if "lg" in d or "webos" in c:
+        if re.search(r"\blg", f"{d} {c}") or "webos" in c:
             return "webOS"
         if "chrome" in d or "firefox" in d or "safari" in d or "edge" in d:
             return d.split()[0].title() if d else "Browser"

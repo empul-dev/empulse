@@ -5,3 +5,7 @@
 {% macro play_count_label(count) -%}
 {{ count }} play{{ '' if count == 1 else 's' }}
 {%- endmacro %}
+
+{% macro user_count_label(count) -%}
+{{ count }} user{{ '' if count == 1 else 's' }}
+{%- endmacro %}

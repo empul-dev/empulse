@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ label }} — Empulse{% endblock %}
 
+{% from "partials/play_time_macros.html" import play_count_label, user_count_label %}
+{% from "partials/watched_titles.html" import watched_titles with context %}
+
 {% block content %}
 <div class="section-header">
     <h2>{{ label }}</h2>
@@ -12,14 +15,14 @@
     <div class="library-stat-box">
         <div class="period-label">{{ lbl }}</div>
         <div class="big-num">{{ s.get("plays", 0) }}</div>
-        <div class="stat-detail">plays</div>
-        <div class="stat-detail">{{ (s.get("duration", 0) / 3600)|round(1) }}h{% if current_user.role == 'admin' %} · {{ s.get("users", 0) }} users{% endif %}</div>
+        <div class="stat-detail">{{ "play" if s.get("plays") == 1 else "plays" }}</div>
+        <div class="stat-detail">{{ (s.get("duration", 0) / 3600)|round(1) }}h{% if current_user.role == 'admin' %} · {{ user_count_label(s.get("users", 0)) }}{% endif %}</div>
     </div>
     {% endfor %}
 </div>
 
 <div class="section-header">
-    <h2>Charts</h2>
+    <h2>Charts <span class="section-period">Last 30 days</span></h2>
     <div class="stat-controls">
         <div class="toggle-group" id="lib-metric-toggle">
             <button class="toggle-btn active" data-value="plays">Play Count</button>
@@ -36,20 +39,12 @@
 </div>
 
 {% if top_items %}
-<div class="section-header"><h2>Most Watched</h2></div>
-<div class="user-most-watched">
-    {% for item in top_items %}
-    <div class="user-watched-item">
-        {% if may_see(item.poster_id) %}<img src="/api/img/{{ item.poster_id }}" alt="{{ item.title }}" loading="lazy">{% endif %}
-        <div class="watched-title" title="{{ item.title }}">{{ item.title }}</div>
-        <div class="watched-plays">{{ item.plays }} plays{% if current_user.role == 'admin' %} · {{ item.users }} users{% endif %}</div>
-    </div>
-    {% endfor %}
-</div>
+<div class="section-header"><h2>Most Watched <span class="section-period">Last 30 days</span></h2></div>
+{{ watched_titles(top_items, with_users=current_user.role == 'admin') }}
 {% endif %}
 
 {% if top_users %}
-<div class="section-header"><h2>Most Active Users</h2></div>
+<div class="section-header"><h2>Most Active Users <span class="section-period">Last 30 days</span></h2></div>
 <div class="item-user-stats">
     {% for u in top_users %}
     <div class="item-user-card">
@@ -59,7 +54,7 @@
         </div>
         <div>
             <a href="/users/{{ u.user_id }}" class="item-user-name">{{ u.user_name or "Unknown" }}</a>
-            <div style="font-size:0.78em;color:var(--text-muted)">{{ u.plays }} plays</div>
+            <div style="font-size:0.78em;color:var(--text-muted)">{{ play_count_label(u.plays) }}</div>
         </div>
     </div>
     {% endfor %}
