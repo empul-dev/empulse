@@ -91,6 +91,8 @@ async def test_last_played_counts_short_plays(db):
     ({"is_video_direct": True, "is_audio_direct": False}, "20000 kbps", "Unknown"),
     ({"is_video_direct": False, "video_bitrate": 4000000, "is_audio_direct": False, "audio_bitrate": 192000}, "4000 kbps", "192 kbps"),
     ({"is_video_direct": None, "video_codec": "h264"}, "20000 kbps", "640 kbps"),
+    # For what it passes on, Emby 4.10 only estimates the bitrate
+    ({"is_video_direct": True, "video_bitrate": 40000000, "is_audio_direct": True, "audio_bitrate": 192000}, "20000 kbps", "640 kbps"),
     ({}, "20000 kbps", "640 kbps"),
 ])
 async def test_bitrate_of_a_converted_stream(client, transcode, video, audio):  # noqa: F811

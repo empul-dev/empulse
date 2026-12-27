@@ -20,6 +20,8 @@
     --success: #22c55e;
     --warning: #eab308;
     --danger: #ef4444;
+    --blue: #60a5fa;
+    --teal: #2dd4bf;
 
     --font-display: 'DM Sans', system-ui, sans-serif;
     --font-body: 'Source Sans 3', system-ui, sans-serif;
@@ -253,7 +255,8 @@ nav.container-fluid ul:has(.nav-server) {
     display: block;
 }
 
-@media (max-width: 768px) {
+/* Until all eight entries for admins fit beside the name, also with a long user name */
+@media (max-width: 1180px) {
     .nav-hamburger {
         display: flex;
         align-items: center;
@@ -752,7 +755,7 @@ input.days-input {
 }
 
 .now-playing-info .stream-reasons {
-    color: var(--danger);
+    color: var(--kind);
 }
 
 .now-playing-footer {
@@ -762,7 +765,23 @@ input.days-input {
     margin-top: 0.3rem;
 }
 
-/* Play method badges */
+/* Stream kinds (stream_kind.py), grey if unknown */
+[data-kind] { --kind: var(--text-secondary); }
+[data-kind="DirectPlay"], [data-kind="direct"] { --kind: var(--success); }
+[data-kind="DirectStream"] { --kind: var(--teal); }
+[data-kind="Remux"] { --kind: var(--blue); }
+[data-kind="AudioTranscode"] { --kind: var(--warning); }
+[data-kind="VideoTranscode"] { --kind: var(--danger); }
+
+.play-method, .play-method-badge, .stream-summary-badge {
+    background: color-mix(in srgb, var(--kind) 15%, transparent);
+    color: var(--kind);
+}
+
+html[data-theme="light"] :is(.play-method, .play-method-badge, .stream-summary-badge, .stream-reasons, .cause-why strong) {
+    color: color-mix(in srgb, var(--kind) 60%, black);
+}
+
 .play-method {
     font-family: var(--font-display);
     font-size: 0.72em;
@@ -771,21 +790,6 @@ input.days-input {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.03em;
-}
-
-.play-method.direct-play {
-    background: rgba(34, 197, 94, 0.15);
-    color: var(--success);
-}
-
-.play-method.direct-stream {
-    background: rgba(234, 179, 8, 0.15);
-    color: var(--warning);
-}
-
-.play-method.transcode {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--danger);
 }
 
 .paused-badge {
@@ -985,18 +989,6 @@ select.filter-select {
     background: var(--accent);
     color: #000;
     font-weight: 700;
-}
-
-.filter-btn.direct-play.active {
-    background: var(--success);
-}
-
-.filter-btn.direct-stream.active {
-    background: var(--warning);
-}
-
-.filter-btn.transcode.active {
-    background: var(--danger);
 }
 
 .history-search {
@@ -1518,7 +1510,7 @@ table a {
     color: var(--text-primary);
 }
 
-/* Play method colored dot */
+/* Stream kind as a colored dot */
 .pm-dot {
     display: inline-block;
     width: 8px;
@@ -1526,12 +1518,8 @@ table a {
     border-radius: 50%;
     margin-right: 0.4em;
     vertical-align: middle;
-    background: var(--text-muted);
+    background: var(--kind);
 }
-
-.pm-dot.direct-play { background: var(--success); }
-.pm-dot.direct-stream { background: var(--warning); }
-.pm-dot.transcode { background: var(--danger); }
 
 /* Badge variant for modal use */
 .play-method-badge {
@@ -1543,21 +1531,6 @@ table a {
     text-transform: uppercase;
     letter-spacing: 0.03em;
     display: inline-block;
-}
-
-.play-method-badge.direct-play {
-    background: rgba(34, 197, 94, 0.15);
-    color: var(--success);
-}
-
-.play-method-badge.direct-stream {
-    background: rgba(234, 179, 8, 0.15);
-    color: var(--warning);
-}
-
-.play-method-badge.transcode {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--danger);
 }
 
 /* At-a-glance transcode summary band at the top of the history detail row */
@@ -1573,16 +1546,6 @@ table a {
     padding: 0.3em 0.7em;
     border-radius: 5px;
     font-weight: 600;
-}
-
-.stream-summary-badge.direct {
-    background: rgba(34, 197, 94, 0.14);
-    color: var(--success, #22c55e);
-}
-
-.stream-summary-badge.transcode {
-    background: rgba(239, 68, 68, 0.14);
-    color: var(--danger);
 }
 
 /* === Title Link === */
@@ -2305,6 +2268,111 @@ article header {
 /* === Forms in settings === */
 input[readonly] {
     opacity: 0.7;
+}
+
+/* === Transcoding: one card per cause === */
+.cause-total, .cause-others {
+    margin: 0 0 1rem;
+    color: var(--text-secondary);
+    font-size: 0.95em;
+}
+
+.cause-total strong {
+    color: var(--text-primary);
+}
+
+.cause-others {
+    font-size: 0.85em;
+}
+
+.cause {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(5rem, auto);
+    align-items: center;
+    gap: 0 2rem;
+    margin-bottom: 0.75rem;
+    padding: 0.8rem 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+}
+
+.cause h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 0.95em;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.cause p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.9em;
+}
+
+.cause .cause-player p {
+    font-size: 0.8em;
+}
+
+.cause-why strong {
+    color: var(--kind, var(--text-primary));
+    font-weight: 600;
+}
+
+.cause .cause-step {
+    margin-top: 0.25rem;
+    font-size: 0.85em;
+}
+
+.cause-amount {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.cause-amount strong {
+    display: block;
+    font-family: var(--font-display);
+}
+
+.cause-amount button {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 0.8em;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.cause-plays {
+    grid-column: 1 / -1;
+    margin: 0.8rem 0 0;
+    font-size: 0.85em;
+}
+
+.cause-plays td {
+    padding: 0.35rem 0.75rem 0.35rem 0;
+    background: none;
+}
+
+.cause-plays td:last-child {
+    padding-right: 0;
+    text-align: right;
+}
+
+@media (max-width: 768px) {
+    .cause {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem 1rem;
+    }
+
+    .cause-why {
+        grid-area: 2 / 1 / auto / -1;
+    }
 }
 
 /* === Charts === */

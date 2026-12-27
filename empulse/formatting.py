@@ -95,6 +95,17 @@ def format_size(size: int) -> str:
     return f"{value:.1f} TB"
 
 
+# ── Durations ───────────────────────────────────────────────────────────────
+
+
+def format_hours(seconds: int) -> str:
+    """A sum of play time: ``34 h``, ``2.5 h`` or ``40 min``."""
+    if (minutes := round(seconds / 60)) < 60:
+        return f"{minutes} min"
+    hours = seconds / 3600
+    return f"{hours:,.0f} h" if hours >= 10 else f"{hours:.1f}".removesuffix(".0") + " h"
+
+
 # ── Time formatting ─────────────────────────────────────────────────────────
 
 
@@ -186,6 +197,7 @@ _TRANSCODE_REASON_LABELS = {
     "VideoFramerateNotSupported": "Video framerate not supported",
     "VideoLevelNotSupported": "Video level not supported",
     "VideoProfileNotSupported": "Video profile not supported",
+    "VideoRangeNotSupported": "Video range (HDR/SDR) not supported",
     "VideoRangeTypeNotSupported": "Video range (HDR/SDR) not supported",
     "RefFramesNotSupported": "Reference frame count not supported",
     "AnamorphicVideoNotSupported": "Anamorphic video not supported",
@@ -216,7 +228,7 @@ def derive_transcode_summary(info: dict) -> list[dict]:
     """At-a-glance summary of what actually changed source -> stream, derived
     from the captured stream info. Fills the gap when Emby reports no
     TranscodeReasons: each stream gets one badge saying direct vs. what changed.
-    Returns [{"kind": "direct"|"transcode", "text": str}]."""
+    Returns [{"kind": "direct" or one of STREAM_KINDS, "text": str}]."""
     video = info.get("video") or {}
     audio = info.get("audio") or {}
     media = info.get("media") or {}
@@ -228,7 +240,7 @@ def derive_transcode_summary(info: dict) -> list[dict]:
     src_c = (media.get("container") or "").upper()
     dst_c = (tc.get("container") or "").upper()
     if src_c and dst_c and src_c != dst_c:
-        out.append({"kind": "transcode", "text": f"Remux {src_c} → {dst_c}"})
+        out.append({"kind": "Remux", "text": f"Container: {src_c} → {dst_c}"})
 
     if video:
         if tc.get("is_video_direct"):
@@ -246,7 +258,8 @@ def derive_transcode_summary(info: dict) -> list[dict]:
             if sb and db and db < sb:
                 changes.append(f"Bitrate {sb // 1000} → {db // 1000} kbps")
             text = "Video: " + (", ".join(changes) if changes else "Transcode")
-            out.append({"kind": "transcode", "text": text})
+            kind = "VideoTranscode" if tc.get("is_video_direct") is False else "Transcode"
+            out.append({"kind": kind, "text": text})
 
     if audio:
         if tc.get("is_audio_direct"):
@@ -267,7 +280,8 @@ def derive_transcode_summary(info: dict) -> list[dict]:
             # container/track/compatibility reasons it didn't spell out.
             if not changes:
                 changes.append("compatibility / track")
-            out.append({"kind": "transcode", "text": "Audio: " + ", ".join(changes)})
+            kind = "AudioTranscode" if tc.get("is_audio_direct") is False else "Transcode"
+            out.append({"kind": kind, "text": "Audio: " + ", ".join(changes)})
 
     return out
 

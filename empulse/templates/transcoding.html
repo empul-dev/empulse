@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "partials/stream_charts.html" as stream_charts %}
+{% block title %}Transcoding — Empulse{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <h2>Transcoding</h2>
+    <div class="stat-controls">
+        <span class="stat-controls-label">Last</span>
+        <input type="number" id="transcoding-days" value="30" min="1" max="365" autocomplete="off"
+               aria-label="Days" class="days-input">
+        <span class="stat-controls-label">days</span>
+        <div class="preset-btns">
+            <button class="preset-btn" data-days="7">7d</button>
+            <button class="preset-btn" data-days="30">30d</button>
+            <button class="preset-btn" data-days="90">90d</button>
+            <button class="preset-btn" data-days="365">1y</button>
+        </div>
+    </div>
+</div>
+
+{# Whoever asks last, wins: an answer that is still on its way is dropped #}
+<div id="transcode-causes" hx-sync="this:replace"></div>
+
+<div class="charts-section">
+    {{ stream_charts.transcode_reasons_by_client() }}
+    {{ stream_charts.stream_type_by_date() }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% include "partials/stream_charts_script.html" %}
+<script nonce="{{ csp_nonce }}">
+(function() {
+    var input = document.getElementById('transcoding-days');
+    var causes = document.getElementById('transcode-causes');
+
+    function load() {
+        var days = C.clampDays(input);
+        C.setupDefaults();
+        htmx.ajax('GET', '/api/transcode-causes?days=' + days, {source: causes, target: causes});
+        loadStreamCharts(days);
+        addExportButtons();
+    }
+
+    input.addEventListener('change', load);
+    document.querySelector('.preset-btns').addEventListener('click', function(e) {
+        var button = e.target.closest('.preset-btn');
+        if (!button) return;
+        input.value = button.dataset.days;
+        load();
+    });
+    causes.addEventListener('click', function(e) {
+        var button = e.target.closest('[aria-controls]');
+        if (!button) return;
+        var plays = document.getElementById(button.getAttribute('aria-controls'));
+        plays.hidden = !plays.hidden;
+        button.setAttribute('aria-expanded', String(!plays.hidden));
+    });
+    load();
+})();
+</script>
+{% endblock %}

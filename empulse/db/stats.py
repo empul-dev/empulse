@@ -627,16 +627,16 @@ async def get_plays_by_stream_type(
     db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT local_date(started_at, ?) as date, play_method,
+        f"""SELECT local_date(started_at, ?) as date, stream_kind,
                   COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
-           GROUP BY date, play_method
+           GROUP BY date, stream_kind
            ORDER BY date""",
         [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
-    return period.fill_days([dict(r) for r in rows], by="play_method", plays=0)
+    return period.fill_days([dict(r) for r in rows], by="stream_kind", plays=0)
 
 
 async def get_source_resolution_distribution(
@@ -666,10 +666,10 @@ async def get_source_resolution_distribution(
 
 async def get_transcode_ratio(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT play_method, COUNT(*) as plays
+        f"""SELECT stream_kind, COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql} AND play_method IS NOT NULL
-           GROUP BY play_method ORDER BY plays DESC""",
+           GROUP BY stream_kind ORDER BY plays DESC, stream_kind""",
         [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
@@ -690,7 +690,7 @@ async def get_transcode_reasons_by_client(
                            THEN stream_info -> '$.transcode.reasons' END AS reasons
                FROM recorded_plays
                WHERE started_at >= ? AND started_at < ?{scope.sql}
-                 AND play_method = 'Transcode' AND client IS NOT NULL
+                 AND stream_kind NOT IN ('DirectPlay', 'DirectStream') AND client IS NOT NULL
            ), top AS (
                SELECT client, COUNT(*) AS n FROM t
                GROUP BY client ORDER BY n DESC, client LIMIT ?
@@ -737,11 +737,11 @@ async def get_top_platforms_with_stream_type(
     db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT client, play_method, COUNT(*) as plays
+        f"""SELECT client, stream_kind, COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql} AND client IS NOT NULL
-           GROUP BY client, play_method
-           ORDER BY plays DESC""",
+           GROUP BY client, stream_kind
+           ORDER BY plays DESC, client, stream_kind""",
         [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
@@ -752,11 +752,11 @@ async def get_top_users_with_stream_type(
     db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT person as user_id, user_name, play_method, COUNT(*) as plays
+        f"""SELECT person as user_id, user_name, stream_kind, COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
-           GROUP BY person, play_method
-           ORDER BY plays DESC, user_id, play_method""",
+           GROUP BY person, stream_kind
+           ORDER BY plays DESC, user_id, stream_kind""",
         [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
@@ -880,14 +880,14 @@ async def get_watch_heatmap(db: aiosqlite.Connection, scope: PlayScope, period: 
 async def get_concurrent_streams(
     db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
-    """Peak simultaneous streams per local day, and how many of those were transcodes.
+    """Peak simultaneous streams per local day, and how many of those were video transcodes.
 
     Sweep line over start/stop events; a stream spanning midnight counts toward each
     local day it overlaps. A stop at the same instant as a start is not concurrent.
     """
     start, end = period.bounds
     cursor = await db.execute(
-        f"""SELECT started_at, stopped_at, play_method = 'Transcode' as transcode
+        f"""SELECT started_at, stopped_at, stream_kind = 'VideoTranscode' as video_transcode
            FROM recorded_plays
            WHERE started_at < ? AND stopped_at > ?{scope.sql}""",
         [end, start, *scope.params],
@@ -895,27 +895,27 @@ async def get_concurrent_streams(
     # Event order at equal instants: stop (0), day boundary (1), start (2).
     events = []
     for r in await cursor.fetchall():
-        tc = 1 if r["transcode"] else 0
-        events.append((_local(r["started_at"], period.tz), 2, tc))
-        events.append((_local(r["stopped_at"], period.tz), 0, tc))
+        video = 1 if r["video_transcode"] else 0
+        events.append((_local(r["started_at"], period.tz), 2, video))
+        events.append((_local(r["stopped_at"], period.tz), 0, video))
     for day in period.day_keys():
         midnight = datetime.combine(date.fromisoformat(day), time.min, _zone(period.tz))
         events.append((midnight, 1, 0))
     events.sort(key=lambda e: (e[0], e[1]))
 
     peaks: dict[str, dict] = {}
-    active = active_tc = 0
-    for at, kind, tc in events:
+    active = active_video = 0
+    for at, kind, video in events:
         if kind == 0:
             active -= 1
-            active_tc -= tc
+            active_video -= video
             continue
         if kind == 2:
             active += 1
-            active_tc += tc
+            active_video += video
         day = at.date().isoformat()
         best = peaks.get(day)
-        # Among equal peaks, report the moment with the most transcodes.
-        if best is None or (active, active_tc) > (best["peak"], best["peak_transcode"]):
-            peaks[day] = {"date": day, "peak": active, "peak_transcode": active_tc}
-    return period.fill_days(list(peaks.values()), peak=0, peak_transcode=0)
+        # Among equal peaks, report the moment with the most video transcodes.
+        if best is None or (active, active_video) > (best["peak"], best["peak_video_transcode"]):
+            peaks[day] = {"date": day, "peak": active, "peak_video_transcode": active_video}
+    return period.fill_days(list(peaks.values()), peak=0, peak_video_transcode=0)

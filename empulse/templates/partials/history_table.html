@@ -40,7 +40,8 @@
             <td class="col-platform">{{ r.platform_name }}</td>
             <td class="col-product">{{ r.client or "" }}</td>
             <td class="col-player">
-                <span class="pm-dot {% if r.play_method == 'Transcode' %}transcode{% elif r.play_method == 'DirectPlay' %}direct-play{% elif r.play_method == 'DirectStream' %}direct-stream{% endif %}"></span>
+                {% set kind = stream_kinds.get(r.stream_kind, "Unknown") %}
+                <span class="pm-dot" data-kind="{{ r.stream_kind }}" role="img" aria-label="{{ kind }}" title="{{ kind }}"></span>
                 {{ r.device_name or "" }}
             </td>
             <td class="col-title">

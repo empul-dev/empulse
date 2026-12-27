@@ -7,6 +7,7 @@ from urllib.parse import quote
 from pydantic import BaseModel
 
 from empulse.formatting import describe_stream
+from empulse.stream_kind import stream_kind
 
 
 class SessionInfo(BaseModel):
@@ -50,6 +51,10 @@ class SessionInfo(BaseModel):
         if self.runtime_ticks and self.runtime_ticks > 0:
             return round(self.progress_ticks / self.runtime_ticks * 100, 1)
         return 0.0
+
+    @property
+    def stream_kind(self) -> str | None:
+        return stream_kind(dict(self))
 
     @property
     def stream_summary(self) -> dict:
@@ -96,6 +101,7 @@ class HistoryRecord(BaseModel):
     runtime_ticks: int = 0
     progress_ticks: int = 0
     play_method: str | None = None
+    stream_kind: str | None = None
     video_decision: str | None = None
     audio_decision: str | None = None
     transcode_video_codec: str | None = None

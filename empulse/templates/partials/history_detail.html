@@ -3,7 +3,11 @@
 {% set media = info.get('media', {}) %}
 {% set tc = info.get('transcode', {}) %}
 {% set has_detail = video or audio %}
-{% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}Unknown{% else %}{{ '%d' % ((sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
+{# Plays recorded until 0.2.26 have newer details than decisions #}
+{% macro decision(is_direct, recorded) %}{% if record.stream_kind == 'DirectPlay' %}Direct Play{% elif is_direct is none or is_direct is undefined %}{{ recorded or 'Direct Play' }}{% else %}{{ 'Direct Stream' if is_direct else 'Transcode' }}{% endif %}{% endmacro %}
+{# Emby does not tell the bit depth and range of converted video #}
+{% set is_video_converted = record.stream_kind != 'DirectPlay' and tc.get('is_video_direct') is false %}
+{% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}Unknown{% else %}{{ '%d' % ((source if is_direct else sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
 
 <div class="detail-inner">
     <div class="detail-poster">
@@ -59,17 +63,17 @@
         <div class="detail-streams">
             <div class="detail-stream-section">
                 <div class="detail-stream-header">
-                    <span class="play-method-badge {% if record.play_method == 'Transcode' %}transcode{% elif record.play_method == 'DirectPlay' %}direct-play{% elif record.play_method == 'DirectStream' %}direct-stream{% endif %}">{{ record.play_method or 'Unknown' }}</span>
+                    <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") }}</span>
                 </div>
                 {% set summary = info | transcode_summary %}
                 {% if summary or tc.get('reasons') %}
                 {# Why this transcoded: Emby's own reasons, plus derived source->stream changes. #}
                 <div class="stream-summary">
                     {% for s in summary %}
-                    <span class="stream-summary-badge {{ s.kind }}">{{ s.text }}</span>
+                    <span class="stream-summary-badge" data-kind="{{ s.kind }}">{{ s.text }}</span>
                     {% endfor %}
                     {% for reason in tc.get('reasons') or [] %}
-                    <span class="stream-summary-badge transcode">{{ reason | fmt_transcode_reason }}</span>
+                    <span class="stream-summary-badge" data-kind="{{ record.stream_kind }}">{{ reason | fmt_transcode_reason }}</span>
                     {% endfor %}
                 </div>
                 {% endif %}
@@ -83,7 +87,7 @@
                     </tr>
                     {% endif %}
                     {% if video %}
-                    <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ record.video_decision or 'direct play' }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ decision(tc.get('is_video_direct'), record.video_decision) }}</span></td></tr>
                     <tr>
                         <td class="ds-label">Codec</td>
                         <td class="ds-src">{{ video.get('codec', '') }}{% if video.get('profile') %} ({{ video.get('profile') }}){% endif %}</td>
@@ -119,7 +123,7 @@
                         <td class="ds-label">Bit Depth</td>
                         <td class="ds-src">{{ video.get('bit_depth') }}-bit</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ video.get('bit_depth') }}-bit</td>
+                        <td class="ds-dst">{% if is_video_converted %}Unknown{% else %}{{ video.get('bit_depth') }}-bit{% endif %}</td>
                     </tr>
                     {% endif %}
                     {% if video.get('video_range') %}
@@ -127,12 +131,12 @@
                         <td class="ds-label">Dynamic Range</td>
                         <td class="ds-src">{{ video.get('video_range', '') }}</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ video.get('video_range', '') }}</td>
+                        <td class="ds-dst">{{ 'Unknown' if is_video_converted else video.get('video_range', '') }}</td>
                     </tr>
                     {% endif %}
                     {% endif %}
                     {% if audio %}
-                    <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ record.audio_decision or 'direct play' }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ decision(tc.get('is_audio_direct'), record.audio_decision) }}</span></td></tr>
                     <tr>
                         <td class="ds-label">Codec</td>
                         <td class="ds-src">{{ audio.get('codec', '') }}</td>
@@ -180,11 +184,11 @@
         {# Fallback for old records without stream_info JSON #}
         <div class="detail-streams">
             <div class="detail-stream-header">
-                <span class="play-method-badge {% if record.play_method == 'Transcode' %}transcode{% elif record.play_method == 'DirectPlay' %}direct-play{% elif record.play_method == 'DirectStream' %}direct-stream{% endif %}">{{ record.play_method or 'Unknown' }}</span>
+                <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") }}</span>
             </div>
             <table class="detail-stream-tbl">
                 {% if record.video_decision %}
-                <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ record.video_decision }}</span></td></tr>
+                <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ decision(none, record.video_decision) }}</span></td></tr>
                 {% if record.transcode_video_codec %}
                 <tr>
                     <td class="ds-label">Transcode Codec</td>
@@ -193,7 +197,7 @@
                 {% endif %}
                 {% endif %}
                 {% if record.audio_decision %}
-                <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ record.audio_decision }}</span></td></tr>
+                <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ decision(none, record.audio_decision) }}</span></td></tr>
                 {% if record.transcode_audio_codec %}
                 <tr>
                     <td class="ds-label">Transcode Codec</td>

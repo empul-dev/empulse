@@ -44,13 +44,15 @@ def take(page: Page, base_url: str, path: str, name: str, scroll_to: str | None 
         page.get_by_text(scroll_to, exact=True).locator("xpath=ancestor::*[contains(@class, 'chart-card')]").evaluate(
             "card => scrollTo(0, card.getBoundingClientRect().top + scrollY - 95)")
     page.wait_for_timeout(2500)  # charts are animated, posters fade in
+    # The cards of the active streams are replaced now and then, with images that are not drawn yet
+    page.evaluate("Promise.all([...document.querySelectorAll('.now-playing-card img')].map(image => image.decode()))")
     page.screenshot(path=PICTURES / f"{name}.png")
 
 
 def take_history(page: Page, base_url: str) -> None:
-    """The history with the details of a transcoded play."""
+    """The history with the details of a video transcode."""
     page.goto(f"{base_url}/history", wait_until="networkidle")
-    page.locator(".history-row", has=page.locator(".pm-dot.transcode")).nth(1).locator(".col-expand").click()  # the first one is still running
+    page.locator(".history-row", has=page.locator(".pm-dot[data-kind=VideoTranscode]")).nth(1).locator(".col-expand").click()  # the first one is still running
     page.locator(".detail-stream-tbl").wait_for()
     page.wait_for_timeout(1500)  # the poster
     # How many plays are above it depends on the time of day
@@ -117,6 +119,7 @@ def main() -> None:
         page.evaluate("localStorage.setItem('empulse-playback-import', 'closed')")
         take(page, base_url, "/", "dashboard")
         take(page, base_url, "/graphs", "graphs", scroll_to="Platform Stream Decisions")
+        take(page, base_url, "/transcoding", "transcoding")
         take_history(page, base_url)
         take_cleanup(page, base_url)
         take_review(page, base_url)
