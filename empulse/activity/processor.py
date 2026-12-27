@@ -6,6 +6,7 @@ from typing import Callable
 from empulse.activity.session_state import SessionStateTracker
 from empulse.emby.models import EmbySessionInfo
 from empulse.db import history as history_db, users as users_db
+from empulse.stream_kind import stream_kind
 
 logger = logging.getLogger("empulse.processor")
 
@@ -27,9 +28,15 @@ def _use_last_transcoding(session: dict) -> None:
     last = session["last_transcoding"]
     if not last or session["play_method"] not in ("Transcode", "DirectStream"):
         return
-    now, then = (json.loads(d["stream_info"] or "{}").get("audio") for d in (session, last))
-    if not now or not then or now == then:
+    now, then = (json.loads(d["stream_info"] or "{}") for d in (session, last))
+    if not now.get("audio") or not then.get("audio") or now["audio"] == then["audio"]:
         session.update(last)
+        if now.get("video") or now.get("audio"):
+            # The selected subtitles can change without new details. They are known from every sighting with streams.
+            then.pop("subtitle", None)
+            if "subtitle" in now:
+                then["subtitle"] = now["subtitle"]
+            session["stream_info"] = json.dumps(then)
 
 
 def _is_other_conversion(method: str | None, earlier: str | None) -> bool:
@@ -74,6 +81,11 @@ class ActivityProcessor:
                         "language": ms.language,
                     }
 
+            selected = s.play_state.subtitle_stream_index if s.play_state else None
+            for ms in item.media_streams:
+                if ms.type == "Subtitle" and selected is not None and ms.index == selected:
+                    info["subtitle"] = {"codec": (ms.codec or "").upper() or None, "is_external": ms.is_external}
+
             # Media container
             if item.container:
                 total_bitrate = None
@@ -106,6 +118,9 @@ class ActivityProcessor:
                 "is_video_direct": tc.is_video_direct,
                 "is_audio_direct": tc.is_audio_direct,
                 "reasons": tc.transcode_reasons,
+                # Emby also says False if the picture is not converted or it does not know yet. Then the name is missing.
+                "is_decoder_hardware": tc.video_decoder_is_hardware if tc.video_decoder else None,
+                "is_encoder_hardware": tc.video_encoder_is_hardware if tc.video_encoder else None,
             }
             # ponytail: only log the mystery case — transcoding but Emby gave no
             # reason. Direct-play sessions and reason-tagged ones don't need noise.
@@ -202,14 +217,16 @@ class ActivityProcessor:
             data = self._build_session_data(emby_session)
             earlier = self.state.get_session(key)
             self._settle_transcoding(data, earlier, is_reported=emby_session.transcoding_info is not None)
-            is_corrected = bool(earlier) and earlier["play_method"] != data["play_method"]
+            is_corrected = bool(earlier) and (
+                earlier["play_method"] != data["play_method"] or stream_kind(earlier) != stream_kind(data)
+            )
             transition = self.state.update_session(key, data)
             if transition == "new":
                 await self._start_history(key, data)
 
-            # Queue in-progress history updates (state changes and a corrected play method flush immediately)
-            if transition in ("updated", "paused", "resumed"):
-                self._queue_history_update(key, force=is_corrected or transition != "updated")
+            # Queue in-progress history updates. State changes and another stream kind flush immediately,
+            # and so does a play that goes on, whose kind can be another one than before.
+            self._queue_history_update(key, force=is_corrected or transition in ("paused", "resumed"))
 
         # Flush all queued updates in a single transaction
         await self._flush_history_updates()
@@ -281,6 +298,7 @@ class ActivityProcessor:
             "percent_complete": percent,
             "watched": 1 if watched else 0,
             "progress_ticks": progress,
+            "item_type": session.get("item_type"),
             **{column: session.get(column) for column in history_db.STREAM_COLUMNS},
             "_session_duration": session_duration,  # just this session's portion
         }
@@ -356,7 +374,7 @@ class ActivityProcessor:
             except (ValueError, TypeError):
                 pass
             # Store base values so future updates accumulate correctly.
-            # Don't update DB here — the next poll cycle will do it with correct totals.
+            # Don't update DB here — the update queued after this does it with correct totals.
             self.state.set_history_id(session_key, history_id, base_duration, base_paused, base_pause_events)
             logger.info(
                 f"History resumed (id={history_id}): {session.get('user_name')} - "
@@ -377,7 +395,7 @@ class ActivityProcessor:
             self.state._sessions[session_key]["last_db_write"] = datetime.now(timezone.utc).isoformat()
 
     # How often (seconds) to write routine progress updates per session.
-    # State changes (pause/resume/stop) and a corrected play method always write immediately.
+    # State changes (pause/resume/stop) and a corrected play method or stream kind always write immediately.
     DB_WRITE_INTERVAL = 30
 
     def _queue_history_update(self, session_key: str, force: bool = False):

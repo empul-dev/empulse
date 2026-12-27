@@ -1,0 +1,45 @@
+{% from "partials/play_time_macros.html" import play_count_label, play_unit %}
+{% set in_period = "today" if period.days == 1 else "in the last %d days" | format(period.days) %}
+{% if not found.seconds %}
+<p class="empty-state">No video was converted {{ in_period }}</p>
+{% else %}
+<p class="cause-total"><strong>{{ found.seconds | fmt_hours }}</strong> of video converted {{ in_period }}</p>
+{% for cause in found.causes %}
+{% set app = cause.app or "Unknown app" %}
+<section class="cause">
+    <div class="cause-player">
+        <h3>{{ app if cause.devices | length > 1 else cause.devices[0] or "Unknown device" }}</h3>
+        <p>{% if cause.devices | length > 1 %}<span title="{{ cause.devices | join(", ") }}">{{ cause.devices | length }} devices</span>{% else %}{{ app }}{% endif %} · {% for name, server in cause.users %}{{ name or "Unknown" }}{{ server_suffix.get(server, "") }}{{ ", " if not loop.last }}{% endfor %}</p>
+    </div>
+    <div class="cause-why">
+        <p>
+            {% if cause.reasons %}<strong data-kind="VideoTranscode">{{ cause.reasons | map("fmt_transcode_reason") | join(", ") }}</strong>{% else %}<strong>Emby gave no reason</strong>{% endif %}
+            {% for fact in cause.facts %}<span>· {{ fact }}</span> {% endfor %}
+        </p>
+        {% for step in steps[loop.index0] %}<p class="cause-step">{{ step }}</p>
+        {% endfor %}
+    </div>
+    <div class="cause-amount">
+        <strong>{{ cause.seconds | fmt_hours }}</strong>
+        <button type="button" aria-expanded="false" aria-controls="cause-{{ loop.index }}">{{ play_count_label(cause.plays) }}</button>
+    </div>
+    <table class="cause-plays" id="cause-{{ loop.index }}" hidden aria-label="Last plays">
+        <tbody>
+            {% for play in cause.latest %}
+            <tr>
+                <td><a href="{{ play.item_link }}" class="title-link">{{ play.display_title }}</a></td>
+                <td>{{ play.started_at | fmt_date(display) }}</td>
+                <td>{{ play.user_name or "Unknown" }}{{ server_suffix.get(play.server_id, "") }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endfor %}
+{% if found.other_plays %}
+<p class="cause-others">
+    {% if found.causes %}{{ found.other_plays }} more {{ play_unit(found.other_plays) }} with other causes
+    {% else %}{{ play_count_label(found.other_plays) }}, no cause with {{ min_plays }} or more{% endif %}
+</p>
+{% endif %}
+{% endif %}

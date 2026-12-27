@@ -5,6 +5,7 @@ import aiosqlite
 from empulse.db.cached import cached
 from empulse.db.persons import get_person_scope
 from empulse.play_scope import PlayScope
+from empulse.stream_kind import cost_sql, stream_kind as kind_of
 
 # Playback of the same item by the same user is one play while the breaks are shorter
 SAME_PLAY = timedelta(hours=24)
@@ -29,7 +30,7 @@ HISTORY_COLUMNS = frozenset({
 
 def insert_sql(data: dict) -> tuple[str, dict]:
     """Statement and parameters for a new play, which also counts for the person its user is linked to."""
-    record = {"user_id": None} | {k: v for k, v in data.items() if k in HISTORY_COLUMNS}
+    record = {"user_id": None, "stream_kind": kind_of(data)} | {k: v for k, v in data.items() if k in HISTORY_COLUMNS}
     return (
         f"INSERT INTO history ({', '.join(record)}, person_id) VALUES ({', '.join(f':{c}' for c in record)}, "
         "(SELECT person_id FROM users WHERE emby_user_id = :user_id))",
@@ -52,15 +53,18 @@ _PROGRESS = ", ".join([
     *(f"{column} = :{column}" for column in (
         "stopped_at", "duration_seconds", "paused_seconds", "pause_events", "percent_complete", "watched", "progress_ticks")),
     # Two devices can write to the same play, and the first sightings after a break say less than the record
-    *(f"{column} = CASE WHEN play_method = 'Transcode' AND :play_method IS NOT 'Transcode' THEN {column} ELSE :{column} END"
-      for column in STREAM_COLUMNS),
+    *(f"{column} = CASE WHEN {cost_sql(by)} > {cost_sql(f':{by}')} THEN {column} ELSE :{column} END"
+      for by, columns in (("play_method", ["play_method"]), ("stream_kind", ["stream_kind", *TRANSCODING_COLUMNS]))
+      for column in columns),
 ])
 
 
 async def write_progress(db: aiosqlite.Connection, history_id: int, data: dict):
     """Update an in-progress history record. Also how it is played, which Emby corrects after the start:
-    a play that was transcoded for a part of it stays a transcode. Does not commit."""
-    await db.execute(f"UPDATE history SET {_PROGRESS} WHERE id = :id", {"id": history_id, **data})
+    a play keeps the most expensive play method and stream kind it had, with the details of that kind.
+
+    data has the item_type and all STREAM_COLUMNS. Does not commit."""
+    await db.execute(f"UPDATE history SET {_PROGRESS} WHERE id = :id", {"id": history_id, **data, "stream_kind": kind_of(data)})
 
 
 async def update_active_history(db: aiosqlite.Connection, history_id: int, data: dict):
@@ -72,7 +76,7 @@ async def update_active_history(db: aiosqlite.Connection, history_id: int, data:
 SORTABLE_COLUMNS = {
     "date": "started_at",
     "user": "user_name",
-    "title": "item_name",
+    "title": "COALESCE(series_name, item_name)",
     "started": "started_at",
     "stopped": "stopped_at",
     "duration": "duration_seconds",
@@ -90,6 +94,7 @@ async def get_history(
     offset: int = 0,
     item_type: str | None = None,
     play_method: str | None = None,
+    stream_kind: str | None = None,
     search: str | None = None,
     sort_by: str = "date",
     sort_order: str = "desc",
@@ -103,6 +108,9 @@ async def get_history(
     if play_method:
         query += " AND play_method = ?"
         params.append(play_method)
+    if stream_kind:
+        query += " AND stream_kind = ?"
+        params.append(stream_kind)
     if search:
         query += " AND (item_name LIKE ? OR series_name LIKE ? OR user_name LIKE ? OR client LIKE ? OR device_name LIKE ?)"
         term = f"%{search}%"
@@ -111,7 +119,12 @@ async def get_history(
     col = SORTABLE_COLUMNS.get(sort_by, "started_at")
     direction = "ASC" if sort_order == "asc" else "DESC"
     # Without the ID, pages could repeat or skip plays that are equal in that column
-    tie = f"id {direction}" if col == "started_at" else "id"
+    if sort_by == "title":
+        tie = f"season_number {direction}, episode_number {direction}, id"
+    elif col == "started_at":
+        tie = f"id {direction}"
+    else:
+        tie = "id"
     query += f" ORDER BY {col} {direction}, {tie} LIMIT ? OFFSET ?"
     params.extend([limit, offset])
 
@@ -126,6 +139,7 @@ async def get_history_count(
     scope: PlayScope,
     item_type: str | None = None,
     play_method: str | None = None,
+    stream_kind: str | None = None,
     search: str | None = None,
 ) -> int:
     # Only a search reads the current series name
@@ -138,6 +152,9 @@ async def get_history_count(
     if play_method:
         query += " AND play_method = ?"
         params.append(play_method)
+    if stream_kind:
+        query += " AND stream_kind = ?"
+        params.append(stream_kind)
     if search:
         query += " AND (item_name LIKE ? OR series_name LIKE ? OR user_name LIKE ? OR client LIKE ? OR device_name LIKE ?)"
         term = f"%{search}%"

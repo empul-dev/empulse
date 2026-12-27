@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# run.sh <database> [version to compare with] [number of plays]. See README.md.
+# run.sh <database> [version to compare with] [number of plays] [path ...]. See README.md.
 set -euo pipefail
 [ $# -ge 1 ] && [ -f "$1" ] || { sed -n '2s/^# *//p' "$0" >&2; exit 2; }
 source=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 base=${2:-origin/main} plays=${3:-100000}
+paths=("${@:4}")
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 tools=$root/tools/bench work=$root/build/bench
@@ -47,5 +48,5 @@ echo "== same answers as $base?"
 echo "== load, $base, then this checkout"
 # Only now, because each server records the streams with its own times
 curl --silent --output /dev/null "http://127.0.0.1:$emby_port/_streams?n=3"
-for port in 18203 18204; do "$bin/python" "$tools/load.py" $port 5 "$work/$port/empulse.db" || status=1; done
+for port in 18203 18204; do "$bin/python" "$tools/load.py" $port 5 "$work/$port/empulse.db" ${paths[@]+"${paths[@]}"} || status=1; done
 exit $status

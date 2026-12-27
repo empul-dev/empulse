@@ -20,6 +20,8 @@
     --success: #22c55e;
     --warning: #eab308;
     --danger: #ef4444;
+    --blue: #60a5fa;
+    --teal: #2dd4bf;
 
     --font-display: 'DM Sans', system-ui, sans-serif;
     --font-body: 'Source Sans 3', system-ui, sans-serif;
@@ -253,7 +255,8 @@ nav.container-fluid ul:has(.nav-server) {
     display: block;
 }
 
-@media (max-width: 768px) {
+/* Until all eight entries for admins fit beside the name, also with a long user name */
+@media (max-width: 1180px) {
     .nav-hamburger {
         display: flex;
         align-items: center;
@@ -306,6 +309,16 @@ nav.container-fluid ul:has(.nav-server) {
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--text-primary);
+}
+
+.section-period {
+    margin-left: 0.4rem;
+    font-family: var(--font-body);
+    font-size: 0.72em;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--text-muted);
 }
 
 /* === Stat Controls === */
@@ -742,7 +755,7 @@ input.days-input {
 }
 
 .now-playing-info .stream-reasons {
-    color: var(--danger);
+    color: var(--kind);
 }
 
 .now-playing-footer {
@@ -752,7 +765,23 @@ input.days-input {
     margin-top: 0.3rem;
 }
 
-/* Play method badges */
+/* Stream kinds (stream_kind.py), grey if unknown */
+[data-kind] { --kind: var(--text-secondary); }
+[data-kind="DirectPlay"], [data-kind="direct"] { --kind: var(--success); }
+[data-kind="DirectStream"] { --kind: var(--teal); }
+[data-kind="Remux"] { --kind: var(--blue); }
+[data-kind="AudioTranscode"] { --kind: var(--warning); }
+[data-kind="VideoTranscode"] { --kind: var(--danger); }
+
+.play-method, .play-method-badge, .stream-summary-badge {
+    background: color-mix(in srgb, var(--kind) 15%, transparent);
+    color: var(--kind);
+}
+
+html[data-theme="light"] :is(.play-method, .play-method-badge, .stream-summary-badge, .stream-reasons, .cause-why strong) {
+    color: color-mix(in srgb, var(--kind) 60%, black);
+}
+
 .play-method {
     font-family: var(--font-display);
     font-size: 0.72em;
@@ -761,21 +790,6 @@ input.days-input {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.03em;
-}
-
-.play-method.direct-play {
-    background: rgba(34, 197, 94, 0.15);
-    color: var(--success);
-}
-
-.play-method.direct-stream {
-    background: rgba(234, 179, 8, 0.15);
-    color: var(--warning);
-}
-
-.play-method.transcode {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--danger);
 }
 
 .paused-badge {
@@ -860,15 +874,87 @@ input.days-input {
 }
 
 .filter-select {
-    background: var(--bg-secondary) !important;
+    background-color: var(--bg-secondary) !important;
     border: 1px solid var(--border) !important;
     color: var(--text-primary) !important;
     font-family: var(--font-body);
     font-size: 0.82em !important;
-    padding: 0.35rem 0.6rem !important;
+    padding: 0.35rem 1.8rem 0.35rem 0.6rem !important;
     border-radius: 6px !important;
     margin: 0 !important;
     min-width: 120px;
+}
+
+select.settings-input {
+    background: var(--bg-secondary) var(--pico-icon-chevron) center right 0.6rem / 1rem no-repeat;
+    padding-right: 1.8rem;
+}
+
+select.filter-select {
+    background-position: center right 0.6rem;
+}
+
+/* The opened list. Browsers that cannot style it show their own. */
+@supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+        appearance: base-select;
+    }
+
+    select::picker-icon {
+        display: none;  /* the arrow is a background picture, as in other browsers */
+    }
+
+    ::picker(select) {
+        margin: 0.25rem 0;
+        padding: 0.25rem;
+        max-height: 20rem;
+        background: var(--bg-card);
+        border: 1px solid var(--border-hover);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        scrollbar-width: thin;
+    }
+
+    select option {
+        padding: 0.4rem 0.6rem;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: inherit;
+        cursor: pointer;
+    }
+
+    select option:hover,
+    select option:focus-visible {
+        background: var(--accent-dim);
+        outline: none;
+    }
+
+    select option:checked {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    select option::checkmark {
+        order: 1;
+        margin-left: auto;
+    }
+
+    select optgroup {
+        margin-top: 0.4rem;
+        padding: 0;
+        color: var(--text-secondary);
+        font-size: inherit;
+    }
+
+    .nav-server .filter-select {
+        display: block;  /* cuts off a long name, which would otherwise take two lines */
+        overflow: hidden;
+        white-space: nowrap;
+    }
 }
 
 .filter-buttons {
@@ -903,18 +989,6 @@ input.days-input {
     background: var(--accent);
     color: #000;
     font-weight: 700;
-}
-
-.filter-btn.direct-play.active {
-    background: var(--success);
-}
-
-.filter-btn.direct-stream.active {
-    background: var(--warning);
-}
-
-.filter-btn.transcode.active {
-    background: var(--danger);
 }
 
 .history-search {
@@ -1436,7 +1510,7 @@ table a {
     color: var(--text-primary);
 }
 
-/* Play method colored dot */
+/* Stream kind as a colored dot */
 .pm-dot {
     display: inline-block;
     width: 8px;
@@ -1444,12 +1518,8 @@ table a {
     border-radius: 50%;
     margin-right: 0.4em;
     vertical-align: middle;
-    background: var(--text-muted);
+    background: var(--kind);
 }
-
-.pm-dot.direct-play { background: var(--success); }
-.pm-dot.direct-stream { background: var(--warning); }
-.pm-dot.transcode { background: var(--danger); }
 
 /* Badge variant for modal use */
 .play-method-badge {
@@ -1461,21 +1531,6 @@ table a {
     text-transform: uppercase;
     letter-spacing: 0.03em;
     display: inline-block;
-}
-
-.play-method-badge.direct-play {
-    background: rgba(34, 197, 94, 0.15);
-    color: var(--success);
-}
-
-.play-method-badge.direct-stream {
-    background: rgba(234, 179, 8, 0.15);
-    color: var(--warning);
-}
-
-.play-method-badge.transcode {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--danger);
 }
 
 /* At-a-glance transcode summary band at the top of the history detail row */
@@ -1491,16 +1546,6 @@ table a {
     padding: 0.3em 0.7em;
     border-radius: 5px;
     font-weight: 600;
-}
-
-.stream-summary-badge.direct {
-    background: rgba(34, 197, 94, 0.14);
-    color: var(--success, #22c55e);
-}
-
-.stream-summary-badge.transcode {
-    background: rgba(239, 68, 68, 0.14);
-    color: var(--danger);
 }
 
 /* === Title Link === */
@@ -1827,6 +1872,7 @@ a.title-link:hover .title-text {
 }
 
 .item-user-card {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.8rem;
@@ -1864,6 +1910,13 @@ a.title-link:hover .title-text {
     font-family: var(--font-display);
     font-weight: 600;
     font-size: 0.85em;
+}
+
+/* The whole card leads to the user */
+.item-user-name::after {
+    content: "";
+    position: absolute;
+    inset: 0;
 }
 
 .item-user-name:hover {
@@ -2217,6 +2270,111 @@ input[readonly] {
     opacity: 0.7;
 }
 
+/* === Transcoding: one card per cause === */
+.cause-total, .cause-others {
+    margin: 0 0 1rem;
+    color: var(--text-secondary);
+    font-size: 0.95em;
+}
+
+.cause-total strong {
+    color: var(--text-primary);
+}
+
+.cause-others {
+    font-size: 0.85em;
+}
+
+.cause {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(5rem, auto);
+    align-items: center;
+    gap: 0 2rem;
+    margin-bottom: 0.75rem;
+    padding: 0.8rem 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+}
+
+.cause h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 0.95em;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.cause p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.9em;
+}
+
+.cause .cause-player p {
+    font-size: 0.8em;
+}
+
+.cause-why strong {
+    color: var(--kind, var(--text-primary));
+    font-weight: 600;
+}
+
+.cause .cause-step {
+    margin-top: 0.25rem;
+    font-size: 0.85em;
+}
+
+.cause-amount {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.cause-amount strong {
+    display: block;
+    font-family: var(--font-display);
+}
+
+.cause-amount button {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 0.8em;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.cause-plays {
+    grid-column: 1 / -1;
+    margin: 0.8rem 0 0;
+    font-size: 0.85em;
+}
+
+.cause-plays td {
+    padding: 0.35rem 0.75rem 0.35rem 0;
+    background: none;
+}
+
+.cause-plays td:last-child {
+    padding-right: 0;
+    text-align: right;
+}
+
+@media (max-width: 768px) {
+    .cause {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem 1rem;
+    }
+
+    .cause-why {
+        grid-area: 2 / 1 / auto / -1;
+    }
+}
+
 /* === Charts === */
 .charts-section {
     margin: 1rem 0 1.5rem;
@@ -2447,7 +2605,9 @@ input[readonly] {
 }
 
 .user-watched-item {
+    display: block;
     text-align: center;
+    text-decoration: none;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -2540,7 +2700,7 @@ input[readonly] {
     }
 }
 
-.cleanup-unused-for {
+#cleanup-unused-for {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -2550,8 +2710,27 @@ input[readonly] {
     white-space: nowrap;
 }
 
-.cleanup-unused-for .filter-select {
+#cleanup-unused-for[hidden] {
+    display: none;
+}
+
+#cleanup-unused-for .filter-select {
     font-size: 1em !important;
+}
+
+.cleanup-table th button {
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+}
+
+.cleanup-hint {
+    margin-bottom: 0.5rem;
 }
 
 .cleanup-year,
@@ -2871,9 +3050,11 @@ html[data-theme="light"] .login-poster-wall {
     padding-inline-end: 2.5rem; /* for the arrow */
 }
 
-.login-card select option {
-    background-color: var(--bg-secondary);
-    color: var(--text-primary);
+@supports not (appearance: base-select) {
+    .login-card select option {
+        background-color: var(--bg-secondary);
+        color: var(--text-primary);
+    }
 }
 
 .login-card button[type="submit"] {
@@ -3231,10 +3412,10 @@ html[data-theme="light"] .login-poster-wall {
     right: 0;
     min-width: 140px;
     background: var(--bg-card);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-hover);
     border-radius: 8px;
-    padding: 0.3rem;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    padding: 0.25rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     opacity: 0;
     transform: translateY(-4px);
     pointer-events: none;
@@ -3251,20 +3432,22 @@ html[data-theme="light"] .login-poster-wall {
 .nav-user-menu button {
     width: 100%;
     margin: 0;
-    padding: 0.5rem 0.8rem;
+    padding: 0.4rem 0.6rem;
     border: none;
     border-radius: 5px;
     background: none;
     color: var(--text-primary);
-    font-family: var(--font-display);
-    font-size: 0.84em;
-    font-weight: 500;
+    font-family: var(--font-body);
+    font-size: 0.82em;
+    font-weight: 400;
     text-align: left;
     cursor: pointer;
 }
 
-.nav-user-menu button:hover {
-    background: var(--hover-overlay);
+.nav-user-menu button:hover,
+.nav-user-menu button:focus-visible {
+    background: var(--accent-dim);
+    outline: none;
 }
 
 /* === Theme Toggle === */

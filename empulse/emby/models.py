@@ -33,6 +33,7 @@ class EmbyMediaStream(BaseModel):
     aspect_ratio: str | None = Field(alias="AspectRatio", default=None)
     video_range: str | None = Field(alias="VideoRange", default=None)
     is_default: bool = Field(alias="IsDefault", default=False)
+    is_external: bool | None = Field(alias="IsExternal", default=None)
 
     model_config = {"populate_by_name": True}
 
@@ -128,6 +129,7 @@ class EmbyPlayState(BaseModel):
     is_paused: bool = Field(alias="IsPaused", default=False)
     play_method: str | None = Field(alias="PlayMethod", default=None)
     audio_stream_index: int | None = Field(alias="AudioStreamIndex", default=None)
+    subtitle_stream_index: int | None = Field(alias="SubtitleStreamIndex", default=None)  # -1 is none
 
     model_config = {"populate_by_name": True}
 
@@ -146,6 +148,10 @@ class EmbyTranscodingInfo(BaseModel):
     is_video_direct: bool | None = Field(alias="IsVideoDirect", default=None)
     is_audio_direct: bool | None = Field(alias="IsAudioDirect", default=None)
     transcode_reasons: list[str] = Field(alias="TranscodeReasons", default_factory=list)
+    video_decoder: str | None = Field(alias="VideoDecoder", default=None)
+    video_encoder: str | None = Field(alias="VideoEncoder", default=None)
+    video_decoder_is_hardware: bool | None = Field(alias="VideoDecoderIsHardware", default=None)
+    video_encoder_is_hardware: bool | None = Field(alias="VideoEncoderIsHardware", default=None)
 
     model_config = {"populate_by_name": True}
 
@@ -182,6 +188,8 @@ class EmbyUser(BaseModel):
 
     class Policy(BaseModel):
         is_administrator: bool = Field(alias="IsAdministrator", default=False)
+        # Bits per second for plays from outside, 0 or None without a limit. Only for admins.
+        remote_bitrate_limit: int | None = Field(alias="RemoteClientBitrateLimit", default=None)
         model_config = {"populate_by_name": True}
 
     policy: Policy | None = Field(alias="Policy", default=None)

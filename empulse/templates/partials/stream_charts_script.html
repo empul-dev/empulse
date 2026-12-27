@@ -1,0 +1,162 @@
+{# What the pages Graphs and Transcoding share: the look of the stream kinds, two charts and the export as PNG #}
+<script nonce="{{ csp_nonce }}">
+var gCharts = {};
+var C = window.empulseCharts;
+var F = window.empulseFormat;
+var soften = C.soften, tooltipConfig = C.tooltipConfig, baseOpts = C.baseOpts, barScales = C.barScales, legendOpts = C.legendOpts;
+
+// Unified palette — built around Emby green
+// Softer versions of the colours of data-kind in style.css
+var STREAM_COLORS = {
+    DirectPlay:     '#52b54b',
+    DirectStream:   '#4db6ac',
+    Transcode:      '#9e9e9e',
+    Remux:          '#64a5e8',
+    AudioTranscode: '#d4a76a',
+    VideoTranscode: '#e57373'
+};
+// From the cheapest to the most expensive, then plays of which Empulse does not know the kind
+var STREAM_KINDS = {{ stream_kinds.items() | list | tojson }}.concat([[null, 'Unknown']]);
+var STREAM_LABELS = Object.fromEntries(STREAM_KINDS);
+
+function streamColor(kind) { return STREAM_COLORS[kind] || '#546e7a'; }
+
+// One dataset per stream kind that occurs, with the plays of each key in the column *by*
+function streamDatasets(data, by, keys, radius) {
+    var plays = {}, found = {};
+    data.forEach(function(r) {
+        found[r.stream_kind] = true;
+        plays[r[by] + '|' + r.stream_kind] = r.plays;
+    });
+    return STREAM_KINDS.filter(function(entry) { return found[entry[0]]; }).map(function(entry) {
+        return {
+            label: entry[1],
+            data: keys.map(function(key) { return plays[key + '|' + entry[0]] || 0; }),
+            backgroundColor: soften(streamColor(entry[0])),
+            borderRadius: radius
+        };
+    });
+}
+
+function destroy(key) { if (gCharts[key]) { gCharts[key].destroy(); gCharts[key] = null; } }
+
+function loadStreamTypeByDate(days) {
+    var canvas = document.getElementById('g-stream-time');
+    if (!canvas) return;
+    fetch('/api/charts/plays-by-stream-type?days=' + days).then(function(r) { return r.json(); }).then(function(data) {
+        destroy('streamTime');
+        var dates = []; var dateSet = {};
+        data.forEach(function(r) { if (!dateSet[r.date]) { dateSet[r.date] = 1; dates.push(r.date); } });
+        dates.sort();
+
+        gCharts.streamTime = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: dates.map(function(dd) { return F.formatDateShort(dd); }),
+                datasets: streamDatasets(data, 'date', dates, 1)
+            },
+            options: baseOpts({
+                scales: barScales(true, 0),
+                plugins: {
+                    legend: legendOpts('top'),
+                    tooltip: Object.assign({}, tooltipConfig(), {
+                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.y; } }
+                    })
+                }
+            })
+        });
+    });
+}
+
+function loadTranscodeReasons(days) {
+    var canvas = document.getElementById('g-transcode-reasons');
+    if (!canvas) return;
+    fetch('/api/charts/transcode-reasons?days=' + days).then(function(r) { return r.json(); }).then(function(data) {
+        destroy('transcodeReasons');
+        if (!data.clients.length) return;
+        // None of the STREAM_COLORS
+        var REASON_PALETTE = ['#7e57c2', '#c0ca33', '#f8bbd0', '#8d6e63', '#b39ddb', '#ab47bc'];
+        var REASON_COLORS = { Other: '#78909c', Unknown: '#546e7a' };
+
+        gCharts.transcodeReasons = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: data.clients,
+                datasets: data.reasons.map(function(reason, i) {
+                    return {
+                        label: reason,
+                        data: data.counts[reason],
+                        backgroundColor: soften(REASON_COLORS[reason] || REASON_PALETTE[i % REASON_PALETTE.length]),
+                        borderRadius: 2
+                    };
+                })
+            },
+            options: baseOpts({
+                indexAxis: 'y',
+                scales: {
+                    x: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { precision: 0 } },
+                    y: { stacked: true, grid: { display: false }, ticks: { autoSkip: false } }  // every app has its name
+                },
+                plugins: {
+                    legend: legendOpts('top'),
+                    tooltip: Object.assign({}, tooltipConfig(), {
+                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.x; } }
+                    })
+                }
+            })
+        });
+    });
+}
+
+// Those that are on the page
+function loadStreamCharts(days) {
+    loadStreamTypeByDate(days);
+    loadTranscodeReasons(days);
+}
+
+// --- Chart export buttons ---
+function addExportButtons() {
+    setTimeout(function() {
+        document.querySelectorAll('.chart-card').forEach(function(card) {
+            if (card.querySelector('.chart-export-btn')) return;
+            var canvas = card.querySelector('canvas');
+            if (!canvas) return;
+            var header = card.querySelector('.chart-header');
+            if (!header) return;
+            var btn = document.createElement('button');
+            btn.className = 'chart-export-btn';
+            btn.title = 'Save as PNG';
+            var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('width', '14');
+            svg.setAttribute('height', '14');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2');
+            var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
+            var poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+            poly.setAttribute('points', '7 10 12 15 17 10');
+            var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', '12'); line.setAttribute('y1', '15');
+            line.setAttribute('x2', '12'); line.setAttribute('y2', '3');
+            svg.appendChild(path); svg.appendChild(poly); svg.appendChild(line);
+            btn.appendChild(svg);
+            btn.addEventListener('click', function() {
+                var chartKey = Object.keys(gCharts).find(function(k) {
+                    return gCharts[k] && gCharts[k].canvas === canvas;
+                });
+                var link = document.createElement('a');
+                link.download = canvas.id + '.png';
+                if (chartKey && gCharts[chartKey] && gCharts[chartKey].toBase64Image) {
+                    link.href = gCharts[chartKey].toBase64Image();
+                } else {
+                    link.href = canvas.toDataURL('image/png');
+                }
+                link.click();
+            });
+            header.appendChild(btn);
+        });
+    }, 500);
+}
+</script>

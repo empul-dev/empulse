@@ -6,11 +6,11 @@ Empulse is a playback dashboard for [Emby](https://emby.media), similar to Tautu
 
 ## Features
 
-- Active streams with player, progress and whether Emby transcodes
-- Playback history that you can search and filter by user, media type and play method
-- Graphs of when your server is busy, how many streams run at once and which players transcode
-- Why a stream was transcoded, as Emby reports it
-- Cleanup: the movies and series nobody has used for a long time, and how much space each takes
+- Active streams with player, progress and end time. If Emby transcodes, you see what it converts and why.
+- Playback history that you can search and filter by user, media type and what Emby converted
+- [Transcoding](#transcoding): which devices make your server convert video, why, and what you can check
+- Graphs of when your server is busy, how many streams run at once and what each player gets
+- [Cleanup](#cleanup): the movies and series nobody has used for a long time, and how much space each takes
 - [Several Emby servers](#several-emby-servers) in one dashboard
 - [Import of earlier plays](#import-earlier-plays) from the plugin Playback Reporting
 - Sign-in with the Emby account. Users who are not admins see only their own plays.
@@ -22,11 +22,23 @@ Open a play to see the device, IP address, watch time and pauses. If Emby transc
 
 ![Playback details for a sample stream](docs/images/history.png)
 
+## Transcoding
+
+Converting video is what keeps a server busy. This page lists the causes, the longest first: the device, the reason Emby gave and what the player got instead. If the reason has a clear cause, it also says what you can check, such as a bitrate limit or the subtitles. Only admins see it.
+
+![Devices for which Emby converts video, with the reason and the hours](docs/images/transcoding.png)
+
 ## Graphs
 
-See which players keep transcoding, and why.
+See when your server is busy, and which players and users get the original file.
 
-![Transcode reasons grouped by player](docs/images/graphs.png)
+![What Emby converted for each player](docs/images/graphs.png)
+
+## Cleanup
+
+Find what you can delete when the disk is full. Cleanup also counts what your users watched before you installed Empulse, as far as Emby knows it. Sort by size or last use, filter by library or type, and open a title in Emby to delete it there.
+
+![Movies and series that nobody has used for a year, with their size](docs/images/cleanup.png)
 
 ## Install
 
@@ -52,7 +64,7 @@ You need Docker and an API key from Emby. Create the key in Emby under "Settings
      empulse-data:
    ```
 
-2. Enter the API key and the address of your Emby server. Do not use `localhost`: inside the container, that is the container itself.
+2. Enter the API key and the address of your Emby server. Do not use `localhost`: inside the container, that is the container itself. If your browser opens Emby under a different address, add it as `EMBY_EXTERNAL_URL`, for example `https://emby.example.com`. Links to Emby then lead there.
 3. Run `docker compose up -d` and open `http://your-docker-host:8189`.
 4. Sign in with your Emby admin account. To let other users in, enable them under "Users".
 
@@ -106,7 +118,8 @@ Set these as environment variables, under `environment` in `docker-compose.yml` 
 |---|---|---|
 | `EMBY_URL` | `http://localhost:8096` | Address of your Emby server |
 | `EMBY_API_KEY` | none | API key from Emby |
-| `EMBY_URL_2`, `EMBY_API_KEY_2` | none | A second Emby server, then `_3` and so on |
+| `EMBY_EXTERNAL_URL` | `EMBY_URL` | Address under which your browser opens Emby, for example `https://emby.example.com`. Links to Emby lead there. |
+| `EMBY_URL_2`, `EMBY_API_KEY_2`, `EMBY_EXTERNAL_URL_2` | none | A second Emby server, then `_3` and so on |
 | `DB_PATH` | `empulse.db` in the project directory | Path of the database |
 | `POLL_INTERVAL` | `10` | Seconds between two requests for the active streams |
 | `AUTH_PASSWORD` | none | Password for an admin login that also works while Emby is down |

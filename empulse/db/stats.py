@@ -150,7 +150,8 @@ async def get_most_popular_movies(
 async def with_series_posters(
     db: aiosqlite.Connection, scope: PlayScope, rows, name: str, plays: PlayScope | None = None
 ) -> list[dict]:
-    """The rows, each with the series ID of its latest play as the poster, if there is one. Those they may open come first.
+    """The rows, each with the series ID of its latest play as the poster, or that of an episode if there is none.
+    Those they may open come first.
 
     *plays* are those of one person, if *scope* only says what whoever looks at it may open.
     Looked up here for the few rows shown, because a subquery would run for every series.
@@ -159,13 +160,13 @@ async def with_series_posters(
     result = [dict(r) for r in rows]
     for row in result:
         if not row[name]:
-            continue  # a movie
+            continue  # a movie, or an episode without a series
         where, params = _in_series(row[name])
         # The + keeps SQLite from walking every episode through the item_type index
         cursor = await db.execute(
-            f"""SELECT series_id FROM counted_plays
-                WHERE {where} AND +item_type = 'Episode' AND NULLIF(series_id, '') IS NOT NULL{plays.sql}
-                GROUP BY series_id ORDER BY MAX(started_at) DESC, series_id""",
+            f"""SELECT COALESCE(NULLIF(series_id, ''), item_id) as poster_id FROM counted_plays
+                WHERE {where} AND +item_type = 'Episode'{plays.sql}
+                GROUP BY 1 ORDER BY MAX(NULLIF(series_id, '') IS NOT NULL) DESC, MAX(started_at) DESC, poster_id""",
             [*params, *plays.params],
         )
         if found := [r[0] for r in await cursor.fetchall()]:
@@ -283,15 +284,16 @@ async def get_watched_item_keys(
 
 @cached
 async def get_most_active_platforms(
-    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
+    order = _safe_order(metric)
     cursor = await db.execute(
         f"""SELECT client, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY client
-           ORDER BY plays DESC, client LIMIT ?""",
+           ORDER BY {order} DESC, client LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
@@ -300,15 +302,16 @@ async def get_most_active_platforms(
 
 @cached
 async def get_most_active_libraries(
-    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5
+    db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 5, metric: str = "plays"
 ) -> list[dict]:
+    order = _safe_order(metric)
     cursor = await db.execute(
         f"""SELECT item_type, COUNT(*) as plays,
                   SUM(duration_seconds) as total_duration
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
            GROUP BY item_type
-           ORDER BY plays DESC, item_type LIMIT ?""",
+           ORDER BY {order} DESC, item_type LIMIT ?""",
         [*period.bounds, *scope.params, limit],
     )
     rows = await cursor.fetchall()
@@ -348,9 +351,9 @@ async def get_user_stats(db: aiosqlite.Connection, user_id: str) -> dict:
     cursor = await db.execute(
         f"""SELECT COUNT(*) as total_plays,
                   COALESCE(SUM(duration_seconds), 0) as total_duration,
-                  MAX(started_at) as last_play
+                  (SELECT MAX(started_at) FROM history WHERE TRUE{person_scope.sql}) as last_play
            FROM recorded_plays WHERE TRUE{person_scope.sql}""",
-        person_scope.params,
+        person_scope.params * 2,
     )
     row = await cursor.fetchone()
     return dict(row)
@@ -442,7 +445,8 @@ async def get_user_plays_by_type(
 ) -> list[dict]:
     person_scope = await get_person_scope(db, user_id)
     cursor = await db.execute(
-        f"""SELECT item_type, COUNT(*) as plays
+        f"""SELECT item_type, COUNT(*) as plays,
+                  SUM(duration_seconds) as total_duration
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{person_scope.sql}
            GROUP BY item_type ORDER BY plays DESC""",
@@ -467,8 +471,8 @@ async def get_user_most_watched(
                MAX(started_at) as last_play
            FROM counted_plays h
            WHERE h.started_at >= ? AND started_at < ?{person_scope.sql}
-           GROUP BY CASE WHEN h.item_type = 'Movie' THEN h.movie_key
-                         ELSE COALESCE(h.series_name, h.item_name) END
+           GROUP BY h.series_name, CASE WHEN h.item_type = 'Movie' THEN h.movie_key
+                                        WHEN h.series_name IS NULL THEN h.item_name END
            ORDER BY plays DESC, title, movie_key LIMIT ?""",
         [*period.bounds, *person_scope.params, limit],
     )
@@ -499,18 +503,18 @@ async def get_library_top_items(
 ) -> list[dict]:
     if item_type == "Episode":
         cursor = await db.execute(
-            f"""SELECT h.series_name as title,
+            f"""SELECT COALESCE(h.series_name, h.item_name) as title, h.series_name,
                       MIN(h.item_id) as poster_id,
                       COUNT(*) as plays,
                       SUM(duration_seconds) as total_duration,
                       COUNT(DISTINCT person) as users
                FROM counted_plays h
                WHERE h.item_type = ? AND h.started_at >= ? AND started_at < ?{scope.sql}
-               GROUP BY h.series_name
-               ORDER BY plays DESC, h.series_name LIMIT ?""",
+               GROUP BY h.series_name, CASE WHEN h.series_name IS NULL THEN h.item_name END
+               ORDER BY plays DESC, title, h.series_name LIMIT ?""",
             [item_type, *period.bounds, *scope.params, limit],
         )
-        return await with_series_posters(db, scope, await cursor.fetchall(), "title")
+        return await with_series_posters(db, scope, await cursor.fetchall(), "series_name")
     else:
         cursor = await db.execute(
             f"""SELECT item_name as title, link_id as poster_id, movie_key, item_id as played_id,
@@ -623,16 +627,16 @@ async def get_plays_by_stream_type(
     db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT local_date(started_at, ?) as date, play_method,
+        f"""SELECT local_date(started_at, ?) as date, stream_kind,
                   COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
-           GROUP BY date, play_method
+           GROUP BY date, stream_kind
            ORDER BY date""",
         [period.tz, *period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
-    return period.fill_days([dict(r) for r in rows], by="play_method", plays=0)
+    return period.fill_days([dict(r) for r in rows], by="stream_kind", plays=0)
 
 
 async def get_source_resolution_distribution(
@@ -662,10 +666,10 @@ async def get_source_resolution_distribution(
 
 async def get_transcode_ratio(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT play_method, COUNT(*) as plays
+        f"""SELECT stream_kind, COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql} AND play_method IS NOT NULL
-           GROUP BY play_method ORDER BY plays DESC""",
+           GROUP BY stream_kind ORDER BY plays DESC, stream_kind""",
         [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
@@ -686,7 +690,7 @@ async def get_transcode_reasons_by_client(
                            THEN stream_info -> '$.transcode.reasons' END AS reasons
                FROM recorded_plays
                WHERE started_at >= ? AND started_at < ?{scope.sql}
-                 AND play_method = 'Transcode' AND client IS NOT NULL
+                 AND stream_kind NOT IN ('DirectPlay', 'DirectStream') AND client IS NOT NULL
            ), top AS (
                SELECT client, COUNT(*) AS n FROM t
                GROUP BY client ORDER BY n DESC, client LIMIT ?
@@ -733,11 +737,11 @@ async def get_top_platforms_with_stream_type(
     db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT client, play_method, COUNT(*) as plays
+        f"""SELECT client, stream_kind, COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql} AND client IS NOT NULL
-           GROUP BY client, play_method
-           ORDER BY plays DESC""",
+           GROUP BY client, stream_kind
+           ORDER BY plays DESC, client, stream_kind""",
         [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
@@ -748,11 +752,11 @@ async def get_top_users_with_stream_type(
     db: aiosqlite.Connection, scope: PlayScope, period: Period, limit: int = 10
 ) -> list[dict]:
     cursor = await db.execute(
-        f"""SELECT person as user_id, user_name, play_method, COUNT(*) as plays
+        f"""SELECT person as user_id, user_name, stream_kind, COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
-           GROUP BY person, play_method
-           ORDER BY plays DESC, user_id, play_method""",
+           GROUP BY person, stream_kind
+           ORDER BY plays DESC, user_id, stream_kind""",
         [*period.bounds, *scope.params],
     )
     rows = await cursor.fetchall()
@@ -876,14 +880,14 @@ async def get_watch_heatmap(db: aiosqlite.Connection, scope: PlayScope, period: 
 async def get_concurrent_streams(
     db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
-    """Peak simultaneous streams per local day, and how many of those were transcodes.
+    """Peak simultaneous streams per local day, and how many of those were video transcodes.
 
     Sweep line over start/stop events; a stream spanning midnight counts toward each
     local day it overlaps. A stop at the same instant as a start is not concurrent.
     """
     start, end = period.bounds
     cursor = await db.execute(
-        f"""SELECT started_at, stopped_at, play_method = 'Transcode' as transcode
+        f"""SELECT started_at, stopped_at, stream_kind = 'VideoTranscode' as video_transcode
            FROM recorded_plays
            WHERE started_at < ? AND stopped_at > ?{scope.sql}""",
         [end, start, *scope.params],
@@ -891,27 +895,27 @@ async def get_concurrent_streams(
     # Event order at equal instants: stop (0), day boundary (1), start (2).
     events = []
     for r in await cursor.fetchall():
-        tc = 1 if r["transcode"] else 0
-        events.append((_local(r["started_at"], period.tz), 2, tc))
-        events.append((_local(r["stopped_at"], period.tz), 0, tc))
+        video = 1 if r["video_transcode"] else 0
+        events.append((_local(r["started_at"], period.tz), 2, video))
+        events.append((_local(r["stopped_at"], period.tz), 0, video))
     for day in period.day_keys():
         midnight = datetime.combine(date.fromisoformat(day), time.min, _zone(period.tz))
         events.append((midnight, 1, 0))
     events.sort(key=lambda e: (e[0], e[1]))
 
     peaks: dict[str, dict] = {}
-    active = active_tc = 0
-    for at, kind, tc in events:
+    active = active_video = 0
+    for at, kind, video in events:
         if kind == 0:
             active -= 1
-            active_tc -= tc
+            active_video -= video
             continue
         if kind == 2:
             active += 1
-            active_tc += tc
+            active_video += video
         day = at.date().isoformat()
         best = peaks.get(day)
-        # Among equal peaks, report the moment with the most transcodes.
-        if best is None or (active, active_tc) > (best["peak"], best["peak_transcode"]):
-            peaks[day] = {"date": day, "peak": active, "peak_transcode": active_tc}
-    return period.fill_days(list(peaks.values()), peak=0, peak_transcode=0)
+        # Among equal peaks, report the moment with the most video transcodes.
+        if best is None or (active, active_video) > (best["peak"], best["peak_video_transcode"]):
+            peaks[day] = {"date": day, "peak": active, "peak_video_transcode": active_video}
+    return period.fill_days(list(peaks.values()), peak=0, peak_video_transcode=0)

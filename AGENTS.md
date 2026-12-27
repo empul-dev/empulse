@@ -23,7 +23,9 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 - If `AGENTS.local.md` exists in the main checkout (first line of `git worktree list`), read it too. It holds local instructions and is not part of the repository.
 - Before you write a statistics query or review a change, read `CODING_STANDARDS.md`.
 - `GLOSSARY.md` defines the terms, `docs/adr/` the decisions behind the data model.
-- After changing queries, caching or middleware, compare with `origin/main` under load: `tools/bench/README.md`. The test suite has missed a deadlock that this found.
+- After changing queries, caching or middleware, compare with `origin/main` under load: `tools/bench/README.md`. Pass the changed endpoints. The test suite has missed a deadlock that this found.
+- After changing how a page looks, look at it with `tools/screenshots/look.py`: it starts a demo and takes pictures in both themes, on desktop and phone.
+- After changing scripts or filters of a page, run `tests/test_browser.py` with Playwright (command in the file). `make test` skips it.
 - To publish a version, follow `docs/releasing.md`.
 
 ## Architecture
@@ -44,9 +46,9 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 
 **Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, persons, libraries, movies, servers, stats).
 
-**Auth:** `web/auth.py` — `AuthMiddleware` with HMAC-signed session tokens, rate limiting (5/5min per IP, and a lock per server and name), CSRF origin checks, role-based access (admin/viewer). Viewers read only their own plays: `get_scope` in `web/deps.py`, tested for every route in `tests/test_own_data_only.py`. If an admin has linked them to other users, those are their own too: `PlayScope.user_ids` holds all users of the person and is looked up with every request (`tests/test_linked_users_access.py`). A user who is not in Emby any more opens no server (`PlayScope.gone_ids`), but their plays stay. Of other servers than their own they get nothing: `PlayScope.may_see` tells by the prefix of an ID, and `require_visible` refuses before any cache is asked (`tests/test_access_per_server.py`). The server chosen in the navigation is a cookie that `get_scope` puts into the scope as `PlayScope.server`; it narrows queries but says nothing about access (`tests/test_choose_server.py`). `get_full_scope` ignores it. Of the Emby users, only admins of the first server are admins.
+**Auth:** `web/auth.py` — sessions, rate limits, CSRF, roles (admin/viewer). Viewers read only their own plays, through `get_scope` in `web/deps.py`. Before you change login, roles or who may see what, or add a route, read `docs/access.md`.
 
-**Config:** `config.py` — pydantic-settings loading from env vars / `.env`. Key vars: `EMBY_URL`, `EMBY_API_KEY` (further servers with `_2`, `_3`), `AUTH_PASSWORD`, `SECRET_KEY`, `POLL_INTERVAL`, `DB_PATH`.
+**Config:** `config.py` — pydantic-settings loading from env vars / `.env`. Key vars: `EMBY_URL`, `EMBY_API_KEY`, `EMBY_EXTERNAL_URL` (further servers with `_2`, `_3`), `AUTH_PASSWORD`, `SECRET_KEY`, `POLL_INTERVAL`, `DB_PATH`.
 
 ### Frontend (Jinja2 / htmx / vanilla JS)
 
@@ -78,6 +80,8 @@ Three patterns:
 | `empulse/web/websocket.py` | Browser WebSocket manager |
 | `empulse/activity/processor.py` | State transition detection |
 | `empulse/play_scope.py` | Whose plays someone may see, and what of which servers; every statistics query takes it |
+| `empulse/stream_kind.py` | What Emby did to a stream (video or audio transcode, remux, direct). The only rule for it; the history stores the result as `stream_kind` |
+| `empulse/transcode_causes.py` | Page "Transcoding": groups video transcodes into causes, with the facts and the steps to check of each. `db/transcoding.py` has the query, `web/transcoding.py` the page |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
 | `empulse/cleanup.py` | Cleanup: since when nobody has used a title, and its size. `emby/storage.py` loads both from Emby, `web/cleanup.py` has the page |
 | `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |
@@ -94,6 +98,7 @@ Three patterns:
 | `empulse/db/review.py` | Year in review: queries |
 | `empulse/static/js/app.js` | Client-side JS of every page |
 | `empulse/static/js/review-*.js` | Year in review: `film` (scenes), `gl`, `audio`, `video` (file export), `copy` (texts), `player`, `page` and `batch` (the two pages) |
+| `empulse/templates/partials/stream_charts*.html` | The two charts that admins see on "Transcoding" and everyone else in Graphs, and the colours of the stream kinds |
 | `empulse/templates/base.html` | Base layout template |
 | `pyproject.toml` | Dependencies, Ruff and pytest config |
 

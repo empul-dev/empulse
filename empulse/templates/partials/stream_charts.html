@@ -1,0 +1,24 @@
+{# Charts of the page Transcoding, which users who are not admins have in Graphs. stream_charts_script.html fills them #}
+{% macro stream_type_by_date() %}
+<div class="charts-grid">
+    <div class="chart-card wide">
+        <div class="chart-header">
+            <span class="chart-title">Stream Type by Date</span>
+            <span class="chart-desc">Plays per day by what Emby converted. A remux only changes the container.</span>
+        </div>
+        <div class="chart-body chart-body-tall"><canvas id="g-stream-time" role="img" aria-label="Stream Type by Date chart"></canvas></div>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro transcode_reasons_by_client() %}
+<div class="charts-grid">
+    <div class="chart-card wide">
+        <div class="chart-header">
+            <span class="chart-title">Transcode Reasons by Client</span>
+            <span class="chart-desc">Why each client transcodes — one segment per Emby transcode reason.</span>
+        </div>
+        <div class="chart-body chart-body-med"><canvas id="g-transcode-reasons" role="img" aria-label="Transcode Reasons by Client chart"></canvas></div>
+    </div>
+</div>
+{% endmacro %}

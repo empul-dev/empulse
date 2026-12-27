@@ -78,8 +78,10 @@ QUERY_VALUES = {
     "sort_by": [None, "user"],
     "sort_order": [None, "asc"],
     "sort": [None, "year_desc"],
+    "kind": [None, "Movie"],
     "item_type": [None, "Movie"],
     "play_method": [None, "Transcode"],
+    "stream_kind": [None, "Remux"],
     "library_id": [None, "lib"],
     "unused_for": [None, "60"],
     "plays": [None, "never"],
@@ -286,9 +288,9 @@ async def test_a_normal_user_can_change_nothing(client, alice):  # noqa: F811
 async def test_what_is_only_for_admins(client, alice):  # noqa: F811
     await add_bob(client)
     refused = ["/cleanup", "/api/cleanup-table", "/users", "/users/bob-id", "/api/charts/top-users", "/api/charts/top-users-stream-type",
-               "/api/img/user/bob-id"]
+               "/transcoding", "/api/transcode-causes", "/api/img/user/bob-id"]
     texts = {
-        "/": ['href="/users"', 'href="/cleanup"'],
+        "/": ['href="/users"', 'href="/cleanup"', 'href="/transcoding"'],
         "/history": ['<select name="user_id"'],
         "/graphs": ["g-top-users", "g-user-stream", "Unique Users"],
         "/api/stats-cards": ["Most Active Users", "Most Popular Movies", "Most Popular TV Shows"],
