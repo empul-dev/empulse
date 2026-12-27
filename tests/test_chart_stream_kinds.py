@@ -17,18 +17,19 @@ PLAYS = [
     (play("Transcode"), "Emby for iOS"),
     (play("DirectStream"), "Emby for iOS"),
     (play("DirectPlay"), "Emby for iOS"),
+    (play("Something new"), "Emby for iOS"),
 ]
 KINDS = {
-    "VideoTranscode": 1, "AudioTranscode": 2, "Remux": 1, "Transcode": 1, "DirectStream": 1, "DirectPlay": 1,
+    "VideoTranscode": 1, "AudioTranscode": 2, "Remux": 1, "Transcode": 1, "DirectStream": 1, "DirectPlay": 1, None: 1,
 }
 
 
-async def record(db, data, client_name="Emby Web", hours_ago=2, **more):
-    started = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=hours_ago)
+async def record(db, data, client_name):
+    started = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=2)
     await history_db.insert_history(db, {
         **data, "session_key": f"{client_name}{started}", "user_id": "u1", "user_name": "Ann", "client": client_name,
         "item_id": "i1", "item_name": "Film", "duration_seconds": 3600,
-        "started_at": started.isoformat(), "stopped_at": (started + timedelta(hours=1)).isoformat(), **more,
+        "started_at": started.isoformat(), "stopped_at": (started + timedelta(hours=1)).isoformat(),
     })
 
 

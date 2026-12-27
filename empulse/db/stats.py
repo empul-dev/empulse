@@ -668,7 +668,7 @@ async def get_transcode_ratio(db: aiosqlite.Connection, scope: PlayScope, period
     cursor = await db.execute(
         f"""SELECT stream_kind, COUNT(*) as plays
            FROM recorded_plays
-           WHERE started_at >= ? AND started_at < ?{scope.sql} AND stream_kind IS NOT NULL
+           WHERE started_at >= ? AND started_at < ?{scope.sql} AND play_method IS NOT NULL
            GROUP BY stream_kind ORDER BY plays DESC, stream_kind""",
         [*period.bounds, *scope.params],
     )
