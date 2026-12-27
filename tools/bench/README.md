@@ -5,9 +5,10 @@ Runs an earlier version and the current checkout side by side against a simulate
 ```bash
 tools/bench/run.sh /path/to/a/copy/of/empulse.db              # against origin/main
 tools/bench/run.sh /path/to/a/copy/of/empulse.db v0.2.25 100000
+tools/bench/run.sh empulse.db origin/main 100000 '/api/charts/plays-by-type?days=365'
 ```
 
-The database is only read. The second argument is the version to compare with, the third the number of plays to build from the database (default 100,000). The run takes less than a minute; everything it creates is in `build/bench/` and gets replaced by the next run. That directory holds a copy of real playback data, so delete it when you are done.
+The database is only read. The second argument is the version to compare with, the third the number of plays to build from the database (default 100,000). Paths after it are also asked under load: name the endpoints whose queries you changed. The run takes less than a minute; everything it creates is in `build/bench/` and gets replaced by the next run. That directory holds a copy of real playback data, so delete it when you are done.
 
 | File | Purpose |
 |---|---|
