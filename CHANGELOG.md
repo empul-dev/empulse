@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Dashboard: the cards of the active streams show resolution, codec and bitrate, and when the stream ends. For a transcode they also show what the player gets instead and why Emby transcodes, which was only in the history before.
+- History: for a file with several audio tracks, the details show the track that was played. Before, it was always the first one. Plays that are already recorded stay as they are.
 
 ## 0.2.27
 

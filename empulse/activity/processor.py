@@ -35,8 +35,9 @@ class ActivityProcessor:
         info = {}
 
         if item:
-            # Source video stream
-            for ms in item.media_streams:
+            # The audio track that is played first, so that it is the one that counts
+            played = s.play_state.audio_stream_index if s.play_state else None
+            for ms in sorted(item.media_streams, key=lambda ms: played is None or ms.index != played):
                 if ms.type == "Video" and "video" not in info:
                     framerate = ms.real_frame_rate or ms.average_frame_rate
                     info["video"] = {

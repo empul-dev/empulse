@@ -3,6 +3,7 @@
 import re
 from datetime import datetime, timedelta, timezone
 
+import pytest
 import pytest_asyncio
 
 from empulse.activity.processor import ActivityProcessor
@@ -102,3 +103,48 @@ async def test_a_paused_stream_has_no_end(cards):
 
 async def test_a_stream_of_unknown_length_has_no_end(cards):
     assert "Ends at" not in await cards(item={"RunTimeTicks": None})
+
+
+async def test_the_sound_is_the_track_that_is_played(cards):
+    text = await cards(
+        item={"MediaStreams": [
+            {**UHD, "Index": 0}, {"Type": "Audio", "Codec": "truehd", "Channels": 8, "BitRate": 4_000_000, "Index": 1},
+            {**SURROUND, "Index": 2},
+        ]},
+        state={"PlayMethod": "Transcode", "AudioStreamIndex": 2},
+        transcoding={"AudioCodec": "aac", "AudioChannels": 2, "IsVideoDirect": True, "IsAudioDirect": False},
+    )
+    assert "EAC3 5.1 → AAC Stereo" in text and "TRUEHD" not in text
+    assert "4K HEVC · 18.6 Mbps" in text
+
+
+async def test_the_bitrate_of_the_sound_is_not_given_for_the_whole_file(cards):
+    text = await cards(item={"MediaStreams": [{**UHD, "BitRate": None}, SURROUND]})
+    assert "4K HEVC" in text and "bps" not in text
+
+
+async def test_what_emby_does_not_call_converted_has_no_arrow(cards):
+    text = await cards(state={"PlayMethod": "Transcode"}, transcoding={
+        "VideoCodec": "h264", "AudioCodec": "aac", "Bitrate": 8_000_000, "AudioChannels": 2, "IsAudioDirect": False})
+    assert "4K HEVC · 8 Mbps" in text and "EAC3 5.1 → AAC Stereo" in text
+
+
+async def test_no_end_in_the_past_while_emby_is_unreachable(cards, client):  # noqa: F811
+    await cards(state={"PositionTicks": 118 * MINUTE})
+    [session] = client._transport.app.state.state_tracker.get_all_sessions()
+    session["updated_at"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    assert "Ends at" not in (await client.get("/api/now-playing")).text
+
+
+@pytest.mark.parametrize("width, height, label", [
+    (3632, 1632, "4K"), (1080, 1920, "1080p"), (1920, 800, "1080p"), (1440, 1080, "1080p"), (720, 576, "576p"),
+])
+async def test_names_the_resolution(cards, width, height, label):
+    text = await cards(item={"MediaStreams": [{**UHD, "Width": width, "Height": height}]})
+    assert f" {label} HEVC" in text
+
+
+async def test_a_target_without_height_does_not_get_that_of_the_file(cards):
+    text = await cards(state={"PlayMethod": "Transcode"}, transcoding={
+        "VideoCodec": "h264", "Width": 1280, "IsVideoDirect": False, "IsAudioDirect": True})
+    assert "4K HEVC → 720p H264" in text

@@ -250,11 +250,13 @@ def derive_transcode_summary(info: dict) -> list[dict]:
 def _resolution(width: int | None, height: int | None) -> str:
     """Wide formats are cut at the top and bottom, so a 4K movie can have a height of 1600."""
     width, height = width or 0, height or 0
+    if height > width > 0:  # filmed upright
+        width, height = height, width
     for label, full_width, full_height in (
         ("4K", 3840, 2160), ("1440p", 2560, 1440), ("1080p", 1920, 1080), ("720p", 1280, 720),
     ):
-        # Some files are a few pixels smaller than their format
-        if width >= full_width * 0.95 or height >= full_height * 0.95:
+        # Black bars are often cut off at the sides too
+        if width >= full_width * 0.9 or height >= full_height * 0.9:
             return label
     return f"{height}p" if height else ""
 
@@ -268,8 +270,8 @@ def _channels(count: int | None) -> str:
 def _bitrate(bits_per_second: int | None) -> str:
     if not bits_per_second:
         return ""
-    if bits_per_second < 1_000_000:
-        return f"{round(bits_per_second / 1000)} kbps"
+    if (kbps := round(bits_per_second / 1000)) < 1000:
+        return f"{kbps} kbps"
     return f"{bits_per_second / 1_000_000:.1f}".removesuffix(".0") + " Mbps"
 
 
@@ -277,7 +279,7 @@ def _join(separator: str, *parts: str | None) -> str:
     return separator.join(filter(None, parts))
 
 
-def _change(source: str, target: str) -> str:
+def _arrow(source: str, target: str) -> str:
     return source if source == target else _join(" → ", source, target)
 
 
@@ -290,26 +292,27 @@ def describe_stream(info: dict, play_method: str | None) -> dict:
     audio = info.get("audio") or {}
     # Emby sends these details while it still calls the stream "DirectPlay"
     tc = (info.get("transcode") or {}) if play_method != "DirectPlay" else {}
-    converts_video = bool(tc) and not tc.get("is_video_direct")
-    converts_audio = bool(tc) and not tc.get("is_audio_direct")
+    converts_video = tc.get("is_video_direct") is False
+    converts_audio = tc.get("is_audio_direct") is False
 
     picture = _join(" ", _resolution(video.get("width"), video.get("height")), video.get("codec"))
     if video and converts_video:
-        picture = _change(picture, _join(
-            " ",
-            _resolution(tc.get("width") or video.get("width"), tc.get("height") or video.get("height")),
-            tc.get("video_codec") or video.get("codec"),
+        size = tc if tc.get("width") or tc.get("height") else video
+        picture = _arrow(picture, _join(
+            " ", _resolution(size.get("width"), size.get("height")), tc.get("video_codec") or video.get("codec"),
         ))
     sound = file_sound = _join(" ", audio.get("codec"), _channels(audio.get("channels")))
     if audio and converts_audio:
-        sound = _change(sound, _join(
+        sound = _arrow(sound, _join(
             " ", tc.get("audio_codec") or audio.get("codec"), _channels(tc.get("audio_channels") or audio.get("channels")),
         ))
 
-    file_bitrate = _bitrate((info.get("media") or {}).get("bitrate"))
+    # The recorded sum leaves out what Emby does not know, which could be the picture
+    main, converts_main = (video, converts_video) if video else (audio, converts_audio)
+    file_bitrate = _bitrate((info.get("media") or {}).get("bitrate")) if main.get("bitrate") else ""
     bitrate = _bitrate(tc.get("bitrate")) or file_bitrate
-    if converts_video if video else converts_audio:
-        bitrate = _change(file_bitrate, bitrate)
+    if converts_main:
+        bitrate = _arrow(file_bitrate, bitrate)
 
     lines = [_join(" · ", picture if video else sound, bitrate)]
     if video and sound != file_sound:
