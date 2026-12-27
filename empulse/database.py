@@ -297,8 +297,8 @@ class SharedConnection(sqlite3.Connection):
         except sqlite3.OperationalError as error:
             # The low byte is the kind of error, the rest says why.
             if error.sqlite_errorcode & 0xFF == sqlite3.SQLITE_BUSY:
-                # Whoever has written before holds the lock and cannot get this error, so there is
-                # nothing to save or lose. A rollback could disturb queries that are still being read.
+                # In WAL mode, a transaction that has written holds the lock and cannot get this error,
+                # so there is nothing to save or lose. Not a rollback, see db/cached.py.
                 self.commit()
             raise
 
