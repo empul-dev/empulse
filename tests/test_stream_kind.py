@@ -245,3 +245,22 @@ async def test_card_says_the_kind(client, db, sample_emby_session_data, method, 
     await ActivityProcessor(state, lambda: db).process_sessions([sighting(sample_emby_session_data, method, direct)])
     page = (await client.get("/api/now-playing")).text
     assert re.findall(r'class="play-method"[^>]*>\s*([^<]+?)\s*<', page) == [label]
+
+
+@pytest.mark.parametrize("data, seconds, kind", [
+    (play("DirectPlay", *AUDIO), 3600, "AudioTranscode"),
+    (play("DirectPlay", *REMUX), 3600, "Remux"),
+    (play("DirectPlay", *AUDIO), 59, "DirectPlay"),  # can have ended before Emby corrected it
+    (play("DirectPlay"), 3600, "DirectPlay"),
+    (play("DirectPlay", decisions=("Direct Stream", "Transcode")), 3600, "DirectPlay"),  # only at the start
+])
+async def test_migration_corrects_what_was_only_called_direct_play_at_the_start(db, data, seconds, kind):
+    """Until 0.2.26, the play method stayed that of the first sighting."""
+    from empulse.database import _migrate
+    await history_db.insert_history(db, {
+        **data, "duration_seconds": seconds, "session_key": "s", "started_at": "2026-01-01", "stopped_at": "2026-01-01",
+    })
+    await db.execute("UPDATE history SET stream_kind = NULL")
+    await _migrate(db)
+    [row] = await history_db.get_history(db, EVERYONE)
+    assert (row["stream_kind"], row["play_method"]) == (kind, "DirectPlay")

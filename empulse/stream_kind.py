@@ -50,6 +50,18 @@ def stream_kind(play: Mapping[str, str | None]) -> str | None:
     return "Remux" if True in is_direct.values() else "Transcode"
 
 
+def earlier_stream_kind(play: Mapping) -> str | None:
+    """Of a play that was recorded without its kind, from its KIND_COLUMNS and duration_seconds.
+
+    Until 0.2.26, the play method stayed that of the first sighting, when Emby can call any stream
+    "DirectPlay". It corrects that within seconds. If a longer play still had details of a conversion
+    when it was last seen, it was one."""
+    is_mistaken = (
+        play["play_method"] == "DirectPlay" and (play["duration_seconds"] or 0) >= 60 and _details(play["stream_info"])
+    )
+    return stream_kind({**play, "play_method": "Transcode"} if is_mistaken else play)
+
+
 def cost(kind: str | None) -> int:
     """The higher, the more expensive. -1 if it is unknown."""
     return list(STREAM_KINDS).index(kind) if kind in STREAM_KINDS else -1
