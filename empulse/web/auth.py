@@ -213,6 +213,8 @@ ADMIN_PREFIXES = (
     "/api/update-check",
     "/api/play-time",
     "/reviews",
+    "/cleanup",
+    "/api/cleanup",
     "/api/charts/top-users",
 )
 ADMIN_PAGES = ("/users",)  # only this path: below it are the pages of each user

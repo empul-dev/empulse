@@ -64,6 +64,10 @@ _Avoid_: old play, external play
 The start of the earliest play Empulse recorded itself, also if that play was deleted. Only what was played before it is imported, so no play is counted twice.
 _Avoid_: cutoff, import date
 
+**Unused since**:
+The date from which nobody has used a movie or series, by which "Cleanup" filters. It is the last play by any user, also a short one, an imported one, or one by a removed user. What Emby knows counts too, for every user and also for titles that were only started; of two dates, the later one applies. A title that is playing right now was just used. Without any play, it is when the title was added: for a movie the newest version, for a series the newest episode. If a title was played but nobody knows when, it is unknown. A series has one date for all its seasons. With all servers shown, a play on any of them counts for the title; with a chosen server, only that server's plays and files do.
+_Avoid_: unwatched since (a play that was stopped early counts), last watched
+
 ## Users
 
 **User**:

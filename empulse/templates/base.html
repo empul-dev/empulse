@@ -43,9 +43,11 @@
             <li><a href="/users/{{ current_user.user_id | urlencode }}" {% if active == 'users' %}class="active"{% endif %}>My Stats</a></li>
             {% endif %}
             <li><a href="/libraries" {% if active == 'libraries' %}class="active"{% endif %}>Libraries</a></li>
-            <li><a href="/unwatched" {% if active == 'unwatched' %}class="active"{% endif %}>Unwatched</a></li>
             {% if not current_user or current_user.role == 'admin' %}
+            <li><a href="/cleanup" {% if active == 'cleanup' %}class="active"{% endif %}>Cleanup</a></li>
             <li><a href="/settings" {% if active == 'settings' %}class="active"{% endif %}>Settings{% if update_available %}<span class="nav-badge" title="Update available"></span>{% endif %}</a></li>
+            {% else %}
+            <li><a href="/unwatched" {% if active == 'unwatched' %}class="active"{% endif %}>Unwatched</a></li>
             {% endif %}
             {% if current_user %}
             <li>

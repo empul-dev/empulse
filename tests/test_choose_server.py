@@ -15,7 +15,7 @@ from tests.test_same_title import identified, movie, series
 from tests.test_server_outages import cinemas, start, streaming, synced, until  # noqa: F401
 
 SELECTOR = re.compile(r'<select name="(\w+)" class="filter-select" aria-label="Server".*?</select>', re.S)
-PAGES = "/", "/history", "/graphs", "/users", "/libraries", "/libraries/Movie", "/unwatched"
+PAGES = "/", "/history", "/graphs", "/users", "/libraries", "/libraries/Movie", "/cleanup"
 SINGLE_PAGES = "/settings", "/users/ann", "/users/ann/review", "/reviews", "/item/42", "/item/60?type=series&name=Show"
 # These always tell about everything, or about the one thing in their address
 NOT_NARROWED = (
@@ -176,12 +176,12 @@ async def test_libraries_and_users_name_their_server(two):  # noqa: F811
             return re.findall(r"<h3[^>]*>([^<]+)</h3>", page)
 
         assert headings((await admin.get("/libraries")).text) == ["Cinema North", "Cinema South"]
-        assert '<optgroup label="Cinema South">' in (await admin.get("/unwatched")).text
+        assert '<optgroup label="Cinema South">' in (await admin.get("/cleanup")).text
         users = (await admin.get("/users")).text
         assert "<th>Server</th>" in users and "<td>Cinema South</td>" in users
         await choose(admin, "Cinema South")
         assert headings((await admin.get("/libraries")).text) == []
-        assert "<optgroup" not in (await admin.get("/unwatched")).text
+        assert "<optgroup" not in (await admin.get("/cleanup")).text
         assert "<th>Server</th>" not in (await admin.get("/users")).text
 
 

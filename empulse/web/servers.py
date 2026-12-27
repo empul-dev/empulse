@@ -5,7 +5,7 @@ from fastapi import Request
 from empulse import database
 from empulse.connections import Connections
 from empulse.db import servers as servers_db
-from empulse.emby.client import EmbyClient
+from empulse.emby.client import NOT_ASKED, EmbyClient
 from empulse.play_scope import PlayScope
 
 SERVER_COOKIE = "empulse_server"  # the number of the chosen server
@@ -50,6 +50,24 @@ def client_for_server(request: Request, number: int | None) -> EmbyClient | None
 
 def may_see_server(scope: PlayScope, client: EmbyClient) -> bool:
     return scope.is_everyone or any(client.owns(user_id) for user_id in scope.present_ids)
+
+
+async def servers_to_ask(request: Request, scope: PlayScope) -> tuple[dict[int | None, EmbyClient], dict[str, str]]:
+    """The connected servers a page is about, by number, and by name why the others are not connected."""
+    servers = _by_number(request)
+    if not has_several_servers(request):
+        return servers, {}
+    connections = connections_of(request)
+    if scope.server in servers:
+        return {scope.server: servers[scope.server]}, {}
+    missing = {
+        status.name or status.address: status.problem or NOT_ASKED for status in await connections.status()
+        if status.position is not None and connections.clients[status.position] not in servers.values()
+    }
+    if scope.server is not None:
+        name = connections.names[scope.server]
+        return {}, {name: missing.get(name, NOT_ASKED)}
+    return servers, missing
 
 
 async def choosable_servers(request: Request, scope: PlayScope) -> dict[int, str]:

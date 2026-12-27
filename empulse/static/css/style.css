@@ -2528,6 +2528,64 @@ input[readonly] {
     min-width: 160px;
 }
 
+/* === Cleanup === */
+@media (min-width: 769px) {
+    #cleanup-filters .search-input {
+        flex: 1 1 200px;
+        width: auto;
+    }
+
+    #cleanup-filters .filter-select {
+        width: auto;
+    }
+}
+
+.cleanup-unused-for {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.82em;
+    white-space: nowrap;
+}
+
+.cleanup-unused-for .filter-select {
+    font-size: 1em !important;
+}
+
+.cleanup-year,
+.cleanup-server {
+    color: var(--text-secondary);
+    font-size: 0.9em;
+}
+
+.cleanup-size {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.cleanup-server {
+    margin-right: 0.5rem;
+}
+
+@media (max-width: 768px) {
+    .cleanup-table th,
+    .cleanup-table td {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+
+    .cleanup-table .cleanup-type {
+        display: none;
+    }
+
+    .cleanup-server {
+        display: block;
+        margin-right: 0;
+    }
+}
+
 /* === Library Detail === */
 .library-stats-grid {
     display: grid;
