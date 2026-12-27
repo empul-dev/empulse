@@ -74,7 +74,17 @@ def take_history(page: Page, base_url: str) -> None:
     page.locator(".history-row", has=page.locator(".pm-dot.transcode")).nth(1).locator(".col-expand").click()  # the first one is still running
     page.locator(".detail-stream-tbl").wait_for()
     page.wait_for_timeout(1500)  # the poster
-    page.screenshot(path=PICTURES / "history.png")
+    # How many plays are above it depends on the time of day
+    details = page.locator(".detail-stream-tbl").bounding_box()
+    page.screenshot(path=PICTURES / "history.png", full_page=True,
+                    clip={"x": 0, "y": 0, "width": 1440, "height": details["y"] + 100})
+
+
+def take_cleanup(page: Page, base_url: str) -> None:
+    """The largest titles that nobody has used for a year."""
+    page.goto(f"{base_url}/cleanup", wait_until="networkidle")
+    page.locator(".cleanup-table").wait_for()
+    page.screenshot(path=PICTURES / "cleanup.png", clip={"x": 0, "y": 0, "width": 1440, "height": 611})
 
 
 def take_import(page: Page, base_url: str) -> None:
@@ -159,6 +169,7 @@ def main() -> None:
             take(page, base_url, "/", "dashboard")
             take(page, base_url, "/graphs", "graphs", scroll_to="Platform Stream Decisions")
             take_history(page, base_url)
+            take_cleanup(page, base_url)
             take_review(page, base_url)
         finally:
             for server in servers:

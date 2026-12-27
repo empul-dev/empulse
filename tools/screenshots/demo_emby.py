@@ -34,8 +34,22 @@ CATALOG = [
     for i, (key, (name, kind, year, minutes, _)) in enumerate(reversed(TITLES.items()))
 ] + [
     {"Id": str(300 + i), "Name": name, "Type": kind, "ProductionYear": year, "Overview": overview,
-     "DateCreated": added(40 + i * 23), "PremiereDate": f"{year}-{1 + i * 5 % 12:02d}-{3 + i:02d}T00:00:00Z"}
+     "DateCreated": added(380 + i * 83), "PremiereDate": f"{year}-{1 + i * 5 % 12:02d}-{3 + i:02d}T00:00:00Z"}
     for i, (name, kind, year, overview) in enumerate(UNPLAYED)
+]
+for i, item in enumerate(CATALOG):
+    if item["Type"] == "Movie":
+        item["Path"] = f"/movies/{item['Id']}.mkv"
+        item["Size"] = (6 + i * 17 % 53) * 10**9
+EPISODES = [  # one file per series is enough for its size
+    {"Id": f"9{item['Id']}", "Name": "Episode 1", "Type": "Episode", "SeriesId": item["Id"], "SeriesName": item["Name"],
+     "DateCreated": item["DateCreated"], "Path": f"/series/{item['Id']}.mkv", "Size": (35 + i * 29 % 140) * 10**9}
+    for i, item in enumerate(CATALOG) if item["Type"] == "Series"
+]
+# Played before Empulse was installed
+USED = [
+    {**item, "UserData": {"Played": True, "LastPlayedDate": added(420 + i * 57)}}
+    for i, item in enumerate(item for item in CATALOG if item["Id"] in ("302", "308", "313"))
 ]
 
 
@@ -107,6 +121,11 @@ async def answer(path: str, request: Request) -> Response:
     if path == "Library/VirtualFolders":
         return JSONResponse([{"Id": "1", "Name": "Movies", "CollectionType": "movies"},
                              {"Id": "2", "Name": "Series", "CollectionType": "tvshows"}])
+    if path.startswith("Users/") and path.endswith("/Items"):
+        used = USED if path == "Users/u0/Items" else []
+        return JSONResponse({"Items": used, "TotalRecordCount": len(used)})
+    if path == "Items" and query.get("IncludeItemTypes") == "Episode" and "Size" in query.get("Fields", ""):
+        return JSONResponse({"Items": EPISODES, "TotalRecordCount": len(EPISODES)})
     if path == "Items":
         types = (query.get("IncludeItemTypes") or "Movie,Series").replace("Episode", "Series").split(",")
         found = [i for i in CATALOG if i["Type"] in types]
