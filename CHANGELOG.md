@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.28
 
 - **"Cleanup" shows admins what they can delete to free disk space.** It replaces "Unwatched" for them and lists the movies and series nobody has used for a long time, the largest first, with the size of each and of all together. Besides titles that were never played, it finds those last played long ago. What users watched before Empulse was installed counts too, because Emby is asked for the played status of every user. Titles that were played at an unknown time have a filter of their own. Each title links to its page in Emby. Empulse itself deletes nothing.
 - With several servers, "Cleanup" shows the size on each. If a server does not answer completely, none of its titles are listed.
