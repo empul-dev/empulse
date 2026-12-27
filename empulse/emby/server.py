@@ -29,10 +29,15 @@ class DuplicateServerError(UnknownServerError):
 class EmbyServer:
     url: str
     api_key: str = field(default="", repr=False)
+    external_url: str = ""  # where browsers find it, if that is another address
 
     @property
     def base_url(self) -> str:
         return self.url.rstrip("/")
+
+    @property
+    def link_url(self) -> str:
+        return (self.external_url or self.url).rstrip("/")
 
 
 class ServerUsers(NamedTuple):

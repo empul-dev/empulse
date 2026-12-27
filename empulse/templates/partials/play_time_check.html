@@ -11,7 +11,7 @@
 <p class="success">No play needs a repair.</p>
 {% endif %}
 {% if found.running %}
-<p>{{ play_count_label(found.running) }} skipped because playback is still running.</p>
+<p>{{ play_count_label(found.running) }} skipped because playback is running or not saved yet.</p>
 {% endif %}
 {% if found.unusable %}
 <p>{{ play_count_label(found.unusable) }} skipped because the start, stop and pause times do not fit together.</p>

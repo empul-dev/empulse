@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/stream_charts.html" as stream_charts %}
 {% block title %}Graphs — Empulse{% endblock %}
 
 {% block content %}
@@ -69,7 +70,7 @@
         <div class="chart-card wide">
             <div class="chart-header">
                 <span class="chart-title">Concurrent Streams</span>
-                <span class="chart-desc">Peak simultaneous streams per day, and how many of them were transcodes.</span>
+                <span class="chart-desc">Peak simultaneous streams per day, and how many of them were video transcodes.</span>
             </div>
             <div class="chart-body"><canvas id="g-concurrent" role="img" aria-label="Concurrent Streams chart"></canvas></div>
         </div>
@@ -95,16 +96,9 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
         <span>Stream Analysis</span>
     </div>
-    <div class="charts-grid">
-        <!-- Stream type over time — full width -->
-        <div class="chart-card wide">
-            <div class="chart-header">
-                <span class="chart-title">Stream Type by Date</span>
-                <span class="chart-desc">Direct Play vs Direct Stream vs Transcode over time.</span>
-            </div>
-            <div class="chart-body chart-body-tall"><canvas id="g-stream-time" role="img" aria-label="Stream Type by Date chart"></canvas></div>
-        </div>
-    </div>
+    {% if current_user.role != 'admin' %}{# Admins have it on the page Transcoding #}
+    {{ stream_charts.stream_type_by_date() }}
+    {% endif %}
 
     <!-- 3 doughnuts in a row -->
     <div class="charts-grid-3">
@@ -118,7 +112,7 @@
         <div class="chart-card">
             <div class="chart-header">
                 <span class="chart-title">Play Method</span>
-                <span class="chart-desc">How streams are delivered to clients.</span>
+                <span class="chart-desc">Plays by the most expensive thing Emby did to the stream.</span>
             </div>
             <div class="chart-body"><canvas id="g-transcode" role="img" aria-label="Play Method chart"></canvas></div>
         </div>
@@ -169,20 +163,14 @@
         <div class="chart-card wide">
             <div class="chart-header">
                 <span class="chart-title">Platform Stream Decisions</span>
-                <span class="chart-desc">How each platform plays media — direct play, direct stream, or transcode.</span>
+                <span class="chart-desc">What Emby converts for each platform.</span>
             </div>
             <div class="chart-body chart-body-med"><canvas id="g-platform-stream" role="img" aria-label="Platform Stream Decisions chart"></canvas></div>
         </div>
     </div>
-    <div class="charts-grid">
-        <div class="chart-card wide">
-            <div class="chart-header">
-                <span class="chart-title">Transcode Reasons by Client</span>
-                <span class="chart-desc">Why each client transcodes — one segment per Emby transcode reason.</span>
-            </div>
-            <div class="chart-body chart-body-med"><canvas id="g-transcode-reasons" role="img" aria-label="Transcode Reasons by Client chart"></canvas></div>
-        </div>
-    </div>
+    {% if current_user.role != 'admin' %}
+    {{ stream_charts.transcode_reasons_by_client() }}
+    {% endif %}
 
     {% if current_user.role == 'admin' %}
     <!-- ===== User Activity ===== -->
@@ -195,7 +183,7 @@
         <div class="chart-card wide">
             <div class="chart-header">
                 <span class="chart-title">User Stream Decisions</span>
-                <span class="chart-desc">Play method breakdown per user.</span>
+                <span class="chart-desc">What Emby converts for each user.</span>
             </div>
             <div class="chart-body chart-body-med"><canvas id="g-user-stream" role="img" aria-label="User Stream Decisions chart"></canvas></div>
         </div>
@@ -215,26 +203,8 @@
 {% endblock %}
 
 {% block scripts %}
+{% include "partials/stream_charts_script.html" %}
 <script nonce="{{ csp_nonce }}">
-var gCharts = {};
-var C = window.empulseCharts;
-var F = window.empulseFormat;
-var soften = C.soften, tooltipConfig = C.tooltipConfig, baseOpts = C.baseOpts, barScales = C.barScales, legendOpts = C.legendOpts;
-
-// Unified palette — built around Emby green
-var TYPE_COLORS = {
-    Movie:   '#52b54b',   // Emby green
-    Episode: '#4db6ac',   // Teal
-    Audio:   '#7e57c2',   // Purple
-    Other:   '#78909c'    // Slate
-};
-
-var STREAM_COLORS = {
-    DirectPlay:   '#52b54b',   // Green  — no processing
-    DirectStream: '#d4a76a',   // Muted gold — partial
-    Transcode:    '#e57373'    // Muted red — heavy
-};
-
 var RES_COLORS = {
     '4K':      '#52b54b',
     '1440p':   '#7e57c2',
@@ -253,7 +223,6 @@ var PALETTE = [
 ];
 
 function getDays() { return C.clampDays(document.getElementById('graph-days')); }
-function destroy(key) { if (gCharts[key]) { gCharts[key].destroy(); gCharts[key] = null; } }
 
 function getGraphMetric() {
     var active = document.querySelector('#graph-metric-toggle .toggle-btn.active');
@@ -305,6 +274,7 @@ function loadGraphs() {
     var d = getDays();
     var label = metricLabel();
     var unit = metricUnit();
+    loadStreamCharts(d);
 
     // --- 1. Daily stacked by type ---
     fetch('/api/charts/plays-by-date-stacked?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
@@ -319,12 +289,12 @@ function loadGraphs() {
 
         var stackedDatasets = types.map(function(t) {
             return {
-                label: t,
+                label: C.typeLabel(t),
                 data: dates.map(function(dd) {
                     var row = map[dd + '|' + t];
                     return row ? pickVal(row) : 0;
                 }),
-                backgroundColor: soften(TYPE_COLORS[t] || PALETTE[0]),
+                backgroundColor: soften(C.typeColor(t)),
                 borderRadius: 2
             };
         });
@@ -484,42 +454,6 @@ function loadGraphs() {
         });
     });
 
-    // --- 5. Stream type over time ---
-    fetch('/api/charts/plays-by-stream-type?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
-        destroy('streamTime');
-        var dates = []; var dateSet = {};
-        data.forEach(function(r) { if (!dateSet[r.date]) { dateSet[r.date] = 1; dates.push(r.date); } });
-        dates.sort();
-        var methods = []; var methodSet = {};
-        data.forEach(function(r) { if (!methodSet[r.play_method]) { methodSet[r.play_method] = 1; methods.push(r.play_method); } });
-        var map = {};
-        data.forEach(function(r) { map[r.date + '|' + r.play_method] = r.plays; });
-
-        gCharts.streamTime = new Chart(document.getElementById('g-stream-time'), {
-            type: 'bar',
-            data: {
-                labels: dates.map(function(dd) { return F.formatDateShort(dd); }),
-                datasets: methods.map(function(m) {
-                    return {
-                        label: m,
-                        data: dates.map(function(dd) { return map[dd + '|' + m] || 0; }),
-                        backgroundColor: soften(STREAM_COLORS[m] || '#78909c'),
-                        borderRadius: 1
-                    };
-                })
-            },
-            options: baseOpts({
-                scales: barScales(true, precision()),
-                plugins: {
-                    legend: legendOpts('top'),
-                    tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.y; } }
-                    })
-                }
-            })
-        });
-    });
-
     // --- 6. Source resolution ---
     fetch('/api/charts/source-resolution?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('resolution');
@@ -552,17 +486,17 @@ function loadGraphs() {
         });
     });
 
-    // --- 7. Play method (transcode ratio) ---
+    // --- 7. Play method (stream kinds) ---
     fetch('/api/charts/transcode-ratio?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('transcode');
 
         gCharts.transcode = new Chart(document.getElementById('g-transcode'), {
             type: 'doughnut',
             data: {
-                labels: data.map(function(r) { return r.play_method; }),
+                labels: data.map(function(r) { return STREAM_LABELS[r.stream_kind]; }),
                 datasets: [{
                     data: data.map(function(r) { return r.plays; }),
-                    backgroundColor: data.map(function(r) { return STREAM_COLORS[r.play_method] || '#78909c'; }),
+                    backgroundColor: data.map(function(r) { return streamColor(r.stream_kind); }),
                     borderWidth: 0,
                     hoverOffset: 6
                 }]
@@ -584,43 +518,6 @@ function loadGraphs() {
         });
     });
 
-    // --- 7b. Transcode reasons by client ---
-    fetch('/api/charts/transcode-reasons?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
-        destroy('transcodeReasons');
-        if (!data.clients.length) return;
-        // No green/gold/red: those mean DirectPlay/DirectStream/Transcode elsewhere on this page.
-        var REASON_PALETTE = ['#29b6f6', '#7e57c2', '#4db6ac', '#ffca28', '#ab47bc', '#5c6bc0'];
-        var REASON_COLORS = { Other: '#78909c', Unknown: '#546e7a' };
-
-        gCharts.transcodeReasons = new Chart(document.getElementById('g-transcode-reasons'), {
-            type: 'bar',
-            data: {
-                labels: data.clients,
-                datasets: data.reasons.map(function(reason, i) {
-                    return {
-                        label: reason,
-                        data: data.counts[reason],
-                        backgroundColor: soften(REASON_COLORS[reason] || REASON_PALETTE[i % REASON_PALETTE.length]),
-                        borderRadius: 2
-                    };
-                })
-            },
-            options: baseOpts({
-                indexAxis: 'y',
-                scales: {
-                    x: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { precision: 0 } },
-                    y: { stacked: true, grid: { display: false } }
-                },
-                plugins: {
-                    legend: legendOpts('top'),
-                    tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.x; } }
-                    })
-                }
-            })
-        });
-    });
-
     // --- 8. Content type (plays by type doughnut) ---
     fetch('/api/charts/plays-by-type?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('contentType');
@@ -628,10 +525,10 @@ function loadGraphs() {
         gCharts.contentType = new Chart(document.getElementById('g-content-type'), {
             type: 'doughnut',
             data: {
-                labels: data.map(function(r) { return r.item_type; }),
+                labels: data.map(function(r) { return C.typeLabel(r.item_type); }),
                 datasets: [{
                     data: data.map(pickVal),
-                    backgroundColor: data.map(function(r) { return TYPE_COLORS[r.item_type] || PALETTE[3]; }),
+                    backgroundColor: data.map(function(r) { return C.typeColor(r.item_type); }),
                     borderWidth: 0,
                     hoverOffset: 6
                 }]
@@ -663,23 +560,12 @@ function loadGraphs() {
         var allClients = Object.keys(clientTotals);
         allClients.sort(function(a, b) { return clientTotals[b] - clientTotals[a]; });
         clients = allClients.slice(0, 10);
-        var methods = []; var methodSet = {};
-        data.forEach(function(r) { if (!methodSet[r.play_method]) { methodSet[r.play_method] = 1; methods.push(r.play_method); } });
-        var map = {};
-        data.forEach(function(r) { map[r.client + '|' + r.play_method] = r.plays; });
 
         gCharts.platformStream = new Chart(document.getElementById('g-platform-stream'), {
             type: 'bar',
             data: {
                 labels: clients,
-                datasets: methods.map(function(m) {
-                    return {
-                        label: m,
-                        data: clients.map(function(c) { return map[c + '|' + m] || 0; }),
-                        backgroundColor: soften(STREAM_COLORS[m] || '#78909c'),
-                        borderRadius: 2
-                    };
-                })
+                datasets: streamDatasets(data, 'client', clients, 2)
             },
             options: baseOpts({
                 indexAxis: 'y',
@@ -707,23 +593,12 @@ function loadGraphs() {
         var allUsers = Object.keys(userTotals);
         allUsers.sort(function(a, b) { return userTotals[b] - userTotals[a]; });
         users = allUsers.slice(0, 10);
-        var methods = []; var methodSet = {};
-        data.forEach(function(r) { if (!methodSet[r.play_method]) { methodSet[r.play_method] = 1; methods.push(r.play_method); } });
-        var map = {};
-        data.forEach(function(r) { map[r.user_id + '|' + r.play_method] = r.plays; });
 
         gCharts.userStream = new Chart(document.getElementById('g-user-stream'), {
             type: 'bar',
             data: {
                 labels: users.map(function(u) { return userNames[u]; }),
-                datasets: methods.map(function(m) {
-                    return {
-                        label: m,
-                        data: users.map(function(u) { return map[u + '|' + m] || 0; }),
-                        backgroundColor: soften(STREAM_COLORS[m] || '#78909c'),
-                        borderRadius: 2
-                    };
-                })
+                datasets: streamDatasets(data, 'user_id', users, 2)
             },
             options: baseOpts({
                 indexAxis: 'y',
@@ -1004,7 +879,7 @@ function loadGraphs() {
         });
     });
 
-    // --- 16. Concurrent Streams (daily peak, transcodes stacked) ---
+    // --- 16. Concurrent Streams (daily peak, video transcodes stacked) ---
     fetch('/api/charts/concurrent-streams?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('concurrent');
         // Every day is present (zero-filled); skip the chart when there were no streams.
@@ -1015,14 +890,14 @@ function loadGraphs() {
             data: {
                 labels: data.map(function(r) { return F.formatDateShort(r.date); }),
                 datasets: [{
-                    label: 'Transcode',
-                    data: data.map(function(r) { return r.peak_transcode; }),
-                    backgroundColor: soften(STREAM_COLORS.Transcode),
+                    label: STREAM_LABELS.VideoTranscode,
+                    data: data.map(function(r) { return r.peak_video_transcode; }),
+                    backgroundColor: soften(STREAM_COLORS.VideoTranscode),
                     borderRadius: 1
                 }, {
-                    label: 'Direct',
-                    data: data.map(function(r) { return r.peak - r.peak_transcode; }),
-                    backgroundColor: soften(PALETTE[0]),
+                    label: 'Other streams',
+                    data: data.map(function(r) { return r.peak - r.peak_video_transcode; }),
+                    backgroundColor: soften(PALETTE[2]),
                     borderRadius: 1
                 }]
             },
@@ -1104,52 +979,6 @@ function linearRegression(values) {
     var slope = (n * sumXY - sumX * sumY) / denom;
     var intercept = (sumY - slope * sumX) / n;
     return values.map(function(_, i) { return Math.max(0, Math.round((slope * i + intercept) * 10) / 10); });
-}
-
-// --- Chart export buttons ---
-function addExportButtons() {
-    setTimeout(function() {
-        document.querySelectorAll('.chart-card').forEach(function(card) {
-            if (card.querySelector('.chart-export-btn')) return;
-            var canvas = card.querySelector('canvas');
-            if (!canvas) return;
-            var header = card.querySelector('.chart-header');
-            if (!header) return;
-            var btn = document.createElement('button');
-            btn.className = 'chart-export-btn';
-            btn.title = 'Save as PNG';
-            var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('width', '14');
-            svg.setAttribute('height', '14');
-            svg.setAttribute('viewBox', '0 0 24 24');
-            svg.setAttribute('fill', 'none');
-            svg.setAttribute('stroke', 'currentColor');
-            svg.setAttribute('stroke-width', '2');
-            var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
-            var poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-            poly.setAttribute('points', '7 10 12 15 17 10');
-            var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-            line.setAttribute('x1', '12'); line.setAttribute('y1', '15');
-            line.setAttribute('x2', '12'); line.setAttribute('y2', '3');
-            svg.appendChild(path); svg.appendChild(poly); svg.appendChild(line);
-            btn.appendChild(svg);
-            btn.addEventListener('click', function() {
-                var chartKey = Object.keys(gCharts).find(function(k) {
-                    return gCharts[k] && gCharts[k].canvas === canvas;
-                });
-                var link = document.createElement('a');
-                link.download = canvas.id + '.png';
-                if (chartKey && gCharts[chartKey] && gCharts[chartKey].toBase64Image) {
-                    link.href = gCharts[chartKey].toBase64Image();
-                } else {
-                    link.href = canvas.toDataURL('image/png');
-                }
-                link.click();
-            });
-            header.appendChild(btn);
-        });
-    }, 500);
 }
 
 loadGraphs();

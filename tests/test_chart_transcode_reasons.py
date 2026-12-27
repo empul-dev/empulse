@@ -74,6 +74,15 @@ async def test_direct_plays_excluded(db):
     assert data == {"clients": [], "reasons": [], "counts": {}}
 
 
+async def test_a_direct_stream_with_converted_sound_is_a_transcode(db):
+    details = {"is_video_direct": True, "is_audio_direct": False, "reasons": ["AudioCodecNotSupported"]}
+    await play(db, play_method="DirectStream", stream_info={"transcode": details})
+
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
+
+    assert by_client(data) == {"Fire TV": {"Audio codec not supported": 1}}
+
+
 async def test_missing_reasons_count_as_unknown(db):
     await play(db, reasons=[])  # Emby gave none
     await play(db, stream_info={"transcode": {}})  # pre-0.2.8 row, no key

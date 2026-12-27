@@ -25,7 +25,8 @@ from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY, insert_sql
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, IncompleteAnswerError, PlaybackReportingError, describe_problem
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
-from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
+from empulse.safe_write import UnsavedSessions, ChangeError, SafeWriter
+from empulse.stream_kind import cost, stream_kind
 
 logger = logging.getLogger("empulse.playback_import")
 
@@ -90,6 +91,10 @@ class ImportablePlay:
         """The play as a row of the history."""
         longest = max(self.parts, key=lambda p: p.played).row
         percent = self.percent
+        item_type = (self.item and self.item.type) or longest.item_type
+        # The longest part among those of the most expensive kind
+        by_length = sorted(self.parts, key=lambda p: p.played, reverse=True)
+        stream = max((_stream(p.row) for p in by_length), key=lambda s: cost(stream_kind({**s, "item_type": item_type})))
         return {
             "session_key": "playback-reporting",
             "server_id": longest.server_number,
@@ -99,11 +104,11 @@ class ImportablePlay:
             "device_name": longest.device_name,
             "ip_address": longest.remote_address,
             "item_id": longest.item_id,
-            "item_type": (self.item and self.item.type) or longest.item_type,
+            "item_type": item_type,
             **_names(self.item, self.parts[0].row),
             "runtime_ticks": self.runtime_ticks,
             "progress_ticks": min(self.duration_seconds * _TICKS, self.runtime_ticks),
-            **_stream(longest),
+            **stream,
             "started_at": self.started_at.isoformat(),
             "stopped_at": self.stopped_at.isoformat(),
             "duration_seconds": self.duration_seconds,
@@ -319,7 +324,7 @@ def _find(db: sqlite3.Connection, source: _Source) -> ImportCheck:
 class PlaybackImport(SafeWriter):
     _backup_kind = "import"
 
-    def __init__(self, db_path: Path, secret_key: str, sessions: ActiveSessions, client: EmbyClient):
+    def __init__(self, db_path: Path, secret_key: str, sessions: UnsavedSessions, client: EmbyClient):
         super().__init__(db_path, secret_key, sessions)
         self._client = client
         self._changes = 0

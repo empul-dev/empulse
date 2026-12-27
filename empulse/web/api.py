@@ -22,6 +22,7 @@ from empulse.db.cached import remember
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyImageError
+from empulse.formatting import LIBRARY_LABELS, type_label
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -221,10 +222,10 @@ async def _stats_cards(request: Request, scope: PlayScope, period: Period, metri
     )
     recently_watched = await stats_db.get_recently_watched(db, scope, limit=5)
     most_active_platforms = await stats_db.get_most_active_platforms(
-        db, scope, limit=5, period=period
+        db, scope, limit=5, period=period, metric=metric
     )
     most_active_libraries = await stats_db.get_most_active_libraries(
-        db, scope, limit=5, period=period
+        db, scope, limit=5, period=period, metric=metric
     )
 
     # Format recently watched display titles
@@ -243,11 +244,9 @@ async def _stats_cards(request: Request, scope: PlayScope, period: Period, metri
             item["display_title"] = item.get("item_name") or "Unknown"
 
     # Map library types to readable names
-    type_labels = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
     for lib in most_active_libraries:
-        lib["label"] = type_labels.get(
-            lib.get("item_type"), lib.get("item_type", "Other")
-        )
+        lib["label"] = type_label(lib["item_type"])
+        lib["has_page"] = lib["item_type"] in LIBRARY_LABELS
 
     return templates.TemplateResponse(
         request,
@@ -275,6 +274,7 @@ async def history_table(
     user_id: str = "",
     item_type: str = "",
     play_method: str = "",
+    stream_kind: str = "",
     sort_by: str = "date",
     sort_order: str = "desc",
     scope: PlayScope = Depends(get_filtered_scope),
@@ -292,6 +292,7 @@ async def history_table(
         offset=offset,
         item_type=item_type or None,
         play_method=play_method or None,
+        stream_kind=stream_kind or None,
         search=search or None,
         sort_by=sort_by,
         sort_order=sort_order,
@@ -301,6 +302,7 @@ async def history_table(
         scope,
         item_type=item_type or None,
         play_method=play_method or None,
+        stream_kind=stream_kind or None,
         search=search or None,
     )
     records = [HistoryRecord(**r) for r in rows]
@@ -314,6 +316,8 @@ async def history_table(
         filter_params += f"&item_type={quote(item_type)}"
     if play_method:
         filter_params += f"&play_method={quote(play_method)}"
+    if stream_kind:
+        filter_params += f"&stream_kind={quote(stream_kind)}"
     if search:
         filter_params += f"&search={quote(search)}"
     if sort_by != "date":
@@ -350,6 +354,8 @@ async def history_detail(request: Request, history_id: int, scope: PlayScope = D
         info = json.loads(record.stream_info) if record.stream_info else {}
     except (json.JSONDecodeError, TypeError):
         info = {}
+    if record.stream_kind == "DirectPlay":
+        info.pop("transcode", None)  # as on the cards, see describe_stream
 
     return templates.TemplateResponse(
         request,
@@ -383,6 +389,7 @@ EXPORT_FIELDS = [
     "client",
     "device_name",
     "ip_address",
+    "stream_kind",
 ]
 EXPORT_MAX_ROWS = 10_000
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
@@ -399,6 +406,7 @@ async def export_history(
     format: str = "csv",
     item_type: str = "",
     play_method: str = "",
+    stream_kind: str = "",
     search: str = "",
     scope: PlayScope = Depends(get_filtered_scope),
 ):
@@ -411,6 +419,7 @@ async def export_history(
         offset=0,
         item_type=item_type or None,
         play_method=play_method or None,
+        stream_kind=stream_kind or None,
         search=search or None,
         sort_by="date",
         sort_order="desc",

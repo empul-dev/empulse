@@ -21,11 +21,30 @@ def _expected_end(session: dict, earlier: str = "") -> str:
     return end.isoformat()
 
 
+def set_history_id(
+    session: dict, history_id: int, base_duration: int = 0, base_paused: int = 0, base_pause_events: list | None = None,
+) -> None:
+    """Associate a DB history row with this session.
+
+    base_duration/base_paused: accumulated values from a prior merged record,
+    so updates can add the current session's values on top.
+    base_pause_events: pause events from the prior record to preserve across merges.
+    """
+    session["history_id"] = history_id
+    session["base_duration"] = base_duration
+    session["base_paused"] = base_paused
+    if base_pause_events:
+        # Prepend prior events so they're not lost on merge
+        session["pause_events"] = base_pause_events + session.get("pause_events", [])
+
+
 class SessionStateTracker:
     """In-memory tracker for active playback sessions."""
 
     def __init__(self):
         self._sessions: dict[str, dict] = {}
+        # Removed sessions whose end is not in the history yet, oldest first
+        self.ended: list[dict] = []
         # Held while sessions are matched with history rows and written to them
         self.lock = asyncio.Lock()
 
@@ -153,24 +172,17 @@ class SessionStateTracker:
             logger.info(f"Session ended: {session_key} - {session.get('user_name')}")
         return session
 
-    def set_history_id(self, session_key: str, history_id: int, base_duration: int = 0, base_paused: int = 0, base_pause_events: list | None = None):
-        """Associate a DB history row with this session.
-
-        base_duration/base_paused: accumulated values from a prior merged record,
-        so updates can add the current session's values on top.
-        base_pause_events: pause events from the prior record to preserve across merges.
-        """
-        if session_key in self._sessions:
-            self._sessions[session_key]["history_id"] = history_id
-            self._sessions[session_key]["base_duration"] = base_duration
-            self._sessions[session_key]["base_paused"] = base_paused
-            if base_pause_events:
-                # Prepend prior events so they're not lost on merge
-                existing_events = self._sessions[session_key].get("pause_events", [])
-                self._sessions[session_key]["pause_events"] = base_pause_events + existing_events
+    def end_session(self, session_key: str) -> None:
+        """Playback stopped. The session stays in *ended* until its end is in the history."""
+        if session := self.remove_session(session_key):
+            self.ended.append(session)
 
     def get_all_sessions(self) -> list[dict]:
         return list(self._sessions.values())
+
+    def get_unsaved_sessions(self) -> list[dict]:
+        """Whose play time will still be written: the active ones, and ended ones the database did not take yet."""
+        return [*self._sessions.values(), *self.ended]
 
     def get_session(self, session_key: str) -> dict | None:
         return self._sessions.get(session_key)
@@ -180,6 +192,7 @@ class SessionStateTracker:
 
     def clear(self):
         self._sessions.clear()
+        self.ended.clear()
 
 
 class AllSessions:
@@ -193,3 +206,6 @@ class AllSessions:
 
     def get_all_sessions(self) -> list[dict]:
         return [session for tracker in self.trackers for session in tracker.get_all_sessions()]
+
+    def get_unsaved_sessions(self) -> list[dict]:
+        return [session for tracker in self.trackers for session in tracker.get_unsaved_sessions()]

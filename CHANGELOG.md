@@ -1,14 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.2.28
 
 - **"Cleanup" shows admins what they can delete to free disk space.** It replaces "Unwatched" for them and lists the movies and series nobody has used for a long time, the largest first, with the size of each and of all together. Besides titles that were never played, it finds those last played long ago. What users watched before Empulse was installed counts too, because Emby is asked for the played status of every user. Titles that were played at an unknown time have a filter of their own. Each title links to its page in Emby. Empulse itself deletes nothing.
 - With several servers, "Cleanup" shows the size on each. If a server does not answer completely, none of its titles are listed.
 - Unplayed songs are no longer listed for admins. Normal users keep "Unwatched" as it is.
+- Added `EMBY_EXTERNAL_URL`, for when your browser opens Emby under another address than Empulse, such as `https://emby.example.com` instead of a container name. The links in "Cleanup" lead there. Further servers have `EMBY_EXTERNAL_URL_2` and so on.
+- Dropdown menus have an arrow. In browsers that allow it, such as Chrome, Brave and Edge, the opened list looks like the rest of Empulse.
 - Dashboard: the cards of the active streams show resolution, codec and bitrate, and when the stream ends. For a transcode they also show what the player gets instead and why Emby transcodes, which was only in the history before.
+- **The history and the cards of the active streams say what is converted.** Instead of "Transcode" for everything, there is "Video transcode" (red), "Audio transcode" (gold) and "Remux" (blue), where only the container changes and which costs next to nothing. A play that Emby calls "DirectStream" although it converts the sound counts as an audio transcode. This also applies to earlier and imported plays, as far as it was recorded; "Transcode" in grey means that Emby gave no details. Up to 0.2.26, Empulse recorded some transcodes as "Direct Play"; the history now shows their real kind where the details tell it.
+- History: the filter offers all five kinds. A play that changes its kind keeps the most expensive one. The export has the kind as a further column, `stream_kind`.
+- From this version on, Empulse records the format of the selected subtitles, whether they are an external file, and whether Emby converts video with hardware. Nothing shows this yet, but later versions can only explain what was recorded.
+- Graphs: "Stream Type by Date", "Play Method", "Platform Stream Decisions" and "User Stream Decisions" tell the same kinds apart, in the same colours, also for earlier plays. Direct streams are teal now, because audio transcodes are gold. "Concurrent Streams" shows how many streams were video transcodes, the ones that keep a server busy, instead of all transcodes.
+- **The new page "Transcoding" shows admins what makes their server convert video.** It lists the causes, the longest first: which device and app, whose plays, the reasons Emby gave, what the video was converted from and to, and how many hours it took. If three or more devices have the same app and the same reasons, they are one cause. A click on the plays opens the last 10. The charts "Transcode Reasons by Client" and "Stream Type by Date" have moved there for admins; everyone else still finds them in Graphs.
+- "Transcoding" also says what you can check if the reason has a clear cause: the bitrate, the subtitles or a format the player cannot show. For the bitrate, it also names the limit of the user in Emby, if there is one and plays came from outside.
+- "Transcode Reasons by Client" also counts plays that Emby calls "DirectStream" although it converts the sound, like the other charts.
+- The menu is behind a button on windows up to 1180 pixels wide, because its entries no longer fit beside each other there.
 - Graphs: "Source Resolution" counts wide movies as the format they were cut from. Before, a 4K movie with 3840×1600 pixels counted as 1080p, and one with 1920×800 as 720p. 1440p has its own share. This also applies to earlier plays.
 - History: a play that Emby calls "DirectStream" keeps what was converted and why. Emby tells that only during the first seconds, and Empulse forgot it afterwards. Plays that are already recorded stay as they are.
 - History: for a file with several audio tracks, the details show the track that was played. Before, it was always the first one. Plays that are already recorded stay as they are.
+- **Security:** images from Emby are only shown in formats that cannot contain scripts. Before, an SVG image that someone opened on its own could run scripts with their rights in Empulse.
+- Security: in the CSV export of the history, text that a spreadsheet would take for a formula has an apostrophe in front of it, because players choose their own names.
+- Security: open pages get no more live updates once their session has ended, such as after the user was disabled. They reload and lead to the login.
+- Security: if another Emby server replaces the only one while Empulse is running, users who signed in on the earlier one no longer see its titles.
+- Security: a line break in the address of a title page can no longer forge an entry in the log.
+- If Emby sends the same page of a library or of Playback Reporting again and again, Empulse stops with an error. Before, it kept asking forever.
+- User and library pages: the posters under "Most Watched" lead to the page of the title. The whole card of a user leads to them, not only the name, also on the pages of titles.
+- User and library pages: "Charts", "Most Watched" and "Most Active Users" say that they cover the last 30 days. Next to the totals of all time, their numbers looked wrong.
+- User page: "Duration by Type" was empty. "Last Seen" is now "Last Played", because it is the last play, however short, while the list of users also counts logins.
+- Dashboard: with "Play Duration", the most active libraries and platforms are ranked by duration too, and the label of the users no longer says "plays". Durations include the minutes, where 50 minutes were "0h" before. The libraries lead to their pages.
+- Charts by type use the same names and colours on all pages. Live TV no longer has the colour of movies.
+- History: sorting by title sorts episodes by their series, as the column shows it, not by the name of the episode. The platform of LG and Samsung TVs is recognized by the app, also if the device has a name of its own.
+- History: if Emby did not tell the bitrate of a transcoded stream, the details no longer show that of the file instead. The same goes for the bit depth and dynamic range of converted video. Video and sound that are passed on show the bitrate of the file, not Emby's estimate.
+- Item page: an episode without a series shows its plays. Before, it always had none.
+- Library pages exist only for movies, TV shows and music. Any other address under `/libraries/` is not found, instead of showing an empty page.
+- Fixed: if Empulse tried to save something while another part of it, such as an import or the repair of play times, changed the database, saving could fail from then on until a restart. No plays were recorded then, and nobody could sign in.
+- Fixed: if the database was busy at the moment a play started or stopped, the play was recorded incompletely, so that a movie watched to the end could count as not watched. Empulse now keeps the play and saves it with the next poll.
 
 ## 0.2.27
 

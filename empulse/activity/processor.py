@@ -1,11 +1,13 @@
 import json
 import logging
+import sqlite3
 from datetime import datetime, timezone
 from typing import Callable
 
-from empulse.activity.session_state import SessionStateTracker
+from empulse.activity.session_state import SessionStateTracker, set_history_id
 from empulse.emby.models import EmbySessionInfo
 from empulse.db import history as history_db, users as users_db
+from empulse.stream_kind import stream_kind
 
 logger = logging.getLogger("empulse.processor")
 
@@ -27,9 +29,15 @@ def _use_last_transcoding(session: dict) -> None:
     last = session["last_transcoding"]
     if not last or session["play_method"] not in ("Transcode", "DirectStream"):
         return
-    now, then = (json.loads(d["stream_info"] or "{}").get("audio") for d in (session, last))
-    if not now or not then or now == then:
+    now, then = (json.loads(d["stream_info"] or "{}") for d in (session, last))
+    if not now.get("audio") or not then.get("audio") or now["audio"] == then["audio"]:
         session.update(last)
+        if now.get("video") or now.get("audio"):
+            # The selected subtitles can change without new details. They are known from every sighting with streams.
+            then.pop("subtitle", None)
+            if "subtitle" in now:
+                then["subtitle"] = now["subtitle"]
+            session["stream_info"] = json.dumps(then)
 
 
 def _is_other_conversion(method: str | None, earlier: str | None) -> bool:
@@ -74,6 +82,11 @@ class ActivityProcessor:
                         "language": ms.language,
                     }
 
+            selected = s.play_state.subtitle_stream_index if s.play_state else None
+            for ms in item.media_streams:
+                if ms.type == "Subtitle" and selected is not None and ms.index == selected:
+                    info["subtitle"] = {"codec": (ms.codec or "").upper() or None, "is_external": ms.is_external}
+
             # Media container
             if item.container:
                 total_bitrate = None
@@ -106,6 +119,9 @@ class ActivityProcessor:
                 "is_video_direct": tc.is_video_direct,
                 "is_audio_direct": tc.is_audio_direct,
                 "reasons": tc.transcode_reasons,
+                # Emby also says False if the picture is not converted or it does not know yet. Then the name is missing.
+                "is_decoder_hardware": tc.video_decoder_is_hardware if tc.video_decoder else None,
+                "is_encoder_hardware": tc.video_encoder_is_hardware if tc.video_encoder else None,
             }
             # ponytail: only log the mystery case — transcoding but Emby gave no
             # reason. Direct-play sessions and reason-tagged ones don't need noise.
@@ -178,6 +194,14 @@ class ActivityProcessor:
         async with self.state.lock:
             await self._process_sessions(emby_sessions)
 
+    async def save_missing(self):
+        """Try again to save the starts and stops the database did not take, while Emby cannot say what is playing."""
+        async with self.state.lock:
+            is_writable = await self._save_ended()
+            for session in self.state.get_all_sessions():
+                if is_writable and not session["history_id"]:
+                    is_writable = await self._save_start(session)
+
     async def _process_sessions(self, emby_sessions: list[EmbySessionInfo]):
         # Filter to only sessions that are actually playing something
         active = {
@@ -190,29 +214,31 @@ class ActivityProcessor:
         current_keys = self.state.get_active_keys()
         new_keys = set(active.keys())
 
-        # Stopped sessions — finalize their history records
-        stopped = current_keys - new_keys
-        for key in stopped:
-            session = self.state.remove_session(key)
-            if session:
-                await self._finalize_history(session)
+        for key in current_keys - new_keys:
+            self.state.end_session(key)
+        # An ended play has to be in the history first, because a new one can continue it
+        is_writable = await self._save_ended()
 
         # New or updated sessions
         for key, emby_session in active.items():
             data = self._build_session_data(emby_session)
             earlier = self.state.get_session(key)
             self._settle_transcoding(data, earlier, is_reported=emby_session.transcoding_info is not None)
-            is_corrected = bool(earlier) and earlier["play_method"] != data["play_method"]
+            is_corrected = bool(earlier) and (
+                earlier["play_method"] != data["play_method"] or stream_kind(earlier) != stream_kind(data)
+            )
             transition = self.state.update_session(key, data)
-            if transition == "new":
-                await self._start_history(key, data)
+            if is_writable and not data["history_id"]:
+                is_writable = await self._save_start(data)
 
-            # Queue in-progress history updates (state changes and a corrected play method flush immediately)
-            if transition in ("updated", "paused", "resumed"):
-                self._queue_history_update(key, force=is_corrected or transition != "updated")
+            # Queue in-progress history updates. State changes and another stream kind flush immediately,
+            # and so does a play that goes on, whose kind can be another one than before.
+            self._queue_history_update(key, force=is_corrected or transition in ("paused", "resumed"))
 
-        # Flush all queued updates in a single transaction
-        await self._flush_history_updates()
+        # Flush all queued updates in a single transaction. An ended play goes first, or it would
+        # replace what another device has written to the same record since.
+        if is_writable:
+            await self._flush_history_updates()
 
     @staticmethod
     def _settle_transcoding(data: dict, earlier: dict | None, *, is_reported: bool) -> None:
@@ -281,6 +307,7 @@ class ActivityProcessor:
             "percent_complete": percent,
             "watched": 1 if watched else 0,
             "progress_ticks": progress,
+            "item_type": session.get("item_type"),
             **{column: session.get(column) for column in history_db.STREAM_COLUMNS},
             "_session_duration": session_duration,  # just this session's portion
         }
@@ -315,7 +342,18 @@ class ActivityProcessor:
             "watched": stats["watched"],
         }
 
-    async def _start_history(self, session_key: str, session: dict):
+    async def _save_start(self, session: dict) -> bool:
+        """Start the history of a play, or leave it for the next poll. Returns whether the database takes writes."""
+        try:
+            await self._start_history(session)
+        except sqlite3.OperationalError as e:
+            logger.warning(f"Could not save the start of a play, trying again with the next poll: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"Could not save the start of the play {session.get('session_key')}: {e}")
+        return True
+
+    async def _start_history(self, session: dict):
         """Create a history record when playback starts (or merge into a recent one)."""
         db = self.get_db()
         user_id = session.get("user_id")
@@ -356,8 +394,8 @@ class ActivityProcessor:
             except (ValueError, TypeError):
                 pass
             # Store base values so future updates accumulate correctly.
-            # Don't update DB here — the next poll cycle will do it with correct totals.
-            self.state.set_history_id(session_key, history_id, base_duration, base_paused, base_pause_events)
+            # Don't update DB here — what follows a start does it with correct totals.
+            set_history_id(session, history_id, base_duration, base_paused, base_pause_events)
             logger.info(
                 f"History resumed (id={history_id}): {session.get('user_name')} - "
                 f"{session.get('item_name')}"
@@ -371,13 +409,12 @@ class ActivityProcessor:
                 f"{session.get('item_name')}"
             )
 
-        self.state.set_history_id(session_key, history_id)
+        set_history_id(session, history_id)
         # Mark the initial write so throttling starts from here
-        if session_key in self.state._sessions:
-            self.state._sessions[session_key]["last_db_write"] = datetime.now(timezone.utc).isoformat()
+        session["last_db_write"] = datetime.now(timezone.utc).isoformat()
 
     # How often (seconds) to write routine progress updates per session.
-    # State changes (pause/resume/stop) and a corrected play method always write immediately.
+    # State changes (pause/resume/stop) and a corrected play method or stream kind always write immediately.
     DB_WRITE_INTERVAL = 30
 
     def _queue_history_update(self, session_key: str, force: bool = False):
@@ -396,7 +433,8 @@ class ActivityProcessor:
                 except (ValueError, TypeError):
                     pass
 
-        self._pending_updates.append(session_key)
+        if session_key not in self._pending_updates:
+            self._pending_updates.append(session_key)
 
     async def _flush_history_updates(self):
         """Batch-write all queued history updates in a single transaction."""
@@ -422,36 +460,39 @@ class ActivityProcessor:
         except Exception as e:
             logger.error(f"Failed to flush {len(pending)} history updates: {e}")
 
-    async def _finalize_history(self, session: dict):
-        """Finalize a history record when playback stops and update user stats."""
-        history_id = session.get("history_id")
-        stats = self._calc_progress(session)
-        db = self.get_db()
-        user_id = session.get("user_id")
+    async def _save_ended(self) -> bool:
+        """Finalize the plays that ended. Those that do not fit in now stay for the next poll.
 
-        if history_id:
-            # Update the existing record with final values
+        Returns whether the database took everything."""
+        while self.state.ended:
+            session = self.state.ended[0]
             try:
-                await history_db.update_active_history(db, history_id, stats)
-            except Exception as e:
-                logger.error(f"Failed to finalize history {history_id}: {e}")
+                await self._finalize_history(session)
+            except sqlite3.OperationalError as e:
+                # The others would fail as well, each after waiting for the lock
+                logger.warning(f"Could not save {len(self.state.ended)} ended plays, trying again with the next poll: {e}")
+                return False
+            except Exception:
+                logger.exception(f"Could not save the ended play {session.get('session_key')}")
+            self.state.ended.pop(0)
+        return True
 
-            # Update user stats with only this session's duration (not the merged total)
-            if user_id:
-                await users_db.update_user_stats(db, user_id, stats["_session_duration"])
+    async def _finalize_history(self, session: dict):
+        """Finalize a history record when playback stops and update user stats.
 
-            logger.info(
-                f"History finalized (id={history_id}): {session.get('user_name')} - "
-                f"{session.get('item_name')} ({stats['duration_seconds']}s, {stats['percent_complete']}%)"
-            )
-        else:
-            # Fallback: no history_id (shouldn't happen normally, but handle gracefully)
-            logger.warning(
-                f"No history_id for stopped session: {session.get('user_name')} - "
-                f"{session.get('item_name')}, writing new record"
-            )
-            record = self._history_record(session, stats)
-            await history_db.insert_history(db, record)
+        Can be repeated if the database was locked: the user stats come last, so they count a play once."""
+        db = self.get_db()
+        if not session["history_id"]:
+            await self._start_history(session)
+        history_id = session["history_id"]
+        stats = self._calc_progress(session)
+        await history_db.update_active_history(db, history_id, stats)
 
-            if user_id:
-                await users_db.update_user_stats(db, user_id, stats["duration_seconds"])
+        if session.get("user_id"):
+            # Only this session's duration, not the merged total
+            await users_db.update_user_stats(db, session["user_id"], stats["_session_duration"], stats["stopped_at"])
+
+        logger.info(
+            f"History finalized (id={history_id}): {session.get('user_name')} - "
+            f"{session.get('item_name')} ({stats['duration_seconds']}s, {stats['percent_complete']}%)"
+        )

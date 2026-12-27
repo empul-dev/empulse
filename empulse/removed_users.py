@@ -11,7 +11,7 @@ from empulse.database import get_db
 from empulse.db import history as history_db, users as users_db
 from empulse.emby.client import EmbyClient
 from empulse.linked_users import leave_person
-from empulse.safe_write import ActiveSessions, ChangeError, SafeWriter
+from empulse.safe_write import UnsavedSessions, ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.removed_users")
 
@@ -20,7 +20,7 @@ class RemovedUsers(SafeWriter):
     _backup_kind = "deletion"
 
     def __init__(
-        self, db_path: Path, secret_key: str, sessions: ActiveSessions,
+        self, db_path: Path, secret_key: str, sessions: UnsavedSessions,
         client: EmbyClient, *, client_of: Callable[[str | None], EmbyClient | None] | None = None,
     ):
         """*client_of* finds the connected server of a user, if there are several."""
@@ -33,7 +33,7 @@ class RemovedUsers(SafeWriter):
         async with self._exclusive():
             await self._refresh_presence(user_id)
             user = await users_db.get_user(get_db(), user_id)
-            _check_deletable(user, user_id, self._sessions.get_all_sessions())
+            _check_deletable(user, user_id, self._sessions.get_unsaved_sessions())
             plays = await self._write_with_backup(_delete, user_id)
             logger.info("Deleted removed user %s with %s plays", user_id, plays)
 

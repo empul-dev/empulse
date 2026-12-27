@@ -33,15 +33,17 @@
                 aria-pressed="false">Music</button>
     </div>
 
-    <div class="history-toolbar-group filter-buttons">
-        <button class="filter-btn active" data-filter="play_method" data-value=""
-                aria-pressed="true">All</button>
-        <button class="filter-btn direct-play" data-filter="play_method" data-value="DirectPlay"
-                aria-pressed="false">Direct Play</button>
-        <button class="filter-btn direct-stream" data-filter="play_method" data-value="DirectStream"
-                aria-pressed="false">Direct Stream</button>
-        <button class="filter-btn transcode" data-filter="play_method" data-value="Transcode"
-                aria-pressed="false">Transcode</button>
+    <div class="history-toolbar-group">
+        <select name="stream_kind" class="filter-select" aria-label="Stream kind"
+                hx-get="/api/history-table"
+                hx-trigger="change"
+                hx-target="#history-table"
+                hx-include="#history-filters">
+            <option value="">All streams</option>
+            {% for kind, label in stream_kinds.items() if kind != "Transcode" %}
+            <option value="{{ kind }}">{{ label }}</option>
+            {% endfor %}
+        </select>
     </div>
 
     <div class="history-toolbar-group">
@@ -69,7 +71,6 @@
     </div>
 
     <input type="hidden" name="item_type" value="">
-    <input type="hidden" name="play_method" value="">
     <input type="hidden" name="sort_by" value="date">
     <input type="hidden" name="sort_order" value="desc">
 </div>
@@ -89,11 +90,11 @@ function exportHistory(format) {
     params.set('format', format);
     var user = document.querySelector('#history-filters select[name="user_id"]');
     var itype = document.querySelector('#history-filters input[name="item_type"]').value;
-    var pm = document.querySelector('#history-filters input[name="play_method"]').value;
+    var kind = document.querySelector('#history-filters select[name="stream_kind"]').value;
     var s = document.querySelector('#history-filters input[name="search"]').value;
     if (user && user.value) params.set('user_id', user.value);
     if (itype) params.set('item_type', itype);
-    if (pm) params.set('play_method', pm);
+    if (kind) params.set('stream_kind', kind);
     if (s) params.set('search', s);
     window.location.href = '/api/export/history?' + params.toString();
 }

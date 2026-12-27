@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ item.get('Name', 'Item') }} — Empulse{% endblock %}
 
+{% from "partials/play_time_macros.html" import play_unit %}
+
 {% block content %}
 {% if notice %}
 <div class="item-notice" role="status">{{ notice }}</div>
@@ -148,7 +150,7 @@
         <div class="item-stat-label">{{ label }}</div>
         <div class="item-stat-values">
             <span class="stat-big accent">{{ play_stats.get(key, {}).get('plays', 0) }}</span>
-            <span class="stat-unit">plays</span>
+            <span class="stat-unit">{{ play_unit(play_stats.get(key, {}).get('plays', 0)) }}</span>
             <span class="stat-sep">/</span>
             <span class="stat-big accent">{{ (play_stats.get(key, {}).get('duration', 0) // 60) }}</span>
             <span class="stat-unit">mins</span>
@@ -173,7 +175,7 @@
         </div>
         <div class="item-user-info">
             <a href="/users/{{ u.user_id }}" class="item-user-name">{{ u.user_name or 'Unknown' }}</a>
-            <div><span class="stat-big accent">{{ u.plays }}</span> <span class="stat-unit">plays</span></div>
+            <div><span class="stat-big accent">{{ u.plays }}</span> <span class="stat-unit">{{ play_unit(u.plays) }}</span></div>
         </div>
     </div>
     {% endfor %}

@@ -68,6 +68,25 @@ _Avoid_: cutoff, import date
 The date from which nobody has used a movie or series, by which "Cleanup" filters. It is the last play by any user, also a short one, an imported one, or one by a removed user. What Emby knows counts too, for every user and also for titles that were only started; of two dates, the later one applies. A title that is playing right now was just used. Without any play, it is when the title was added: for a movie the newest version, for a series the newest episode. If a title was played but nobody knows when, it is unknown. A series has one date for all its seasons. With all servers shown, a play on any of them counts for the title; with a chosen server, only that server's plays and files do.
 _Avoid_: unwatched since (a play that was stopped early counts), last watched
 
+## Streams
+
+**Stream kind**:
+What Emby did to a stream, by its most expensive part: video transcode, audio transcode, remux, direct stream or direct play. A play that changes its kind keeps the most expensive one. If Emby calls a stream a transcode but gave no details, it stays "Transcode".
+_Avoid_: play method (what Emby calls it)
+
+**Video transcode**:
+The picture is converted, whatever happens to the sound.
+
+**Audio transcode**:
+Only the sound is converted; the picture is passed on as it is.
+
+**Remux**:
+Picture and sound are passed on as they are, in another container, by what Emby calls a transcode. If Emby itself calls it a direct stream, it is one.
+
+**Transcode cause**:
+One combination of reasons for video transcodes, on one device or on several with the same app.
+_Avoid_: problem, issue
+
 ## Users
 
 **User**:

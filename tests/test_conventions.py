@@ -4,6 +4,8 @@ import ast
 import re
 from pathlib import Path
 
+from empulse.stream_kind import STREAM_KINDS
+
 SOURCE = Path(__file__).parent.parent / "empulse"
 
 
@@ -40,3 +42,13 @@ def test_queries_only_give_links_the_user_may_see():
             and "link_id" in (source := ast.get_source_segment(text, node)) and "with_visible_links(" not in source
         ]
     assert not found, f"link_id can lead to a server the user may not see, use with_visible_links(): {found}"
+
+
+def test_every_stream_kind_has_its_colours():
+    style = (SOURCE / "static/css/style.css").read_text()
+    styled = set(re.findall(r'\[data-kind="(\w+)"\][^{}]*\{ --kind:', style))
+    script = (SOURCE / "templates/partials/stream_charts_script.html").read_text()
+    in_charts = set(re.findall(r"^\s*(\w+):", re.search(r"STREAM_COLORS = \{(.*?)\}", script, re.S)[1], re.M))
+    grey = {"Transcode"}  # the default of [data-kind] is meant for it
+    assert not (missing := STREAM_KINDS.keys() - styled - grey), f"No colour in style.css, so shown like an unknown kind: {missing}"
+    assert not (missing := STREAM_KINDS.keys() - in_charts), f"No colour in STREAM_COLORS, so shown like an unknown kind: {missing}"

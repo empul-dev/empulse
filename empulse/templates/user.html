@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ user.username }} — Empulse{% endblock %}
 
+{% from "partials/watched_titles.html" import watched_titles with context %}
+
 {% block content %}
 <div class="user-hero">
     <div class="user-avatar-large">
@@ -20,7 +22,7 @@
                 <span class="stat-value">{{ user.total_duration_display }}</span>
             </div>
             <div class="stat-item">
-                <span class="stat-label">Last Seen</span>
+                <span class="stat-label">Last Played</span>
                 <span class="stat-value" style="font-size:0.85em; color:var(--text-secondary)">{{ user_stats.last_play | fmt_date(display) if user_stats.last_play else "Never" }}</span>
             </div>
         </div>
@@ -29,7 +31,7 @@
 </div>
 
 <div class="section-header">
-    <h2>Charts</h2>
+    <h2>Charts <span class="section-period">Last {{ period.days }} days</span></h2>
     <div class="stat-controls">
         <div class="toggle-group" id="user-metric-toggle">
             <button class="toggle-btn active" data-value="plays">Play Count</button>
@@ -52,16 +54,8 @@
 </div>
 
 {% if most_watched %}
-<div class="section-header"><h2>Most Watched</h2></div>
-<div class="user-most-watched">
-    {% for item in most_watched %}
-    <div class="user-watched-item">
-        {% if may_see(item.poster_id) %}<img src="/api/img/{{ item.poster_id }}" alt="{{ item.title }}" loading="lazy">{% endif %}
-        <div class="watched-title" title="{{ item.title }}">{{ item.title }}</div>
-        <div class="watched-plays">{{ item.plays }} plays</div>
-    </div>
-    {% endfor %}
-</div>
+<div class="section-header"><h2>Most Watched <span class="section-period">Last {{ period.days }} days</span></h2></div>
+{{ watched_titles(most_watched) }}
 {% endif %}
 
 <div class="section-header"><h2>Recent Activity</h2></div>
@@ -78,7 +72,7 @@
     </thead>
     <tbody>
         {% for h in history %}
-        <tr class="history-row">
+        <tr>
             <td class="col-user">{% if may_see(h.poster_id) %}<a href="{{ h.item_link }}">{{ h.display_title }}</a>{% else %}{{ h.display_title }}{% endif %}{{ server_suffix.get(h.server_id, "") }}</td>
             <td class="col-date">{{ h.item_type or "" }}</td>
             <td class="col-date">{{ h.duration_display }}</td>
@@ -116,7 +110,7 @@
         document.getElementById("user-daily-header").textContent = dur ? "Daily Play Duration" : "Daily Plays";
         document.getElementById("user-type-header").textContent = dur ? "Duration by Type" : "Plays by Type";
 
-        fetch("/api/charts/user/" + userId + "/daily-plays?days=30")
+        fetch("/api/charts/user/" + userId + "/daily-plays?days={{ period.days }}")
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 chartDaily = C.destroyChart(chartDaily);
@@ -147,17 +141,17 @@
                 });
             });
 
-        fetch("/api/charts/user/" + userId + "/by-type?days=30")
+        fetch("/api/charts/user/" + userId + "/by-type?days={{ period.days }}")
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 chartType = C.destroyChart(chartType);
                 chartType = new Chart(document.getElementById("user-chart-type"), {
                     type: "doughnut",
                     data: {
-                        labels: data.map(function(d) { return d.item_type; }),
+                        labels: data.map(function(d) { return C.typeLabel(d.item_type); }),
                         datasets: [{
                             data: data.map(function(d) { return dur ? d.total_duration / 3600 : d.plays; }),
-                            backgroundColor: C.COLORS.slice(0, data.length)
+                            backgroundColor: data.map(function(d) { return C.typeColor(d.item_type); })
                         }]
                     },
                     options: {

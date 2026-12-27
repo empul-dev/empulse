@@ -1,0 +1,14 @@
+{% from "partials/play_time_macros.html" import play_count_label, user_count_label %}
+{# The most watched titles as posters. A title whose server is closed to the user has no poster and no link. #}
+{% macro watched_titles(items, with_users=false) %}
+<div class="user-most-watched">
+    {% for item in items %}
+    {% set tag = "a" if may_see(item.poster_id) else "div" %}
+    <{{ tag }} class="user-watched-item"{% if tag == "a" %} href="/item/{{ item.poster_id }}{% if item.series_name %}?type=series&amp;name={{ item.series_name | urlencode }}{% endif %}"{% endif %}>
+        {% if tag == "a" %}<img src="/api/img/{{ item.poster_id }}" alt="" loading="lazy">{% endif %}
+        <div class="watched-title" title="{{ item.title or 'Unknown' }}">{{ item.title or "Unknown" }}</div>
+        <div class="watched-plays">{{ play_count_label(item.plays) }}{% if with_users %} · {{ user_count_label(item.users) }}{% endif %}</div>
+    </{{ tag }}>
+    {% endfor %}
+</div>
+{% endmacro %}

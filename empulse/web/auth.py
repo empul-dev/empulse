@@ -215,6 +215,8 @@ ADMIN_PREFIXES = (
     "/reviews",
     "/cleanup",
     "/api/cleanup",
+    "/transcoding",
+    "/api/transcode-causes",
     "/api/charts/top-users",
 )
 ADMIN_PAGES = ("/users",)  # only this path: below it are the pages of each user
