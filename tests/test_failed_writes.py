@@ -4,7 +4,7 @@ import aiosqlite
 import pytest
 
 from empulse import database
-from empulse.db import history as history_db, stats as stats_db
+from empulse.db import history as history_db, stats as stats_db, users as users_db
 from empulse.period import Period
 from empulse.play_scope import EVERYONE
 from tests.test_cached_results import play_now
@@ -25,8 +25,7 @@ async def record_a_play(db):
 
 
 async def revoke_sessions(db):
-    await db.executemany("DELETE FROM login_sessions WHERE emby_user_id = ?", [("u1",)])
-    await db.commit()
+    await users_db.revoke_sessions(db, ["u1"])
 
 
 @pytest.mark.parametrize("write", [record_a_play, revoke_sessions])
