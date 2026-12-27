@@ -34,6 +34,7 @@
 - History: if Emby did not tell the bitrate of a transcoded stream, the details no longer show that of the file instead. The same goes for the bit depth and dynamic range of converted video. Video and sound that are passed on show the bitrate of the file, not Emby's estimate.
 - Item page: an episode without a series shows its plays. Before, it always had none.
 - Library pages exist only for movies, TV shows and music. Any other address under `/libraries/` is not found, instead of showing an empty page.
+- Fixed: if Empulse tried to save something while another part of it, such as an import or the repair of play times, changed the database, saving could fail from then on until a restart. No plays were recorded then, and nobody could sign in.
 
 ## 0.2.27
 

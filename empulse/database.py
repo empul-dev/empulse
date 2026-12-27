@@ -1,8 +1,11 @@
 import aiosqlite
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
+import sqlite3
 import tempfile
+from typing import Iterator
 
 from empulse.config import settings
 from empulse.backups import prepare_backup, prune_backups, read_release, run_io
@@ -274,6 +277,34 @@ CREATE VIEW IF NOT EXISTS {_RECORDED_PLAYS};
 SCHEMA = _TABLES + _VIEWS + _INDEXES
 
 
+class SharedConnection(sqlite3.Connection):
+    """Ends the transaction of a write that found the database locked.
+
+    Python begins one before the write and leaves it open when the write fails. It would keep
+    its old view of the database, with which every later write fails too.
+    """
+
+    def execute(self, *args):
+        with self._ending_locked_transaction():
+            return super().execute(*args)
+
+    def executemany(self, *args):
+        with self._ending_locked_transaction():
+            return super().executemany(*args)
+
+    @contextmanager
+    def _ending_locked_transaction(self) -> Iterator[None]:
+        try:
+            yield
+        except sqlite3.OperationalError as error:
+            # The low byte is the kind of error, the rest says why.
+            if error.sqlite_errorcode & 0xFF == sqlite3.SQLITE_BUSY:
+                # In WAL mode, a transaction that has written holds the lock and cannot get this error,
+                # so there is nothing to save or lose. Not a rollback, see db/cached.py.
+                self.commit()
+            raise
+
+
 async def close_db() -> None:
     global _db
     if _db is not None:
@@ -323,7 +354,7 @@ async def init_db() -> None:
                 prepare_backup, db_path, previous, release, settings.secret_key,
             )
 
-    db = await aiosqlite.connect(str(db_path))
+    db = await aiosqlite.connect(str(db_path), factory=SharedConnection)
     db.row_factory = aiosqlite.Row
     try:
         await register_sql_functions(db)
