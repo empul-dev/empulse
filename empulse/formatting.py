@@ -197,6 +197,7 @@ _TRANSCODE_REASON_LABELS = {
     "VideoFramerateNotSupported": "Video framerate not supported",
     "VideoLevelNotSupported": "Video level not supported",
     "VideoProfileNotSupported": "Video profile not supported",
+    "VideoRangeNotSupported": "Video range (HDR/SDR) not supported",
     "VideoRangeTypeNotSupported": "Video range (HDR/SDR) not supported",
     "RefFramesNotSupported": "Reference frame count not supported",
     "AnamorphicVideoNotSupported": "Anamorphic video not supported",

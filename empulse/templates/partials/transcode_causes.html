@@ -11,10 +11,14 @@
         <h3>{{ app if cause.devices | length > 1 else cause.devices[0] or "Unknown device" }}</h3>
         <p>{% if cause.devices | length > 1 %}<span title="{{ cause.devices | join(", ") }}">{{ cause.devices | length }} devices</span>{% else %}{{ app }}{% endif %} · {% for name, server in cause.users %}{{ name or "Unknown" }}{{ server_suffix.get(server, "") }}{{ ", " if not loop.last }}{% endfor %}</p>
     </div>
-    <p class="cause-why">
-        {% if cause.reasons %}<strong data-kind="VideoTranscode">{{ cause.reasons | map("fmt_transcode_reason") | join(", ") }}</strong>{% else %}<strong>Emby gave no reason</strong>{% endif %}
-        {% for fact in cause.facts %}<span>· {{ fact }}</span> {% endfor %}
-    </p>
+    <div class="cause-why">
+        <p>
+            {% if cause.reasons %}<strong data-kind="VideoTranscode">{{ cause.reasons | map("fmt_transcode_reason") | join(", ") }}</strong>{% else %}<strong>Emby gave no reason</strong>{% endif %}
+            {% for fact in cause.facts %}<span>· {{ fact }}</span> {% endfor %}
+        </p>
+        {% for step in steps[loop.index0] %}<p class="cause-step">{{ step }}</p>
+        {% endfor %}
+    </div>
     <div class="cause-amount">
         <strong>{{ cause.seconds | fmt_hours }}</strong>
         <button type="button" aria-expanded="false" aria-controls="cause-{{ loop.index }}">{{ play_count_label(cause.plays) }}</button>

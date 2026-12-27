@@ -182,6 +182,8 @@ class EmbyUser(BaseModel):
 
     class Policy(BaseModel):
         is_administrator: bool = Field(alias="IsAdministrator", default=False)
+        # Bits per second for plays from outside, 0 or None without a limit. Only for admins.
+        remote_bitrate_limit: int | None = Field(alias="RemoteClientBitrateLimit", default=None)
         model_config = {"populate_by_name": True}
 
     policy: Policy | None = Field(alias="Policy", default=None)

@@ -1,5 +1,6 @@
 """The page "Transcoding": what makes a server convert video, one card per transcode cause."""
 
+import asyncio
 import html
 import json
 import re
@@ -8,12 +9,17 @@ from itertools import count
 
 import pytest
 
+from empulse.database import get_db
 from empulse.db import history as history_db
 from empulse.db.transcoding import get_transcode_causes
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
+from empulse.transcode_causes import steps
+from empulse.web import transcoding
 from empulse.web.auth import COOKIE_NAME
 from tests.test_linked_users import fill
+from tests.test_login_per_server import embys  # noqa: F401
+from tests.test_server_outages import cinemas, start, synced  # noqa: F401
 from tests.test_web import _create_viewer_session, client  # noqa: F401
 
 NOW = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
@@ -27,12 +33,12 @@ async def play(db, *reasons, plays=1, minutes=60, at=NOW, video=None, transcode=
     """Video transcodes, each an hour earlier than the one before."""
     details = {"is_video_direct": False, "is_audio_direct": True, "reasons": list(reasons), **(transcode or {})}
     for hours in range(plays):
-        start = at - timedelta(hours=hours + 1)
+        started = at - timedelta(hours=hours + 1)
         await history_db.insert_history(db, {
             "session_key": f"s{next(_number)}", "user_id": "ann", "user_name": "Ann", "client": "Emby Web",
             "device_name": "Laptop", "item_id": "heat", "item_name": "Heat", "item_type": "Movie", "year": 1995,
-            "play_method": "Transcode", "started_at": start.isoformat(), "duration_seconds": minutes * 60,
-            "stopped_at": (start + timedelta(minutes=minutes)).isoformat(),
+            "play_method": "Transcode", "started_at": started.isoformat(), "duration_seconds": minutes * 60,
+            "stopped_at": (started + timedelta(minutes=minutes)).isoformat(),
             "stream_info": json.dumps({"video": video or {}, "transcode": details}), **fields,
         })
 
@@ -207,6 +213,123 @@ async def test_linked_users_are_one_person_and_the_last_ten_plays_are_named(db):
     assert (only_south.causes, only_south.other_plays, only_south.seconds) == ([], 2, 2 * 3600)
 
 
+CHECK_QUALITY = 'Check the quality setting in the Emby app: "Auto" can pick too little.'
+OTHER_SUBTITLES = "Try an external SRT file or another subtitle track."
+OTHER_PLAYER = "This player cannot show the format. Try another player or add a second version of the file."
+
+
+@pytest.mark.parametrize("reasons, expected", [
+    ([BITRATE], [CHECK_QUALITY]),
+    ([SUBTITLES], [OTHER_SUBTITLES]),
+    *(([f"Video{what}NotSupported"], [OTHER_PLAYER])
+      for what in ("Codec", "Profile", "Level", "BitDepth", "Range", "RangeType", "Resolution")),
+    # Fixing one alone does not stop the transcode
+    ([CODEC, SUBTITLES, BITRATE], [CHECK_QUALITY, OTHER_SUBTITLES, OTHER_PLAYER]),
+    ([CODEC, "VideoProfileNotSupported"], [OTHER_PLAYER]),
+    ([CODEC, "VideoFramerateNotSupported"], [OTHER_PLAYER]),
+    # Without a clear cause
+    *(([reason], []) for reason in (
+        "VideoFramerateNotSupported", "VideoBitrateNotSupported", "RefFramesNotSupported", "InterlacedVideoNotSupported",
+        "AnamorphicVideoNotSupported", "SubtitleContentOptionsEnabled", "DirectPlayError", "UnknownVideoStreamInfo",
+        "AudioCodecNotSupported", "ContainerNotSupported", "SomethingNew")),
+    ([], []),
+])
+async def test_steps_to_check(db, reasons, expected):
+    await play(db, *reasons, plays=3)
+
+    cause, = (await causes(db)).causes
+    assert steps(cause, {}) == expected
+
+
+async def test_only_users_with_plays_from_outside_can_have_met_their_limit(db):
+    await play(db, BITRATE, user_id="ann", ip_address="8.8.8.8", server_id=1)
+    await play(db, BITRATE, user_id="ben", ip_address="192.168.1.5", server_id=1)
+    await play(db, BITRATE, user_id="cat", server_id=1)  # unknown
+    await play(db, CODEC, plays=3, user_id="dan", ip_address="8.8.8.8", server_id=1)
+
+    found = {cause.reasons: cause for cause in (await causes(db)).causes}
+    limits = {user: f"{user} 4 Mbps" for user in ("ann", "ben", "cat", "dan")}
+    assert steps(found[BITRATE,], limits) == [
+        CHECK_QUALITY + " Also check the limit in Emby for plays from outside: ann 4 Mbps.",
+    ]
+    assert steps(found[CODEC,], limits) == [OTHER_PLAYER]
+    assert steps(found[BITRATE,], {}) == [CHECK_QUALITY]
+
+
+def limited(emby, limits):
+    """Lets this server tell the limits of its users, in bits per second."""
+    user = emby.user
+    emby.user = lambda name: (found := user(name)) | {
+        "Policy": found["Policy"] | {"RemoteClientBitrateLimit": limits.get(name, 0)}}
+
+
+async def play_from_outside(*user_ids):
+    for user_id in user_ids:
+        await play(get_db(), BITRATE, plays=3, at=datetime.now(UTC), user_id=user_id, user_name="Sam",
+                   ip_address="8.8.8.8", server_id=2 if user_id.startswith("s2-") else 1)
+
+
+async def test_the_limit_of_the_user_comes_from_emby(embys, start):  # noqa: F811
+    limited(embys["North"], {"sam": 4_000_000})
+    async with start("North") as admin:
+        await synced("ann", "sam")
+        await play_from_outside("ann", "sam")
+
+        text = visible_text((await admin.get("/api/transcode-causes")).text)
+
+        # Ann has none
+        assert f"{CHECK_QUALITY} Also check the limit in Emby for plays from outside: Sam 4 Mbps." in text
+
+
+async def test_limits_of_several_servers_of_which_one_does_not_answer(embys, start, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(transcoding, "LIMIT_SECONDS", 0)
+    limited(embys["North"], {"sam": 4_000_000})
+    limited(embys["South"], {"sam": 1_500_000})
+    async with start("North", "South") as admin:
+        await synced("sam", "s2-sam")
+        await play_from_outside("sam", "s2-sam")
+
+        async def step() -> str:
+            answer = await admin.get("/api/transcode-causes")
+            assert answer.status_code == 200
+            return re.search(r"Check the quality.*? 6 h", visible_text(answer.text))[0]
+
+        text = await step()
+        assert "Sam · Cinema North 4 Mbps" in text and "Sam · Cinema South 1.5 Mbps" in text
+
+        embys["South"].is_down = True
+        text = await step()
+        assert "Sam · Cinema North 4 Mbps." in text and "South" not in text
+
+        embys["North"].is_down = True
+        assert await step() == f"{CHECK_QUALITY} 6 h"
+
+
+async def test_a_server_that_hangs_does_not_hold_up_the_page(embys, start, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(transcoding, "WAIT_SECONDS", 0.05)
+    async with start("North") as admin:
+        await synced("ann", "sam")
+        await play_from_outside("sam")
+
+        async def hang():
+            await asyncio.sleep(1)
+
+        monkeypatch.setattr(admin.app.state.emby_client, "get_users", hang)
+        async with asyncio.timeout(0.8):
+            assert CHECK_QUALITY in visible_text((await admin.get("/api/transcode-causes")).text)
+
+
+async def test_emby_is_only_asked_for_limits_if_they_matter(embys, start, monkeypatch):  # noqa: F811
+    async with start("North") as admin:
+        await synced("ann", "sam")
+        monkeypatch.setattr(transcoding, "_ask_for_limits", None)
+        await play(get_db(), CODEC, plays=3, at=datetime.now(UTC), user_id="sam", ip_address="8.8.8.8")
+        await play(get_db(), BITRATE, plays=3, at=datetime.now(UTC), user_id="sam", ip_address="192.168.1.5")
+
+        text = visible_text((await admin.get("/api/transcode-causes")).text)
+        assert CHECK_QUALITY in text and OTHER_PLAYER in text
+
+
 def visible_text(page: str) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
 
@@ -223,7 +346,7 @@ async def test_the_page_lists_the_causes(client):  # noqa: F811
     text = visible_text(page)
 
     assert "20 h of video converted in the last 30 days" in text
-    assert "Laptop Emby Web · Ann Bitrate exceeds limit · files 18 Mbps, players get 5 Mbps 18 h 12 plays" in text
+    assert f"Laptop Emby Web · Ann Bitrate exceeds limit · files 18 Mbps, players get 5 Mbps {CHECK_QUALITY} 18 h 12 plays" in text
     assert "Emby for iOS 3 devices · Ann Emby gave no reason 1 h 3 plays" in text
     assert text.index("Laptop") < text.index("Emby for iOS")
     assert text.endswith("1 more play with other causes")

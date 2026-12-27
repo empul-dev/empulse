@@ -14,8 +14,8 @@ from empulse.transcode_causes import Causes, find_causes
 @cached
 async def get_transcode_causes(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> Causes:
     plays = await db.execute_fetchall(
-        f"""SELECT id, person AS user_id, user_name, server_id, client, device_name, started_at, duration_seconds,
-                  transcode_video_codec, stream_info
+        f"""SELECT id, person AS user_id, user_id AS emby_user_id, user_name, server_id, client, device_name, started_at, duration_seconds,
+                  transcode_video_codec, stream_info, ip_scope(ip_address) = 'remote' AS is_from_outside
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql} AND stream_kind = 'VideoTranscode'""",
         [*period.bounds, *scope.params],

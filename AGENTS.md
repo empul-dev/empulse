@@ -79,7 +79,7 @@ Three patterns:
 | `empulse/activity/processor.py` | State transition detection |
 | `empulse/play_scope.py` | Whose plays someone may see, and what of which servers; every statistics query takes it |
 | `empulse/stream_kind.py` | What Emby did to a stream (video or audio transcode, remux, direct). The only rule for it; the history stores the result as `stream_kind` |
-| `empulse/transcode_causes.py` | Page "Transcoding": groups video transcodes into causes, with the facts of each. `db/transcoding.py` has the query, `web/transcoding.py` the page |
+| `empulse/transcode_causes.py` | Page "Transcoding": groups video transcodes into causes, with the facts and the steps to check of each. `db/transcoding.py` has the query, `web/transcoding.py` the page |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |
 | `empulse/cleanup.py` | Cleanup: since when nobody has used a title, and its size. `emby/storage.py` loads both from Emby, `web/cleanup.py` has the page |
 | `empulse/playback_import.py` | Import of plays from the Emby plugin Playback Reporting, and their removal |

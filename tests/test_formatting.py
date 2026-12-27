@@ -191,6 +191,11 @@ def test_format_transcode_reason_container():
     assert format_transcode_reason("ContainerNotSupported") == "Container not supported"
 
 
+def test_format_transcode_reason_of_the_range_has_two_codes():
+    for code in ("VideoRangeNotSupported", "VideoRangeTypeNotSupported"):
+        assert format_transcode_reason(code) == "Video range (HDR/SDR) not supported"
+
+
 def test_format_transcode_reason_unknown_code_falls_back_to_split():
     # Not in the curated map — still humanized via PascalCase splitting.
     assert format_transcode_reason("SomeFutureEmbyReason") == "Some future emby reason"

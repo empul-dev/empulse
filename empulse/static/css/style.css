@@ -2321,6 +2321,11 @@ input[readonly] {
     font-weight: 600;
 }
 
+.cause .cause-step {
+    margin-top: 0.25rem;
+    font-size: 0.85em;
+}
+
 .cause-amount {
     text-align: right;
     white-space: nowrap;

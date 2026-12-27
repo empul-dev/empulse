@@ -12,6 +12,8 @@ MIN_PLAYS = 3  # of a cause, or it is only counted
 MIN_DEVICES = 3  # with the same app and reasons, to be one cause
 LATEST_PLAYS = 10
 
+BITRATE = "ContainerBitrateExceedsLimit"
+
 
 @dataclass
 class Cause:
@@ -23,6 +25,7 @@ class Cause:
     plays: int
     seconds: int
     latest: list[Mapping]  # the last plays, newest first
+    outside: tuple[tuple[str, int | None], ...] = ()  # users of Emby and their server, with plays from outside
 
 
 @dataclass
@@ -118,7 +121,7 @@ def _describe(plays: list[dict], aspect: Callable) -> str:
 
 
 _ABOUT = {
-    "ContainerBitrateExceedsLimit": _bitrates,
+    BITRATE: _bitrates,
     "VideoBitrateNotSupported": _bitrates,
     "VideoCodecNotSupported": _format,
     "VideoLevelNotSupported": _format,
@@ -131,6 +134,30 @@ _ABOUT = {
     "ContainerNotSupported": _container,
     "AudioBitrateNotSupported": _sound_bitrate,
 }
+
+
+# What an admin can check. All other reasons have no clear cause.
+_STEPS = (
+    ({BITRATE}, 'Check the quality setting in the Emby app: "Auto" can pick too little.'),
+    ({"SubtitleCodecNotSupported"}, "Try an external SRT file or another subtitle track."),
+    (
+        {f"Video{what}NotSupported" for what in ("Codec", "Profile", "Level", "BitDepth", "Range", "RangeType", "Resolution")},
+        "This player cannot show the format. Try another player or add a second version of the file.",
+    ),
+)
+
+
+def steps(cause: Cause, limits: Mapping[str, str]) -> list[str]:
+    """All that apply, because fixing one reason alone does not stop the transcode.
+
+    *limits* are the names and bitrates of the users Emby limits outside its network, by ID."""
+    found = []
+    for reasons, step in _STEPS:
+        if reasons.isdisjoint(cause.reasons):
+            continue
+        own = [limits[user_id] for user_id, _ in cause.outside if user_id in limits] if BITRATE in reasons else []
+        found.append(f"{step} Also check the limit in Emby for plays from outside: {', '.join(own)}." if own else step)
+    return found
 
 
 def _facts(reasons: tuple[str, ...], plays: list[Mapping]) -> tuple[str, ...]:
@@ -170,7 +197,12 @@ def _cause(app: str | None, devices: tuple[str | None, ...], reasons: tuple[str,
     for _, group in _by_length(by_user):
         servers = {play["server_id"] for play in group}
         users.append((group[0]["user_name"], servers.pop() if len(servers) == 1 else None))
-    return Cause(app, devices, tuple(users), reasons, _facts(reasons, plays), len(plays), _seconds(plays), plays[:LATEST_PLAYS])
+    outside = dict.fromkeys(
+        (play["emby_user_id"], play["server_id"]) for play in plays if play["is_from_outside"] and play["emby_user_id"])
+    return Cause(
+        app, devices, tuple(users), reasons, _facts(reasons, plays), len(plays), _seconds(plays), plays[:LATEST_PLAYS],
+        tuple(outside),
+    )
 
 
 def find_causes(plays: Iterable[Mapping]) -> Causes:
