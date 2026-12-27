@@ -10,6 +10,9 @@
     <div class="empty-state-title">Emby is not connected</div>
 </div>
 {% elif titles %}
+{% if plays == "unknown" %}
+<p class="chart-desc cleanup-hint">Emby has these marked as played, but not when.</p>
+{% endif %}
 <div class="unwatched-meta">
     <span>{{ count }} title{{ "" if count == 1 else "s" }} · {{ size_of(total) }}</span>
     <span>Page {{ page }} of {{ total_pages }}</span>
@@ -74,5 +77,6 @@
 {% elif not problems %}
 <div class="empty-state">
     <div class="empty-state-title">No titles found</div>
+    {% if nothing_found %}<div class="empty-state-text">{{ nothing_found }}</div>{% endif %}
 </div>
 {% endif %}

@@ -25,7 +25,13 @@ router = APIRouter(dependencies=[Depends(admin_only)])
 
 WAIT_SECONDS = 10  # then the page asks again, because a proxy may not wait as long as Emby takes
 UNUSED_FOR = {6: "6 months", 12: "1 year", 24: "2 years", 36: "3 years", 60: "5 years"}
-PLAYS = {"": "All plays", "never": "Never played", "played": "Played before", "unknown": "Played, date unknown"}
+PLAYS = {"": "Played or not", "never": "Never played", "played": "Played before", "unknown": "Played, date unknown"}
+NOTHING_FOUND = {
+    "": "Every title was played or added in the last {time}.",
+    "never": "There is no title that was added more than {time} ago and never played.",
+    "played": "There is no title that was last played more than {time} ago.",
+    "unknown": "For every played title, Emby knows when that was.",
+}
 SORTS = {"size_desc": "Largest", "unused_asc": "Longest unused", "name_asc": "Name A-Z"}
 PAGE_SIZES = (25, 50, 100)
 NO_LIBRARIES_OF = ("music", "audiobooks", "books", "photos", "livetv", "playlists", "boxsets")
@@ -134,9 +140,11 @@ async def cleanup_table(
     if loaded is None:
         return templates.TemplateResponse(request, "partials/cleanup_loading.html", {"page": max(1, page)})
     titles, clients, problems = loaded
-    cutoff = months_ago(unused_for if unused_for in UNUSED_FOR else 12, display_tz(request))
+    unused_for = unused_for if unused_for in UNUSED_FOR else 12
+    plays = plays if plays in PLAYS else ""
+    cutoff = months_ago(unused_for, display_tz(request))
     wanted = search.strip().casefold()
-    found = [t for t in titles if wanted in t.name.casefold() and _matches(t, plays if plays in PLAYS else "", cutoff)]
+    found = [t for t in titles if wanted in t.name.casefold() and _matches(t, plays, cutoff)]
     total = Size()
     for title in found:
         total.add_all(title.size)
@@ -151,5 +159,7 @@ async def cleanup_table(
             for title in shown
         ],
         "count": len(found), "total": total, "page": page, "total_pages": total_pages,
-        "problems": problems, "has_servers": bool(clients or problems),
+        "problems": problems, "has_servers": bool(clients or problems), "plays": plays,
+        # With a search or a library, that it matches nothing is no surprise
+        "nothing_found": "" if wanted or library_id else NOTHING_FOUND[plays].format(time=UNUSED_FOR[unused_for]),
     })

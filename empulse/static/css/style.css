@@ -860,15 +860,87 @@ input.days-input {
 }
 
 .filter-select {
-    background: var(--bg-secondary) !important;
+    background-color: var(--bg-secondary) !important;
     border: 1px solid var(--border) !important;
     color: var(--text-primary) !important;
     font-family: var(--font-body);
     font-size: 0.82em !important;
-    padding: 0.35rem 0.6rem !important;
+    padding: 0.35rem 1.8rem 0.35rem 0.6rem !important;
     border-radius: 6px !important;
     margin: 0 !important;
     min-width: 120px;
+}
+
+select.settings-input {
+    background: var(--bg-secondary) var(--pico-icon-chevron) center right 0.6rem / 1rem no-repeat;
+    padding-right: 1.8rem;
+}
+
+select.filter-select {
+    background-position: center right 0.6rem;
+}
+
+/* The opened list. Browsers that cannot style it show their own. */
+@supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+        appearance: base-select;
+    }
+
+    select::picker-icon {
+        display: none;  /* the arrow is a background picture, as in other browsers */
+    }
+
+    ::picker(select) {
+        margin: 0.25rem 0;
+        padding: 0.25rem;
+        max-height: 20rem;
+        background: var(--bg-card);
+        border: 1px solid var(--border-hover);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        scrollbar-width: thin;
+    }
+
+    select option {
+        padding: 0.4rem 0.6rem;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: inherit;
+        cursor: pointer;
+    }
+
+    select option:hover,
+    select option:focus-visible {
+        background: var(--accent-dim);
+        outline: none;
+    }
+
+    select option:checked {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    select option::checkmark {
+        order: 1;
+        margin-left: auto;
+    }
+
+    select optgroup {
+        margin-top: 0.4rem;
+        padding: 0;
+        color: var(--text-secondary);
+        font-size: inherit;
+    }
+
+    .nav-server .filter-select {
+        display: block;  /* cuts off a long name, which would otherwise take two lines */
+        overflow: hidden;
+        white-space: nowrap;
+    }
 }
 
 .filter-buttons {
@@ -2540,7 +2612,7 @@ input[readonly] {
     }
 }
 
-.cleanup-unused-for {
+#cleanup-unused-for {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -2550,8 +2622,16 @@ input[readonly] {
     white-space: nowrap;
 }
 
-.cleanup-unused-for .filter-select {
+#cleanup-unused-for[hidden] {
+    display: none;
+}
+
+#cleanup-unused-for .filter-select {
     font-size: 1em !important;
+}
+
+.cleanup-hint {
+    margin-bottom: 0.5rem;
 }
 
 .cleanup-year,
@@ -2871,9 +2951,11 @@ html[data-theme="light"] .login-poster-wall {
     padding-inline-end: 2.5rem; /* for the arrow */
 }
 
-.login-card select option {
-    background-color: var(--bg-secondary);
-    color: var(--text-primary);
+@supports not (appearance: base-select) {
+    .login-card select option {
+        background-color: var(--bg-secondary);
+        color: var(--text-primary);
+    }
 }
 
 .login-card button[type="submit"] {

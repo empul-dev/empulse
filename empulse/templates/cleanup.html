@@ -33,7 +33,7 @@
         {% if server %}</optgroup>{% endif %}
         {% endfor %}
     </select>
-    <label class="cleanup-unused-for">Unused for {{ choice("unused_for", "Unused for", unused_for.items(), 12) }}</label>
+    <label id="cleanup-unused-for">Unused for {{ choice("unused_for", "Unused for", unused_for.items(), 12) }}</label>
     {{ choice("plays", "Plays", plays.items(), "") }}
     {{ choice("sort", "Sort order", sorts.items(), "size_desc") }}
     <select name="page_size" class="filter-select" aria-label="Results per page" hx-get="/api/cleanup-table" hx-trigger="change">
@@ -54,8 +54,9 @@
 (function() {
     var filters = document.getElementById('cleanup-filters');
     function update() {
-        // A title that was played at an unknown time cannot be unused for a certain time
-        filters.querySelector('[name="unused_for"]').disabled = filters.querySelector('[name="plays"]').value === 'unknown';
+        // A title that was played at an unknown time cannot be unused for a certain time. Not disabled,
+        // because the next request, which htmx sends before this runs, would then be without it.
+        document.getElementById('cleanup-unused-for').hidden = filters.querySelector('[name="plays"]').value === 'unknown';
     }
     filters.addEventListener('change', update);
     window.addEventListener('pageshow', update);  // the browser may restore an earlier choice
