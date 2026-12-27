@@ -300,7 +300,7 @@ class EmbyClient:
             found.update((item.id, item) for item in page)
             start += len(page)
             total = max(total, answer.get("TotalRecordCount") or 0)
-            if not page or (start >= total if total else len(page) < ITEMS_PAGE):
+            if not page or start >= total > 0:
                 break
         # Also if something was added or deleted in between, which moves the pages
         if len(found) < total:
@@ -321,7 +321,11 @@ class EmbyClient:
         emby_id = (await self._known_server()).strip_prefix(user_id)
         used = []
         for status in ("IsPlayed", "IsResumable"):
-            used += await self._get_every(f"/Users/{emby_id}/Items", EmbyUsedItem, "Movie,Episode", Filters=status)
+            used += await self._get_every(
+                f"/Users/{emby_id}/Items", EmbyUsedItem, "Movie,Episode", Filters=status,
+                # Newer versions of Emby leave out the date unless asked for it
+                Fields="ProductionYear,SeriesId,SeriesName,UserDataLastPlayedDate",
+            )
         return used
 
     def web_link(self, item_id: str) -> str:

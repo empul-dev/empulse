@@ -58,14 +58,15 @@ async def servers_to_ask(request: Request, scope: PlayScope) -> tuple[dict[int |
     if not has_several_servers(request):
         return servers, {}
     connections = connections_of(request)
-    if scope.server is not None:
-        if scope.server in servers:
-            return {scope.server: servers[scope.server]}, {}
-        return {}, {connections.names[scope.server]: NOT_ASKED}
+    if scope.server in servers:
+        return {scope.server: servers[scope.server]}, {}
     missing = {
         status.name or status.address: status.problem or NOT_ASKED for status in await connections.status()
         if status.position is not None and connections.clients[status.position] not in servers.values()
     }
+    if scope.server is not None:
+        name = connections.names[scope.server]
+        return {}, {name: missing.get(name, NOT_ASKED)}
     return servers, missing
 
 

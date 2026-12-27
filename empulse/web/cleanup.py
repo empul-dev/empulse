@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, Request
 
 from empulse import database
 from empulse.app import templates
-from empulse.cleanup import Size, Title, combine, months_ago
+from empulse.cleanup import Play, Size, Storage, Title, combine, months_ago
 from empulse.db import cleanup as cleanup_db, libraries as libraries_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.client import EmbyClient, describe_problem
-from empulse.emby.storage import StoredTitle, load_storage
+from empulse.emby.storage import load_storage
 from empulse.play_scope import PlayScope
 from empulse.titles import canonical_name
 from empulse.web.deps import admin_only, display_tz, get_scope
@@ -31,27 +31,22 @@ PAGE_SIZES = (25, 50, 100)
 NO_LIBRARIES_OF = ("music", "audiobooks", "books", "photos", "livetv", "playlists", "boxsets")
 
 
-async def _get_storage(client: EmbyClient) -> list[StoredTitle]:
+async def _get_storage(client: EmbyClient) -> Storage:
     return await emby_cache.remember_for(
         client, ("storage",), emby_cache.CATALOG_SECONDS, lambda: load_storage(client))
 
 
-def _playing_now(request: Request, scope: PlayScope) -> list[dict]:
+def _playing_now(request: Request, scope: PlayScope) -> list[Play]:
     tracker = getattr(request.app.state, "state_tracker", None)
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
     plays = []
     for s in tracker.get_all_sessions() if tracker else ():
         if not scope.includes(s.get("user_id"), s.get("server_id")):
             continue
-        play = {"movie_key": None, "played_at": now}
         if s.get("item_type") == "Movie":
-            plays.append(play | {
-                "item_type": "Movie", "item_id": s.get("item_id"), "canonical": canonical_name(s.get("item_name")),
-                "year": s.get("year")})
+            plays.append(Play("Movie", s.get("item_id"), canonical_name(s.get("item_name")), s.get("year"), now))
         elif s.get("item_type") == "Episode":
-            plays.append(play | {
-                "item_type": "Series", "item_id": s.get("series_id"),
-                "canonical": canonical_name(s.get("series_name")), "year": None})
+            plays.append(Play("Series", s.get("series_id"), canonical_name(s.get("series_name")), None, now))
     return plays
 
 
@@ -137,7 +132,7 @@ async def cleanup_table(
 ):
     loaded = await _load_titles(request, scope, library_id.strip())
     if loaded is None:
-        return templates.TemplateResponse(request, "partials/cleanup_loading.html")
+        return templates.TemplateResponse(request, "partials/cleanup_loading.html", {"page": max(1, page)})
     titles, clients, problems = loaded
     cutoff = months_ago(unused_for if unused_for in UNUSED_FOR else 12, display_tz(request))
     wanted = search.strip().casefold()

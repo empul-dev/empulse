@@ -158,6 +158,50 @@ async def test_plays_of_users_who_are_gone_and_of_replaced_files_count(embys, st
         assert set(await listed(admin)) == {"Remake"}
 
 
+async def test_a_version_that_only_the_user_list_has_counts(embys, start):  # noqa: F811
+    north = embys["North"]
+    north.items = [movie("1", "Film"), *series("5", "Show", ("51", GB, 6)), movie("3", "Other")]
+    complete = north.answer
+    hidden = [movie("2", "Film"), {"Id": "59", "Name": "Pilot", "Type": "Episode", "SeriesId": "58", "SeriesName": "Show"}]
+
+    def answer(request):
+        if request.url.path == "/Users/ann/Items" and request.url.params["Filters"] == "IsPlayed":
+            items = [item | {"UserData": played(0.1)} for item in hidden]
+            return httpx.Response(200, json={"Items": items, "TotalRecordCount": 2})
+        return complete(request)
+
+    north.answer = answer
+    async with start("North") as admin:
+        await synced("ann")
+        assert set(await listed(admin)) == {"Other"}
+
+
+async def test_a_play_under_the_same_id_counts_unless_it_is_older_than_the_file(embys, start):  # noqa: F811
+    embys["North"].items = [movie("1", "Fight Club", added=4), movie("2", "New under an old ID", added=2)]
+    async with start("North") as admin:
+        await synced("ann")
+        await add_play("1", 0.1, item_name="fight.club.1999", year=None)
+        await add_play("2", 5, item_name="Something else", year=1980)
+        # Emby had another title under these IDs
+        await get_db().executemany("INSERT OR REPLACE INTO movie_identity VALUES (?, ?, ?, ?, ?, 'none', '', 0)", [
+            ("1", "fight.club.1999", 0, "item:1:fight.club.1999:0", "1"),
+            ("2", "Something else", 1980, "item:2:Something else:1980", "2")])
+        await get_db().commit()
+        found = await listed(admin)
+        assert set(found) == {"New under an old ID"}
+        assert f"Never played, added {month(2)}" in found["New under an old ID"]
+
+
+async def test_a_play_counts_on_the_other_server_too_if_emby_knows_less_there(embys, start):  # noqa: F811
+    embys["North"].items = [movie("1", "Film", tmdb="5"), *series("5", "Show", ("51", GB, 6))]
+    embys["South"].items = [
+        movie("2", "Film"), *series("6", "Show", ("61", GB, 6), year=None), movie("3", "Film", year=1980)]
+    embys["North"].user_data["ann"] = {"1": played(0.1), "51": played(0.1)}
+    async with start("North", "South") as admin:
+        await synced("ann", "s2-ben")
+        assert [(name, "1980" in row) for name, row in (await listed(admin)).items()] == [("Film", True)]
+
+
 async def test_a_title_that_is_playing_was_just_played(embys, start):  # noqa: F811
     embys["North"].items = [movie("42", "Film North"), movie("43", "Another")]
     embys["North"].is_playing = True
@@ -284,6 +328,7 @@ async def test_a_server_that_was_never_reached_is_named(shared, start):  # noqa:
         page = await ask(admin)
         assert set(rows(page)) == {"Film", "Show"}
         assert "http://localhost:8097 is not included. Emby could not be reached." in page
+        assert "only played there" in page
 
 
 async def test_the_page_does_not_wait_for_a_slow_emby(shared, start, monkeypatch):  # noqa: F811
@@ -292,6 +337,7 @@ async def test_the_page_does_not_wait_for_a_slow_emby(shared, start, monkeypatch
         monkeypatch.setattr(cleanup, "WAIT_SECONDS", 0)
         page = await ask(admin)
         assert not rows(page) and 'hx-get="/api/cleanup-table"' in page
+        assert '"page": 3' in await ask(admin, "page=3")
         monkeypatch.setattr(cleanup, "WAIT_SECONDS", 5)
         assert set(await listed(admin)) == {"Film", "Show"}
 

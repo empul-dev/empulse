@@ -3,7 +3,7 @@
 {%- endmacro %}
 
 {% for server, problem in problems.items() %}
-<p class="item-notice">{{ server }} is not included. {{ problem }}</p>
+<p class="item-notice">{{ server }} is not included. {{ problem }}{% if titles %} Titles that were only played there can appear as unused.{% endif %}</p>
 {% endfor %}
 {% if not has_servers %}
 <div class="empty-state">
@@ -34,7 +34,7 @@
                 </a>
                 {% if title.year %}<span class="cleanup-year">{{ title.year }}</span>{% endif %}
             </td>
-            <td class="cleanup-type">{{ title.item_type }}</td>
+            <td class="cleanup-type">{{ title.kind }}</td>
             <td>
                 {% if title.last_played %}
                 <span title="{{ title.last_played.isoformat() | fmt_date(display) }}">Last played {{ title.last_played.isoformat() | fmt_month(display) }}</span>

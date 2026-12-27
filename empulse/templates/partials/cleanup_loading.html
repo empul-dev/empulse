@@ -1,3 +1,4 @@
-<div class="empty-state" hx-get="/api/cleanup-table" hx-trigger="load delay:100ms">
+<div class="empty-state" hx-get="/api/cleanup-table" hx-trigger="load delay:100ms"
+     hx-vals='{"page": {{ page | default(1) }}}'>
     <div class="empty-state-title">Loading titles from Emby…</div>
 </div>

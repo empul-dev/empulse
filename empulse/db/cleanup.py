@@ -1,18 +1,26 @@
 """When each title was last played."""
 
+from datetime import datetime, timezone
+
 import aiosqlite
 
+from empulse.cleanup import Play
 from empulse.db.cached import cached
 from empulse.play_scope import PlayScope
 from empulse.titles import canonical_name
 
 
+def _parse(played_at: str) -> datetime:
+    date = datetime.fromisoformat(played_at)
+    return date if date.tzinfo else date.replace(tzinfo=timezone.utc)
+
+
 @cached
-async def get_last_plays(db: aiosqlite.Connection, scope: PlayScope) -> list[dict]:
+async def get_last_plays(db: aiosqlite.Connection, scope: PlayScope) -> list[Play]:
     """By what was played. Every play counts, so this reads the history itself, short plays included."""
     last = "MAX(COALESCE(stopped_at, started_at)) AS played_at"
     movies = await db.execute_fetchall(
-        f"""SELECT 'Movie' AS item_type, h.item_id AS item_id, item_name AS name, h.year AS year, m.movie_key, {last}
+        f"""SELECT h.item_id AS item_id, item_name, h.year AS year, m.movie_key, {last}
            FROM history h
            LEFT JOIN movie_identity m ON m.item_id = h.item_id
                 AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)
@@ -20,16 +28,21 @@ async def get_last_plays(db: aiosqlite.Connection, scope: PlayScope) -> list[dic
            GROUP BY h.item_id, item_name, h.year""",
         scope.params,
     )
-    # The year of an episode is not that of its series
     series = await db.execute_fetchall(
-        f"""SELECT 'Series' AS item_type, series_id AS item_id, series_name AS name, NULL AS year,
-                  NULL AS movie_key, {last}
+        f"""SELECT series_id, series_name, {last}
            FROM current_history
            WHERE item_type = 'Episode'{scope.sql}
            GROUP BY series_id, series_name""",
         scope.params,
     )
-    return [dict(row) | {"canonical": canonical_name(row["name"])} for row in (*movies, *series)]
+    return [
+        Play("Movie", row["item_id"], canonical_name(row["item_name"]), row["year"], _parse(row["played_at"]),
+             row["movie_key"])
+        for row in movies
+    ] + [
+        Play("Series", row["series_id"], canonical_name(row["series_name"]), None, _parse(row["played_at"]))
+        for row in series
+    ]
 
 
 @cached

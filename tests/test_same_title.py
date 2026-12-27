@@ -29,6 +29,8 @@ class Library(Cinema):
             wanted = {"IsPlayed": "Played", "IsResumable": "PlaybackPositionTicks"}[asked["Filters"]]
             of_user = self.user_data.get(user[1], {})
             items = [item | {"UserData": of_user[item["Id"]]} for item in items if of_user.get(item["Id"], {}).get(wanted)]
+            if "UserDataLastPlayedDate" not in asked.get("Fields", ""):  # Emby only sends it when asked
+                items = [i | {"UserData": {k: v for k, v in i["UserData"].items() if k != "LastPlayedDate"}} for i in items]
         found = [
             item for item in items
             if ("Ids" not in asked or item["Id"] in asked["Ids"].split(","))

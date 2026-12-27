@@ -86,7 +86,11 @@ class EmbyUsedItem(BaseModel):
         last_played: EmbyDate = Field(alias="LastPlayedDate", default=None)
 
     id: str = Field(alias="Id")
+    name: str = Field(alias="Name", default="")
+    type: str = Field(alias="Type")
+    production_year: int | None = Field(alias="ProductionYear", default=None)
     series_id: str | None = Field(alias="SeriesId", default=None)
+    series_name: str | None = Field(alias="SeriesName", default=None)
     user_data: UserData = Field(alias="UserData", default_factory=UserData)
 
 
