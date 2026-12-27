@@ -5,7 +5,9 @@
 {% set has_detail = video or audio %}
 {# Plays recorded until 0.2.26 have newer details than decisions #}
 {% macro decision(is_direct, recorded) %}{% if record.stream_kind == 'DirectPlay' %}Direct Play{% elif is_direct is none or is_direct is undefined %}{{ recorded or 'Direct Play' }}{% else %}{{ 'Direct Stream' if is_direct else 'Transcode' }}{% endif %}{% endmacro %}
-{% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}Unknown{% else %}{{ '%d' % ((sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
+{# Emby does not tell the bit depth and range of converted video #}
+{% set is_video_converted = record.stream_kind != 'DirectPlay' and tc.get('is_video_direct') is false %}
+{% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}Unknown{% else %}{{ '%d' % ((source if is_direct else sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
 
 <div class="detail-inner">
     <div class="detail-poster">
@@ -121,7 +123,7 @@
                         <td class="ds-label">Bit Depth</td>
                         <td class="ds-src">{{ video.get('bit_depth') }}-bit</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ video.get('bit_depth') }}-bit</td>
+                        <td class="ds-dst">{% if is_video_converted %}Unknown{% else %}{{ video.get('bit_depth') }}-bit{% endif %}</td>
                     </tr>
                     {% endif %}
                     {% if video.get('video_range') %}
@@ -129,7 +131,7 @@
                         <td class="ds-label">Dynamic Range</td>
                         <td class="ds-src">{{ video.get('video_range', '') }}</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ video.get('video_range', '') }}</td>
+                        <td class="ds-dst">{{ 'Unknown' if is_video_converted else video.get('video_range', '') }}</td>
                     </tr>
                     {% endif %}
                     {% endif %}

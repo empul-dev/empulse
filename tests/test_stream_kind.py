@@ -238,6 +238,17 @@ async def test_details_of_a_direct_play_do_not_claim_a_conversion(client):  # no
     assert re.findall(r'class="ds-decision">([^<]+)<', detail) == ["Direct Play", "Direct Play"]
 
 
+@pytest.mark.parametrize("video, sent", [(False, "Unknown"), (True, "10-bit")])
+async def test_details_do_not_claim_the_bit_depth_and_range_of_converted_video(client, video, sent):  # noqa: F811
+    """Emby does not tell them."""
+    info = json.loads(play("Transcode", video, True)["stream_info"]) | {"video": {"codec": "HEVC", "bit_depth": 10, "video_range": "HDR 10"}}
+    await history_db.insert_history(client._test_db, {
+        "play_method": "Transcode", "stream_info": json.dumps(info), "session_key": "s", "started_at": "2026-01-01", "stopped_at": "2026-01-01",
+    })
+    detail = (await client.get("/api/history-detail/1")).text
+    assert re.findall(r'class="ds-dst">([^<]+)<', detail)[-2:] == [sent, "HDR 10" if video else sent]
+
+
 @pytest.mark.parametrize("method, direct, label", [
     ("DirectPlay", AUDIO, "Direct Play"), ("DirectStream", REMUX, "Direct Stream"), ("DirectStream", AUDIO, "Audio transcode"),
     ("Transcode", REMUX, "Remux"), ("Transcode", VIDEO, "Video transcode"), ("Transcode", None, "Transcode"), (None, None, "Unknown"),

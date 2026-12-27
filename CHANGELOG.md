@@ -31,7 +31,7 @@
 - Dashboard: with "Play Duration", the most active libraries and platforms are ranked by duration too, and the label of the users no longer says "plays". Durations include the minutes, where 50 minutes were "0h" before. The libraries lead to their pages.
 - Charts by type use the same names and colours on all pages. Live TV no longer has the colour of movies.
 - History: sorting by title sorts episodes by their series, as the column shows it, not by the name of the episode. The platform of LG and Samsung TVs is recognized by the app, also if the device has a name of its own.
-- History: if Emby did not tell the bitrate of a transcoded stream, the details no longer show that of the file instead.
+- History: if Emby did not tell the bitrate of a transcoded stream, the details no longer show that of the file instead. The same goes for the bit depth and dynamic range of converted video. Video and sound that are passed on show the bitrate of the file, not Emby's estimate.
 - Item page: an episode without a series shows its plays. Before, it always had none.
 - Library pages exist only for movies, TV shows and music. Any other address under `/libraries/` is not found, instead of showing an empty page.
 

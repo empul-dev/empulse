@@ -95,7 +95,7 @@ function loadTranscodeReasons(days) {
                 indexAxis: 'y',
                 scales: {
                     x: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { precision: 0 } },
-                    y: { stacked: true, grid: { display: false } }
+                    y: { stacked: true, grid: { display: false }, ticks: { autoSkip: false } }  // every app has its name
                 },
                 plugins: {
                     legend: legendOpts('top'),
