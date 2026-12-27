@@ -15,7 +15,7 @@ from tests.test_same_title import identified, movie, series
 from tests.test_server_outages import cinemas, start, streaming, synced, until  # noqa: F401
 
 SELECTOR = re.compile(r'<select name="(\w+)" class="filter-select" aria-label="Server".*?</select>', re.S)
-PAGES = "/", "/history", "/graphs", "/users", "/libraries", "/libraries/Movie", "/cleanup"
+PAGES = "/", "/history", "/graphs", "/transcoding", "/users", "/libraries", "/libraries/Movie", "/cleanup"
 SINGLE_PAGES = "/settings", "/users/ann", "/users/ann/review", "/reviews", "/item/42", "/item/60?type=series&name=Show"
 # These always tell about everything, or about the one thing in their address
 NOT_NARROWED = (

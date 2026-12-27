@@ -27,6 +27,7 @@ from empulse.formatting import (
     format_date_short,
     format_last_seen,
     format_month,
+    format_hours,
     format_size,
     format_transcode_reason,
     derive_transcode_summary,
@@ -92,6 +93,7 @@ templates.env.filters["fmt_time"] = format_time
 templates.env.filters["fmt_datetime"] = format_datetime
 templates.env.filters["fmt_month"] = format_month
 templates.env.filters["fmt_size"] = format_size
+templates.env.filters["fmt_hours"] = format_hours
 templates.env.filters["fmt_date_short"] = format_date_short
 templates.env.filters["fmt_last_seen"] = format_last_seen
 templates.env.filters["fmt_transcode_reason"] = format_transcode_reason
@@ -313,10 +315,12 @@ def create_app() -> FastAPI:
     from empulse.web.playback_import import router as playback_import_router
     from empulse.web.cleanup import router as cleanup_router
     from empulse.web.review import router as review_router
+    from empulse.web.transcoding import router as transcoding_router
     from empulse.web.websocket import router as ws_router
 
     app.include_router(web_router)
     app.include_router(cleanup_router)
+    app.include_router(transcoding_router)
     app.include_router(api_router, prefix="/api")
     app.include_router(linked_users_router, prefix="/api")
     app.include_router(play_time_router, prefix="/api")

@@ -21,6 +21,7 @@ PATHS = [
     "/api/unwatched-table",
     "/api/cleanup-table",
     "/history",
+    "/api/transcode-causes?days=365",
 ]
 ANSWER_LIMIT = 15  # seconds
 WRITE_EVERY = 0.1  # seconds

@@ -255,7 +255,8 @@ nav.container-fluid ul:has(.nav-server) {
     display: block;
 }
 
-@media (max-width: 768px) {
+/* Until all eight entries for admins fit beside the name */
+@media (max-width: 1100px) {
     .nav-hamburger {
         display: flex;
         align-items: center;
@@ -777,7 +778,7 @@ input.days-input {
     color: var(--kind);
 }
 
-html[data-theme="light"] :is(.play-method, .play-method-badge, .stream-summary-badge, .stream-reasons) {
+html[data-theme="light"] :is(.play-method, .play-method-badge, .stream-summary-badge, .stream-reasons, .cause-why strong) {
     color: color-mix(in srgb, var(--kind) 60%, black);
 }
 
@@ -2267,6 +2268,106 @@ article header {
 /* === Forms in settings === */
 input[readonly] {
     opacity: 0.7;
+}
+
+/* === Transcoding: one card per cause === */
+.cause-total, .cause-others {
+    margin: 0 0 1rem;
+    color: var(--text-secondary);
+    font-size: 0.95em;
+}
+
+.cause-total strong {
+    color: var(--text-primary);
+}
+
+.cause-others {
+    font-size: 0.85em;
+}
+
+.cause {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(5rem, auto);
+    align-items: center;
+    gap: 0 2rem;
+    margin-bottom: 0.75rem;
+    padding: 0.8rem 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+}
+
+.cause h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 0.95em;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.cause p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.9em;
+}
+
+.cause .cause-player p {
+    font-size: 0.8em;
+}
+
+.cause-why strong {
+    color: var(--kind, var(--text-primary));
+    font-weight: 600;
+}
+
+.cause-amount {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.cause-amount strong {
+    display: block;
+    font-family: var(--font-display);
+}
+
+.cause-amount button {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 0.8em;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.cause-plays {
+    grid-column: 1 / -1;
+    margin: 0.8rem 0 0;
+    font-size: 0.85em;
+}
+
+.cause-plays td {
+    padding: 0.35rem 0.75rem 0.35rem 0;
+    background: none;
+}
+
+.cause-plays td:last-child {
+    padding-right: 0;
+    text-align: right;
+}
+
+@media (max-width: 768px) {
+    .cause {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem 1rem;
+    }
+
+    .cause-why {
+        grid-area: 2 / 1 / auto / -1;
+    }
 }
 
 /* === Charts === */
