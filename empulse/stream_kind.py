@@ -50,7 +50,12 @@ def stream_kind(play: Mapping[str, str | None]) -> str | None:
     return "Remux" if True in is_direct.values() else "Transcode"
 
 
+def cost(kind: str | None) -> int:
+    """The higher, the more expensive. -1 if it is unknown."""
+    return list(STREAM_KINDS).index(kind) if kind in STREAM_KINDS else -1
+
+
 def cost_sql(kind: str) -> str:
-    """Expression that ranks a stream kind, or a play method, by how expensive it is, -1 if it is unknown."""
-    ranks = " ".join(f"WHEN '{name}' THEN {rank}" for rank, name in enumerate(STREAM_KINDS))
+    """The same as an expression, for a column or parameter. Also ranks play methods, whose names are among the kinds."""
+    ranks = " ".join(f"WHEN '{name}' THEN {cost(name)}" for name in STREAM_KINDS)
     return f"CASE {kind} {ranks} ELSE -1 END"

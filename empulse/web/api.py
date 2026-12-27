@@ -354,6 +354,8 @@ async def history_detail(request: Request, history_id: int, scope: PlayScope = D
         info = json.loads(record.stream_info) if record.stream_info else {}
     except (json.JSONDecodeError, TypeError):
         info = {}
+    if record.stream_kind == "DirectPlay":
+        info.pop("transcode", None)  # as on the cards, see describe_stream
 
     return templates.TemplateResponse(
         request,

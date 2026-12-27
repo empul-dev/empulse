@@ -223,6 +223,19 @@ async def test_details_of_a_play_agree_with_its_kind(client):  # noqa: F811
     assert "VideoTranscode" not in detail
 
 
+async def test_details_of_a_direct_play_do_not_claim_a_conversion(client):  # noqa: F811
+    """Emby sends them at the start, before it corrects the method. The cards leave them out too."""
+    info = json.loads(play("DirectPlay", *VIDEO)["stream_info"]) | {"video": {"codec": "H264"}, "audio": {"codec": "DTS"}}
+    info["transcode"]["reasons"] = ["AudioCodecNotSupported"]
+    await history_db.insert_history(client._test_db, {
+        "play_method": "DirectPlay", "stream_info": json.dumps(info), "session_key": "s", "started_at": "2026-01-01",
+        "stopped_at": "2026-01-01", "video_decision": "Transcode", "audio_decision": "Transcode",
+    })
+    detail = (await client.get("/api/history-detail/1")).text
+    assert re.findall(r'data-kind="(\w+)"', detail) == ["DirectPlay"]
+    assert re.findall(r'class="ds-decision">([^<]+)<', detail) == ["Direct Play", "Direct Play"]
+
+
 @pytest.mark.parametrize("method, direct, label", [
     ("DirectPlay", AUDIO, "Direct Play"), ("DirectStream", REMUX, "Direct Stream"), ("DirectStream", AUDIO, "Audio transcode"),
     ("Transcode", REMUX, "Remux"), ("Transcode", VIDEO, "Video transcode"), ("Transcode", None, "Transcode"), (None, None, "Unknown"),

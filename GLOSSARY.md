@@ -71,7 +71,7 @@ _Avoid_: unwatched since (a play that was stopped early counts), last watched
 ## Streams
 
 **Stream kind**:
-What Emby did to a stream, by its most expensive part: video transcode, audio transcode, remux, direct stream or direct play. A play that changes its kind keeps the most expensive one.
+What Emby did to a stream, by its most expensive part: video transcode, audio transcode, remux, direct stream or direct play. A play that changes its kind keeps the most expensive one. If Emby calls a stream a transcode but gave no details, it stays "Transcode".
 _Avoid_: play method (what Emby calls it)
 
 **Video transcode**:

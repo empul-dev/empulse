@@ -71,7 +71,7 @@
                     <span class="stream-summary-badge" data-kind="{{ s.kind }}">{{ s.text }}</span>
                     {% endfor %}
                     {% for reason in tc.get('reasons') or [] %}
-                    <span class="stream-summary-badge" data-kind="{{ "Transcode" if record.stream_kind == "DirectPlay" else record.stream_kind }}">{{ reason | fmt_transcode_reason }}</span>
+                    <span class="stream-summary-badge" data-kind="{{ record.stream_kind }}">{{ reason | fmt_transcode_reason }}</span>
                     {% endfor %}
                 </div>
                 {% endif %}
@@ -85,7 +85,7 @@
                     </tr>
                     {% endif %}
                     {% if video %}
-                    <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ sent_as.get(tc.get('is_video_direct')) or record.video_decision or 'direct play' }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ sent_as.get(tc.get('is_video_direct')) or (record.stream_kind != 'DirectPlay' and record.video_decision) or 'Direct Play' }}</span></td></tr>
                     <tr>
                         <td class="ds-label">Codec</td>
                         <td class="ds-src">{{ video.get('codec', '') }}{% if video.get('profile') %} ({{ video.get('profile') }}){% endif %}</td>
@@ -134,7 +134,7 @@
                     {% endif %}
                     {% endif %}
                     {% if audio %}
-                    <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ sent_as.get(tc.get('is_audio_direct')) or record.audio_decision or 'direct play' }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ sent_as.get(tc.get('is_audio_direct')) or (record.stream_kind != 'DirectPlay' and record.audio_decision) or 'Direct Play' }}</span></td></tr>
                     <tr>
                         <td class="ds-label">Codec</td>
                         <td class="ds-src">{{ audio.get('codec', '') }}</td>

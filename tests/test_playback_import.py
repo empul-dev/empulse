@@ -362,6 +362,12 @@ class TestPlays:
         [play] = await imported(live, importer)
         assert play["stream_kind"] == kind
 
+    async def test_play_in_several_parts_keeps_the_most_expensive_kind(self, live, importer, emby):  # noqa: F811
+        emby.row(minutes=20, PlaybackMethod="Transcode (v:h264 a:aac)")
+        emby.row(START + timedelta(hours=1), minutes=40, PlaybackMethod="DirectPlay", DeviceName="TV")
+        [play] = await imported(live, importer)
+        assert (play["stream_kind"], play["play_method"], play["device_name"]) == ("VideoTranscode", "Transcode", "TV")
+
     async def test_unknown_method(self, live, importer, emby):  # noqa: F811
         emby.row(PlaybackMethod="na")
         [play] = await imported(live, importer)
