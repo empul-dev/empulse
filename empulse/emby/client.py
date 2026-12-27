@@ -4,7 +4,7 @@ import logging
 import ipaddress
 import re
 import socket
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timezone
 from functools import partial
 from typing import NamedTuple, TypeVar
@@ -39,7 +39,15 @@ class PlaybackReportingError(Exception):
 
 
 class IncompleteAnswerError(Exception):
-    """Emby announced more than it sent."""
+    """Emby announced more than it sent, or sends the same again."""
+
+
+def require_new_items(seen: set[str], ids: Iterable[str]) -> None:
+    """Raises IncompleteAnswerError if a page has nothing new, because then the listing would never end."""
+    before = len(seen)
+    seen.update(ids)
+    if len(seen) == before:
+        raise IncompleteAnswerError("Emby repeats a page")
 
 
 def describe_problem(error: Exception) -> str:
@@ -293,6 +301,7 @@ class EmbyClient:
         *is_last* tells from a page that those after it are not needed."""
         known = await self._known_server()
         found: dict[str, Item] = {}
+        seen: set[str] = set()
         start = total = 0
         while True:
             r = await self._client.get(
@@ -315,6 +324,7 @@ class EmbyClient:
                 break
             if not page or start >= total > 0:
                 break
+            require_new_items(seen, (item.id for item in page))
         # Also if something was added or deleted in between, which moves the pages
         if len(found) < total:
             raise IncompleteAnswerError(f"{len(found)} of {total} items")
@@ -446,6 +456,7 @@ class EmbyClient:
         """Every movie in every library, with provider IDs."""
         known = await self._known_server()
         movies: list[dict] = []
+        seen: set[str] = set()
         while True:
             r = await self._client.get(
                 f"{self.base_url}/Items",
@@ -463,6 +474,7 @@ class EmbyClient:
             movies += [_with_prefixes(known, i) for i in page]
             if len(page) < page_size:
                 return movies
+            require_new_items(seen, (str(item.get("Id")) for item in page))
 
     async def get_movies_by_id(self, item_ids: list[str]) -> list[dict]:
         """Those of the given movies that still exist."""
@@ -525,6 +537,7 @@ class EmbyClient:
         started = "datetime(DateCreated, 'utc')"
         known = await self._known_server()
         rows: list[PlaybackReportingRow] = []
+        seen: set[str] = set()
         while True:
             last_id = rows[-1].row_id if rows else 0
             # The plugin takes no parameters. A number and a formatted time cannot break the query.
@@ -541,6 +554,7 @@ class EmbyClient:
                 rows.append(row)
             if len(page) < PLAYBACK_REPORTING_PAGE:
                 return rows
+            require_new_items(seen, (str(row.row_id) for row in rows[-len(page):]))
 
     async def _query_playback_reporting(self, query: str) -> list[dict]:
         r = await self._client.post(
