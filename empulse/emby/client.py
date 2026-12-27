@@ -6,6 +6,7 @@ import re
 import socket
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
+from functools import partial
 from typing import NamedTuple, TypeVar
 from urllib.parse import urlparse
 
@@ -279,8 +280,13 @@ class EmbyClient:
         r.raise_for_status()
         return r.json().get("TotalRecordCount", 0)
 
-    async def _get_every(self, path: str, model: type[Item], item_types: str, **params: str) -> list[Item]:
-        """All items, with their prefixes. Raises IncompleteAnswerError rather than leaving some out."""
+    async def _get_every(
+        self, path: str, model: type[Item], item_types: str, *,
+        is_last: Callable[[list[Item]], bool] = lambda page: False, **params: str,
+    ) -> list[Item]:
+        """All items, with their prefixes. Raises IncompleteAnswerError rather than leaving some out.
+
+        *is_last* tells from a page that those after it are not needed."""
         known = await self._known_server()
         found: dict[str, Item] = {}
         start = total = 0
@@ -300,6 +306,9 @@ class EmbyClient:
             found.update((item.id, item) for item in page)
             start += len(page)
             total = max(total, answer.get("TotalRecordCount") or 0)
+            if page and is_last(page):
+                total = 0
+                break
             if not page or start >= total > 0:
                 break
         # Also if something was added or deleted in between, which moves the pages
@@ -312,21 +321,30 @@ class EmbyClient:
 
     async def get_stored_items(self, item_type: str) -> list[EmbyStoredItem]:
         """Every item of this type, with its files."""
-        return await self._get_every(
-            "/Items", EmbyStoredItem, item_type, Fields="ProductionYear,DateCreated,MediaSources,Path",
-        )
+        fields = "ProductionYear,DateCreated,Path,Size"
+        if item_type == "Movie":  # for the versions. Emby takes twice as long with them
+            fields += ",MediaSources"
+        return await self._get_every("/Items", EmbyStoredItem, item_type, Fields=fields)
 
     async def get_used_items(self, user_id: str) -> list[EmbyUsedItem]:
         """The movies and episodes this user played, or started without finishing them."""
         emby_id = (await self._known_server()).strip_prefix(user_id)
-        used = []
-        for status in ("IsPlayed", "IsResumable"):
-            used += await self._get_every(
-                f"/Users/{emby_id}/Items", EmbyUsedItem, "Movie,Episode", Filters=status,
-                # Newer versions of Emby leave out the date unless asked for it
-                Fields="ProductionYear,SeriesId,SeriesName,UserDataLastPlayedDate",
-            )
-        return used
+        # Newer versions of Emby leave out the date unless asked for it
+        get = partial(
+            self._get_every, f"/Users/{emby_id}/Items", EmbyUsedItem, "Movie,Episode",
+            Fields="ProductionYear,SeriesId,SeriesName,UserDataLastPlayedDate",
+        )
+
+        def has_all_dates(page: list[EmbyUsedItem]) -> bool:
+            dated = [item.user_data.last_played is not None for item in page]
+            return not dated[-1] and dated == sorted(dated, reverse=True)
+
+        # What was stopped after a moment has nothing but a date, and what was marked as played may have none
+        by_date = await get(SortBy="DatePlayed", SortOrder="Descending", is_last=has_all_dates)
+        return [
+            *(item for item in by_date if item.user_data.last_played),
+            *await get(Filters="IsPlayed"), *await get(Filters="IsResumable"),
+        ]
 
     def web_link(self, item_id: str) -> str:
         """The page of an item in Emby."""

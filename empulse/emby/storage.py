@@ -12,7 +12,7 @@ USERS_AT_ONCE = 4
 
 def _files(item: EmbyStoredItem) -> dict[str, int | None]:
     # By path, because an item can list the files of its other versions too, and two episodes can share one
-    return {s.path or s.id or item.id: s.size or None for s in item.media_sources} or {item.id: None}
+    return {s.path or s.id or item.id: s.size or None for s in item.media_sources or [item]}
 
 
 def _last_plays(used: list[EmbyUsedItem]) -> list[Play]:

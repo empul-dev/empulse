@@ -52,7 +52,8 @@ def series(item_id, name, *episodes, year=2010):
     return [
         {"Id": item_id, "Name": name, "Type": "Series", "ProductionYear": year, "DateCreated": ago(9)},
         *({"Id": i, "Name": "Pilot", "Type": "Episode", "SeriesId": item_id, "SeriesName": name,
-           "DateCreated": ago(age), "MediaSources": [source(i, size)]} for i, size, age in episodes),
+           "DateCreated": ago(age), "Path": f"/media/{i}.mkv"} | ({"Size": size} if size else {})
+          for i, size, age in episodes),
     ]
 
 
@@ -144,6 +145,29 @@ async def test_what_emby_knows_of_any_user_counts(embys, start):  # noqa: F811
         assert set(await listed(admin, "plays=unknown")) == {"Only started"}
 
 
+async def test_a_title_stopped_after_a_moment_counts(embys, start, monkeypatch):  # noqa: F811
+    """Emby has neither a position for it nor counts it as played, only the date."""
+    monkeypatch.setattr("empulse.emby.client.ITEMS_PAGE", 2)
+    north = embys["North"]
+    north.items = [movie(str(i), f"Film {i}") for i in range(1, 8)]
+    north.user_data["sam"] = {str(i): {"Played": False, "LastPlayedDate": ago(0.1)} for i in (3, 5, 7)}
+    complete = north.answer
+
+    def in_pages(request):
+        answer = complete(request)
+        asked = request.url.params
+        if "StartIndex" not in asked or answer.status_code != 200:
+            return answer
+        first = int(asked["StartIndex"])
+        return httpx.Response(200, json=answer.json() | {
+            "Items": answer.json()["Items"][first:first + int(asked["Limit"])]})
+
+    north.answer = in_pages
+    async with start("North") as admin:
+        await synced("ann", "sam")
+        assert set(await listed(admin)) == {"Film 1", "Film 2", "Film 4", "Film 6"}
+
+
 async def test_plays_of_users_who_are_gone_and_of_replaced_files_count(embys, start):  # noqa: F811
     embys["North"].items = [
         movie("1", "Film"), movie("2", "Again", tmdb=""), movie("3", "Remake", year=2020),
@@ -165,7 +189,7 @@ async def test_a_version_that_only_the_user_list_has_counts(embys, start):  # no
     hidden = [movie("2", "Film"), {"Id": "59", "Name": "Pilot", "Type": "Episode", "SeriesId": "58", "SeriesName": "Show"}]
 
     def answer(request):
-        if request.url.path == "/Users/ann/Items" and request.url.params["Filters"] == "IsPlayed":
+        if request.url.path == "/Users/ann/Items" and request.url.params.get("Filters") == "IsPlayed":
             items = [item | {"UserData": played(0.1)} for item in hidden]
             return httpx.Response(200, json={"Items": items, "TotalRecordCount": 2})
         return complete(request)

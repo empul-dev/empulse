@@ -26,9 +26,12 @@ class Library(Cinema):
         asked = request.url.params
         items = self.items
         if user:
-            wanted = {"IsPlayed": "Played", "IsResumable": "PlaybackPositionTicks"}[asked["Filters"]]
+            wanted = {"IsPlayed": "Played", "IsResumable": "PlaybackPositionTicks"}.get(asked.get("Filters"))
             of_user = self.user_data.get(user[1], {})
-            items = [item | {"UserData": of_user[item["Id"]]} for item in items if of_user.get(item["Id"], {}).get(wanted)]
+            items = [item | {"UserData": of_user.get(item["Id"], {"Played": False})} for item in items]
+            items = [item for item in items if not wanted or item["UserData"].get(wanted)]
+            if asked["SortBy"] == "DatePlayed":
+                items.sort(key=lambda item: item["UserData"].get("LastPlayedDate", ""), reverse=True)
             if "UserDataLastPlayedDate" not in asked.get("Fields", ""):  # Emby only sends it when asked
                 items = [i | {"UserData": {k: v for k, v in i["UserData"].items() if k != "LastPlayedDate"}} for i in items]
         found = [

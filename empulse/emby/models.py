@@ -76,7 +76,9 @@ class EmbyStoredItem(BaseModel):
     series_id: str | None = Field(alias="SeriesId", default=None)
     date_created: EmbyDate = Field(alias="DateCreated", default=None)
     location_type: str | None = Field(alias="LocationType", default=None)
-    media_sources: list[EmbyMediaSource] = Field(alias="MediaSources", default_factory=list)
+    path: str | None = Field(alias="Path", default=None)
+    size: int | None = Field(alias="Size", default=None)
+    media_sources: list[EmbyMediaSource] = Field(alias="MediaSources", default_factory=list)  # only if asked for
 
 
 class EmbyUsedItem(BaseModel):

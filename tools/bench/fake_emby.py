@@ -79,8 +79,8 @@ def items(query) -> dict:
     types = (query.get("IncludeItemTypes") or "Movie,Series").split(",")
     search = query.get("SearchTerm", "").lower()
     found = [item for item in CATALOG + EPISODES if item["Type"] in types and search in item["Name"].lower()]
-    if status := query.get("Filters"):  # of a user
-        found = found[::len(found) // USED_BY_A_USER] if status == "IsPlayed" else []
+    if "UserData" in query.get("Fields", ""):  # of a user, by date or with a filter
+        found = found[::len(found) // USED_BY_A_USER] if query.get("Filters") != "IsResumable" else []
         found = [item | {"UserData": {"Played": True, "LastPlayedDate": "2023-01-01T00:00:00Z"}} for item in found]
     start = int(query.get("StartIndex", 0))
     page = found[start : start + int(query.get("Limit", 100))]
