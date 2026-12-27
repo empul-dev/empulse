@@ -25,7 +25,7 @@ class Cause:
     plays: int
     seconds: int
     latest: list[Mapping]  # the last plays, newest first
-    users_outside: tuple[tuple[str, int | None], ...]  # users of Emby and their server, with plays from outside
+    users_outside: tuple[tuple[str, int | None], ...]  # IDs in Emby and server of those with plays from outside
 
 
 @dataclass

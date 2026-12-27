@@ -46,9 +46,11 @@ class TestEmbyUser:
         assert u.name == "admin"
         assert u.policy.is_administrator is True
 
+    def test_parse_user_without_a_bitrate_limit(self):
+        for policy in ({}, {"RemoteClientBitrateLimit": None}):
+            assert EmbyUser(**{"Id": "u2", "Name": "guest", "Policy": policy}).policy.remote_bitrate_limit is None
+
     def test_parse_user_no_policy(self):
-        u = EmbyUser(**{"Id": "u2", "Name": "guest", "Policy": {"RemoteClientBitrateLimit": None}})
-        assert u.policy.remote_bitrate_limit is None
         u = EmbyUser(**{"Id": "u2", "Name": "guest"})
         assert u.policy is None
 
