@@ -78,6 +78,7 @@ QUERY_VALUES = {
     "sort_by": [None, "user"],
     "sort_order": [None, "asc"],
     "sort": [None, "year_desc"],
+    "kind": [None, "Movie"],
     "item_type": [None, "Movie"],
     "play_method": [None, "Transcode"],
     "library_id": [None, "lib"],

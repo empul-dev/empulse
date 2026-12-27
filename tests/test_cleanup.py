@@ -402,3 +402,23 @@ async def test_says_why_the_list_is_empty(embys, start):  # noqa: F811
         north.user_data["sam"] = {"1": played()}
         page = await ask(admin, "plays=unknown")
         assert "Emby has these marked as played, but not when." in page and list(rows(page)) == ["Just added"]
+
+
+async def test_sorts_both_ways_and_filters_by_type(embys, start):  # noqa: F811
+    north = embys["North"]
+    north.items = [
+        movie("1", "Apollo", size=2 * GB, added=2), movie("2", "Brazil", size=GB, added=4),
+        *series("3", "Cosmos", ("31", 3 * GB, 3)),
+    ]
+    async with start("North") as admin:
+        await synced("ann")
+        for sort, names in (("name", "Apollo Brazil Cosmos"), ("unused", "Brazil Cosmos Apollo"), ("size", "Brazil Apollo Cosmos")):
+            ascending = names.split()
+            assert list(await listed(admin, f"sort={sort}_asc")) == ascending
+            assert list(await listed(admin, f"sort={sort}_desc")) == ascending[::-1]
+        assert list(await listed(admin, "kind=Series")) == ["Cosmos"]
+        assert list(await listed(admin, "kind=Movie")) == ["Apollo", "Brazil"]
+
+        page = await ask(admin, "sort=size_desc")  # a click turns the order around, or begins with the useful one
+        assert re.findall(r'data-sort="(\w+)"', page) == ["name_asc", "unused_asc", "size_asc"]
+        assert page.count("aria-sort") == 1 and 'aria-sort="descending"' in page

@@ -19,9 +19,18 @@ for _candidate in [_THIS_DIR.parent, _THIS_DIR, Path.cwd()]:
 _PROJECT_DIR = _THIS_DIR.parent
 
 
+def _external_url(name: str, url: str) -> str:
+    """Checked, because pages link to it."""
+    url = url.strip()
+    if url and not re.match(r"https?://[^/\s]", url, re.IGNORECASE):
+        raise ValueError(f"{name} must begin with http:// or https://")
+    return url
+
+
 class Settings(BaseSettings):
     emby_url: str = "http://localhost:8096"
     emby_api_key: str = ""
+    emby_external_url: str = ""
     empulse_host: str = "127.0.0.1"
     empulse_port: int = 8189
     poll_interval: int = 10
@@ -40,7 +49,8 @@ class Settings(BaseSettings):
 
     @property
     def servers(self) -> list[EmbyServer]:
-        servers = [EmbyServer(self.emby_url, self.emby_api_key)]
+        servers = [EmbyServer(
+            self.emby_url, self.emby_api_key, _external_url("EMBY_EXTERNAL_URL", self.emby_external_url))]
         numbers = {int(match[1]) for name in os.environ
                    if (match := re.fullmatch(r"EMBY_(?:URL|API_KEY)_([1-9]\d*)", name))}
         for number in sorted(numbers - {1}):
@@ -51,7 +61,8 @@ class Settings(BaseSettings):
             if not url or not key:
                 missing = "URL" if not url else "API_KEY"
                 raise ValueError(f"Missing EMBY_{missing}_{number} for Emby server {number}")
-            servers.append(EmbyServer(url, key))
+            name = f"EMBY_EXTERNAL_URL_{number}"
+            servers.append(EmbyServer(url, key, _external_url(name, os.getenv(name, ""))))
         if len(servers) > 1 and not self.emby_api_key:
             raise ValueError("Missing EMBY_API_KEY for the first Emby server")
         return servers

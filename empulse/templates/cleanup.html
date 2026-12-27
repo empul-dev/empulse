@@ -35,7 +35,8 @@
     </select>
     <label id="cleanup-unused-for">Unused for {{ choice("unused_for", "Unused for", unused_for.items(), 12) }}</label>
     {{ choice("plays", "Plays", plays.items(), "") }}
-    {{ choice("sort", "Sort order", sorts.items(), "size_desc") }}
+    {{ choice("kind", "Type", kinds.items(), "") }}
+    <input type="hidden" name="sort" value="size_desc" hx-get="/api/cleanup-table" hx-trigger="change">
     <select name="page_size" class="filter-select" aria-label="Results per page" hx-get="/api/cleanup-table" hx-trigger="change">
         {% for size in page_sizes %}
         <option value="{{ size }}"{% if size == 50 %} selected{% endif %}>{{ size }} per page</option>
@@ -59,6 +60,13 @@
         document.getElementById('cleanup-unused-for').hidden = filters.querySelector('[name="plays"]').value === 'unknown';
     }
     filters.addEventListener('change', update);
+    document.getElementById('cleanup-results').addEventListener('click', function(e) {
+        var button = e.target.closest('[data-sort]');
+        if (!button) return;
+        var sort = filters.querySelector('[name="sort"]');
+        sort.value = button.dataset.sort;
+        sort.dispatchEvent(new Event('change', {bubbles: true}));
+    });
     window.addEventListener('pageshow', update);  // the browser may restore an earlier choice
 })();
 </script>

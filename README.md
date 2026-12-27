@@ -106,7 +106,8 @@ Set these as environment variables, under `environment` in `docker-compose.yml` 
 |---|---|---|
 | `EMBY_URL` | `http://localhost:8096` | Address of your Emby server |
 | `EMBY_API_KEY` | none | API key from Emby |
-| `EMBY_URL_2`, `EMBY_API_KEY_2` | none | A second Emby server, then `_3` and so on |
+| `EMBY_EXTERNAL_URL` | `EMBY_URL` | Address under which your browser opens Emby, for example `https://emby.example.com`. Links to Emby lead there. |
+| `EMBY_URL_2`, `EMBY_API_KEY_2`, `EMBY_EXTERNAL_URL_2` | none | A second Emby server, then `_3` and so on |
 | `DB_PATH` | `empulse.db` in the project directory | Path of the database |
 | `POLL_INTERVAL` | `10` | Seconds between two requests for the active streams |
 | `AUTH_PASSWORD` | none | Password for an admin login that also works while Emby is down |

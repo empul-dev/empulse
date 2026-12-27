@@ -157,6 +157,7 @@ class EmbyClient:
         self._may_have_changed = False
         self.base_url = server.base_url
         self.api_key = server.api_key
+        self._link_url = server.link_url
         self._client = httpx.AsyncClient(
             timeout=15.0,
             # Without a limit, or everything would wait for the images that a slow Emby does not answer
@@ -347,9 +348,9 @@ class EmbyClient:
         ]
 
     def web_link(self, item_id: str) -> str:
-        """The page of an item in Emby."""
+        """The page of an item in Emby, for a browser."""
         emby_id = self._known.strip_prefix(item_id) if self._known else None
-        return f"{self.base_url}/web/index.html#!/item?id={emby_id}&serverId={self.server_id}"
+        return f"{self._link_url}/web/index.html#!/item?id={emby_id}&serverId={self.server_id}"
 
     async def get_item(self, item_id: str) -> dict:
         """Fetch full item metadata. Uses /Items?Ids= which works without user context."""

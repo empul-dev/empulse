@@ -2,6 +2,18 @@
 {% if size.known %}{{ size.known | fmt_size }}{% if size.has_unknown %} + unknown{% endif %}{% else %}Unknown{% endif %}
 {%- endmacro %}
 
+{% macro sort_header(label, column, first, class="") %}
+{% set is_sorted = sort.startswith(column + "_") %}
+{% set is_ascending = sort.endswith("_asc") %}
+{% set next = ("desc" if is_ascending else "asc") if is_sorted else first %}
+<th class="{{ class }}"{% if is_sorted %} aria-sort="{{ 'ascending' if is_ascending else 'descending' }}"{% endif %}>
+    <button type="button" class="sortable{% if is_sorted %} sorted{% endif %}" data-sort="{{ column }}_{{ next }}">
+        {{- label }}<span class="sort-arrow{% if not is_sorted %} dim{% endif %}" aria-hidden="true">
+            {{- "▲" if (is_ascending if is_sorted else first == "asc") else "▼" -}}
+        </span></button>
+</th>
+{% endmacro %}
+
 {% for server, problem in problems.items() %}
 <p class="item-notice">{{ server }} is not included. {{ problem }}{% if titles %} Titles that were only played there can appear as unused.{% endif %}</p>
 {% endfor %}
@@ -22,10 +34,10 @@
 <table class="unwatched-table cleanup-table">
     <thead>
         <tr>
-            <th>Title</th>
+            {{ sort_header("Title", "name", "asc") }}
             <th class="cleanup-type">Type</th>
-            <th>Last use</th>
-            <th class="cleanup-size">Size</th>
+            {{ sort_header("Last use", "unused", "asc") }}
+            {{ sort_header("Size", "size", "desc", "cleanup-size") }}
         </tr>
     </thead>
     <tbody>

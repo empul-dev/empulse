@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, Request
 
@@ -32,7 +32,7 @@ NOTHING_FOUND = {
     "played": "There is no title that was last played more than {time} ago.",
     "unknown": "For every played title, Emby knows when that was.",
 }
-SORTS = {"size_desc": "Largest", "unused_asc": "Longest unused", "name_asc": "Name A-Z"}
+KINDS = {"": "Movies and series", "Movie": "Movies", "Series": "Series"}
 PAGE_SIZES = (25, 50, 100)
 NO_LIBRARIES_OF = ("music", "audiobooks", "books", "photos", "livetv", "playlists", "boxsets")
 
@@ -111,11 +111,13 @@ def _matches(title: Title, plays: str, cutoff: datetime) -> bool:
 
 def _sorted(titles: list[Title], sort: str) -> list[Title]:
     titles = sorted(titles, key=lambda t: (t.name.casefold(), t.stored[0][1].item_id))
-    if sort == "size_desc":
-        titles.sort(key=lambda t: t.size.known, reverse=True)
-    elif sort == "unused_asc":
-        titles.sort(key=lambda t: t.unused_since or datetime.min.replace(tzinfo=timezone.utc))
-    return titles
+    column, _, order = sort.partition("_")
+    keys = {
+        "name": lambda t: t.name.casefold(),
+        "unused": lambda t: t.unused_since or datetime.min.replace(tzinfo=timezone.utc),
+        "size": lambda t: t.size.known,
+    }
+    return sorted(titles, key=keys[column], reverse=order == "desc")
 
 
 @router.get("/cleanup")
@@ -127,14 +129,15 @@ async def cleanup_page(
         "active": "cleanup",
         "libraries": by_server(request, [lib for lib in libraries if lib["library_type"] not in NO_LIBRARIES_OF]),
         "library_id": library_id, "search": search,
-        "unused_for": UNUSED_FOR, "plays": PLAYS, "sorts": SORTS, "page_sizes": PAGE_SIZES,
+        "unused_for": UNUSED_FOR, "plays": PLAYS, "kinds": KINDS, "page_sizes": PAGE_SIZES,
     })
 
 
 @router.get("/api/cleanup-table")
 async def cleanup_table(
-    request: Request, page: int = 1, page_size: int = 50, search: str = "", sort: str = "size_desc",
-    library_id: str = "", unused_for: int = 12, plays: str = "", scope: PlayScope = Depends(get_scope),
+    request: Request, page: int = 1, page_size: int = 50, search: str = "",
+    sort: Literal["name_asc", "name_desc", "unused_asc", "unused_desc", "size_asc", "size_desc"] = "size_desc",
+    kind: Literal["", "Movie", "Series"] = "", library_id: str = "", unused_for: int = 12, plays: str = "", scope: PlayScope = Depends(get_scope),
 ):
     loaded = await _load_titles(request, scope, library_id.strip())
     if loaded is None:
@@ -144,7 +147,10 @@ async def cleanup_table(
     plays = plays if plays in PLAYS else ""
     cutoff = months_ago(unused_for, display_tz(request))
     wanted = search.strip().casefold()
-    found = [t for t in titles if wanted in t.name.casefold() and _matches(t, plays, cutoff)]
+    found = [
+        t for t in titles
+        if kind in ("", t.kind) and wanted in t.name.casefold() and _matches(t, plays, cutoff)
+    ]
     total = Size()
     for title in found:
         total.add_all(title.size)
@@ -159,7 +165,7 @@ async def cleanup_table(
             for title in shown
         ],
         "count": len(found), "total": total, "page": page, "total_pages": total_pages,
-        "problems": problems, "has_servers": bool(clients or problems), "plays": plays,
-        # With a search or a library, that it matches nothing is no surprise
-        "nothing_found": "" if wanted or library_id else NOTHING_FOUND[plays].format(time=UNUSED_FOR[unused_for]),
+        "problems": problems, "has_servers": bool(clients or problems), "plays": plays, "sort": sort,
+        # With a search, a library or a type, that it matches nothing is no surprise
+        "nothing_found": "" if wanted or library_id or kind else NOTHING_FOUND[plays].format(time=UNUSED_FOR[unused_for]),
     })

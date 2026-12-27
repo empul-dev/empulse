@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from empulse.config import Settings
+from empulse.emby.client import EmbyClient
 from empulse.emby.server import EmbyServer
 
 
@@ -23,6 +24,22 @@ def test_settings_left_empty_are_no_server(monkeypatch):
     monkeypatch.setenv("EMBY_URL_2", "")
     monkeypatch.setenv("EMBY_API_KEY_2", " ")
     assert len(Settings(emby_api_key="").servers) == 1
+
+
+def test_links_lead_to_the_external_address(monkeypatch):
+    monkeypatch.setenv("EMBY_URL_2", "http://south:8096")
+    monkeypatch.setenv("EMBY_API_KEY_2", "key")
+    monkeypatch.setenv("EMBY_EXTERNAL_URL_2", " https://example.com/emby/ ")
+    north, south = Settings(emby_url="http://emby:8096/", emby_api_key="first", emby_external_url="").servers
+    assert (north.base_url, north.link_url) == ("http://emby:8096", "http://emby:8096")
+    assert (south.base_url, south.link_url) == ("http://south:8096", "https://example.com/emby")
+    assert EmbyClient(south).web_link("8").startswith("https://example.com/emby/web/index.html#!/item?id=8&")
+
+
+@pytest.mark.parametrize("url", ["emby.example.com", "javascript:alert(1)", "https://"])
+def test_an_external_address_is_a_web_address(monkeypatch, url):
+    with pytest.raises(ValueError, match="EMBY_EXTERNAL_URL must begin with"):
+        Settings(emby_external_url=url).servers
 
 
 @pytest.fixture
