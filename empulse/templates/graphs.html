@@ -222,7 +222,7 @@ var F = window.empulseFormat;
 var soften = C.soften, tooltipConfig = C.tooltipConfig, baseOpts = C.baseOpts, barScales = C.barScales, legendOpts = C.legendOpts;
 
 // Unified palette — built around Emby green
-// The hues are those of data-kind in style.css
+// Softer versions of the colours of data-kind in style.css
 var STREAM_COLORS = {
     DirectPlay:     '#52b54b',
     DirectStream:   '#4db6ac',
@@ -231,7 +231,7 @@ var STREAM_COLORS = {
     AudioTranscode: '#d4a76a',
     VideoTranscode: '#e57373'
 };
-// From the cheapest to the most expensive
+// From the cheapest to the most expensive, then plays of which Empulse does not know the kind
 var STREAM_KINDS = {{ stream_kinds.items() | list | tojson }}.concat([[null, 'Unknown']]);
 var STREAM_LABELS = Object.fromEntries(STREAM_KINDS);
 

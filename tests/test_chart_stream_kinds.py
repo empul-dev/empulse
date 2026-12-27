@@ -46,3 +46,12 @@ async def test_chart_counts_every_play_once_by_its_kind(client, chart):  # noqa:
     for row in rows:
         plays[row["stream_kind"]] += row["plays"]
     assert plays == KINDS
+
+
+async def test_play_method_leaves_out_plays_without_one(client):  # noqa: F811
+    await record(client._test_db, play(None), "Emby Web")
+    await record(client._test_db, play("DirectPlay"), "Emby for iOS")
+
+    rows = (await client.get("/api/charts/transcode-ratio?days=7")).json()
+
+    assert rows == [{"stream_kind": "DirectPlay", "plays": 1}]
