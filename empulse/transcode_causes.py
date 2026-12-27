@@ -142,7 +142,7 @@ _STEPS = (
     ({"SubtitleCodecNotSupported"}, "Try an external SRT file or another subtitle track."),
     (
         {f"Video{what}NotSupported" for what in ("Codec", "Profile", "Level", "BitDepth", "Range", "RangeType", "Resolution")},
-        "This player cannot show the format. Try another player or add a second version of the file.",
+        "Try another player or add a second version of the file.",
     ),
 )
 

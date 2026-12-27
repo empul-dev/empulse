@@ -215,7 +215,7 @@ async def test_linked_users_are_one_person_and_the_last_ten_plays_are_named(db):
 
 CHECK_QUALITY = 'Check the quality setting in the Emby app: "Auto" can pick too little.'
 OTHER_SUBTITLES = "Try an external SRT file or another subtitle track."
-OTHER_PLAYER = "This player cannot show the format. Try another player or add a second version of the file."
+OTHER_PLAYER = "Try another player or add a second version of the file."
 
 
 @pytest.mark.parametrize("reasons, expected", [
