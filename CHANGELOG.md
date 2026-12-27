@@ -9,6 +9,7 @@
 - Graphs: "Source Resolution" counts wide movies as the format they were cut from. Before, a 4K movie with 3840×1600 pixels counted as 1080p, and one with 1920×800 as 720p. 1440p has its own share. This also applies to earlier plays.
 - History: a play that Emby calls "DirectStream" keeps what was converted and why. Emby tells that only during the first seconds, and Empulse forgot it afterwards. Plays that are already recorded stay as they are.
 - History: for a file with several audio tracks, the details show the track that was played. Before, it was always the first one. Plays that are already recorded stay as they are.
+- Fixed: if a write met a change by another part of Empulse, such as an import or the repair of play times, every later one could fail until a restart. No plays were recorded then, and nobody could sign in.
 
 ## 0.2.27
 
