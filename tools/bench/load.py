@@ -48,7 +48,8 @@ async def ask(port: int, path: str, cookie: str, end: float) -> list[float]:
 async def record_plays(database: str, end: float) -> None:
     db = sqlite3.connect(database)
     while time.monotonic() < end:
-        db.execute("UPDATE history SET watched = watched WHERE id = 1")
+        # A real change: SQLite does not write a row that stays the same, and nothing would be outdated
+        db.execute("UPDATE history SET watched = 1 - watched WHERE id = 1")
         db.commit()
         await asyncio.sleep(WRITE_EVERY)
     db.close()
