@@ -22,6 +22,20 @@ def _transcoding(data: dict) -> dict:
     return {column: data[column] for column in history_db.TRANSCODING_COLUMNS}
 
 
+def _use_last_transcoding(session: dict) -> None:
+    """Unless Emby calls the stream "DirectPlay", or it plays another audio track than the details are about."""
+    last = session["last_transcoding"]
+    if not last or session["play_method"] not in ("Transcode", "DirectStream"):
+        return
+    now, then = (json.loads(d["stream_info"] or "{}").get("audio") for d in (session, last))
+    if not now or not then or now == then:
+        session.update(last)
+
+
+def _is_other_conversion(method: str | None, earlier: str | None) -> bool:
+    return {method, earlier} == {"Transcode", "DirectStream"}
+
+
 class ActivityProcessor:
     def __init__(self, state_tracker: SessionStateTracker, db_factory: Callable):
         self.state = state_tracker
@@ -205,21 +219,27 @@ class ActivityProcessor:
         """Fill in what Emby leaves out of a sighting.
 
         It calls a transcode "DirectPlay" until the player first reports its progress, and sends the
-        details of the transcode only now and then."""
+        details of the transcode only now and then. Those of a direct stream stop after a few seconds."""
         earlier = earlier or {}
         data["play_method"] = data["play_method"] or earlier.get("play_method")
-        data["last_transcoding"] = _transcoding(data) if is_reported else earlier.get("last_transcoding")
-        if data["last_transcoding"] and data["play_method"] == "Transcode":
-            data.update(data["last_transcoding"])
+        if is_reported:
+            data["last_transcoding"] = _transcoding(data)
+        elif _is_other_conversion(data["play_method"], earlier.get("play_method")):
+            data["last_transcoding"] = None
+        else:
+            data["last_transcoding"] = earlier.get("last_transcoding")
+        _use_last_transcoding(data)
 
     @staticmethod
     def _take_over_transcoding(session: dict, record: dict) -> None:
         """When a play goes on and Emby has not sent the details of its transcode again yet."""
-        if session["last_transcoding"] or '"transcode"' not in (record["stream_info"] or ""):
+        if (
+            session["last_transcoding"] or '"transcode"' not in (record["stream_info"] or "")
+            or _is_other_conversion(session["play_method"], record["play_method"])
+        ):
             return
         session["last_transcoding"] = _transcoding(record)
-        if session["play_method"] == "Transcode":
-            session.update(session["last_transcoding"])
+        _use_last_transcoding(session)
 
     def _calc_progress(self, session: dict) -> dict:
         """Calculate duration/progress stats from a session dict.

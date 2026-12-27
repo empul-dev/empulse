@@ -280,8 +280,8 @@ def _bitrate(bits_per_second: int | None) -> str:
     if not bits_per_second:
         return ""
     if (kbps := round(bits_per_second / 1000)) < 1000:
-        return f"{kbps} kbps"
-    return f"{bits_per_second / 1_000_000:.1f}".removesuffix(".0") + " Mbps"
+        return f"{kbps}\u00a0kbps"
+    return f"{bits_per_second / 1_000_000:.1f}".removesuffix(".0") + "\u00a0Mbps"
 
 
 def _join(separator: str, *parts: str | None) -> str:
@@ -293,7 +293,7 @@ def _arrow(source: str, target: str) -> str:
 
 
 def describe_stream(info: dict, play_method: str | None) -> dict:
-    """What the card of an active stream says: the picture (for music the sound) with the bitrate,
+    """What the card of an active stream says: the picture (for music the sound) with its bitrate,
     the sound if it is converted, and why Emby transcodes.
 
     An arrow leads from the file to what the player gets."""
@@ -316,12 +316,13 @@ def describe_stream(info: dict, play_method: str | None) -> dict:
             " ", tc.get("audio_codec") or audio.get("codec"), _channels(tc.get("audio_channels") or audio.get("channels")),
         ))
 
-    # The recorded sum leaves out what Emby does not know, which could be the picture
-    main, converts_main = (video, converts_video) if video else (audio, converts_audio)
-    file_bitrate = _bitrate((info.get("media") or {}).get("bitrate")) if main.get("bitrate") else ""
-    bitrate = _bitrate(tc.get("bitrate")) or file_bitrate
-    if converts_main:
-        bitrate = _arrow(file_bitrate, bitrate)
+    # Not the recorded sum of both: for some files, the bitrate of the picture already is that of the whole file
+    main, target, is_converted = (
+        (video, tc.get("video_bitrate"), converts_video) if video else (audio, tc.get("audio_bitrate"), converts_audio)
+    )
+    bitrate = _bitrate(main.get("bitrate"))
+    if is_converted:
+        bitrate = _arrow(bitrate, _bitrate(target or tc.get("bitrate")) or bitrate)
 
     lines = [_join(" · ", picture if video else sound, bitrate)]
     if video and sound != file_sound:

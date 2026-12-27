@@ -1,10 +1,24 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from empulse.config import settings
 
 logger = logging.getLogger("empulse.state")
+
+
+def _expected_end(session: dict, earlier: str = "") -> str:
+    """When it ends without a pause, or "" if that cannot be told.
+
+    The position Emby reports lags behind by up to the interval of the player's reports. The earlier
+    answer stays while the difference is no larger, or the minute shown would jump back and forth."""
+    if session.get("is_paused") or not session.get("runtime_ticks"):
+        return ""
+    left = timedelta(microseconds=max(0, session["runtime_ticks"] - session.get("progress_ticks", 0)) // 10)
+    end = datetime.fromisoformat(session["updated_at"]) + left
+    if earlier and abs(end - datetime.fromisoformat(earlier)) < timedelta(seconds=30):
+        return earlier
+    return end.isoformat()
 
 
 class SessionStateTracker:
@@ -43,6 +57,7 @@ class SessionStateTracker:
         if session_key not in self._sessions:
             data["started_at"] = now
             data["updated_at"] = now
+            data["ends_at"] = _expected_end(data)
             data["paused_seconds"] = 0
             data["active_seconds"] = 0.0
             data["start_progress_ticks"] = data.get("progress_ticks", 0)
@@ -100,6 +115,7 @@ class SessionStateTracker:
         data["started_at"] = existing["started_at"]
         data["start_progress_ticks"] = existing.get("start_progress_ticks", 0)
         data["updated_at"] = now
+        data["ends_at"] = _expected_end(data, existing.get("ends_at", ""))
         data["history_id"] = existing.get("history_id")
         data["base_duration"] = existing.get("base_duration", 0)
         data["base_paused"] = existing.get("base_paused", 0)

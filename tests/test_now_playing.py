@@ -43,7 +43,7 @@ async def cards(client, db):  # noqa: F811
 
 async def test_direct_play_shows_what_the_file_is(cards):
     text = await cards()
-    assert "4K HEVC · 18.6 Mbps" in text
+    assert "4K HEVC · 18 Mbps" in text
     assert "→" not in text
 
 
@@ -53,7 +53,7 @@ async def test_transcode_shows_source_target_and_reason(cards):
         "AudioChannels": 2, "IsVideoDirect": False, "IsAudioDirect": False,
         "TranscodeReasons": ["ContainerBitrateExceedsLimit", "AudioCodecNotSupported"],
     })
-    assert "4K HEVC → 1080p H264 · 18.6 Mbps → 8 Mbps" in text
+    assert "4K HEVC → 1080p H264 · 18 Mbps → 8 Mbps" in text
     assert "EAC3 5.1 → AAC Stereo" in text
     assert "Bitrate exceeds limit · Audio codec not supported" in text
 
@@ -63,19 +63,19 @@ async def test_only_what_is_transcoded_has_an_arrow(cards):
         "VideoCodec": "hevc", "AudioCodec": "aac", "Container": "ts", "Bitrate": 18_200_000, "Width": 3840, "Height": 1600,
         "AudioChannels": 6, "IsVideoDirect": True, "IsAudioDirect": False, "TranscodeReasons": ["AudioCodecNotSupported"],
     })
-    assert "4K HEVC · 18.2 Mbps" in text
+    assert "4K HEVC · 18 Mbps" in text
     assert "EAC3 5.1 → AAC 5.1" in text
 
 
 async def test_emby_calling_a_starting_transcode_direct_play_is_not_shown_as_a_transcode(cards):
     text = await cards(transcoding={"VideoCodec": "h264", "Bitrate": 8_000_000, "TranscodeReasons": ["DirectPlayError"]})
-    assert "4K HEVC · 18.6 Mbps" in text
+    assert "4K HEVC · 18 Mbps" in text
     assert "→" not in text and "Direct play error" not in text
 
 
 async def test_a_transcode_without_reasons_and_details_shows_the_source(cards):
     text = await cards(state={"PlayMethod": "Transcode"})
-    assert "4K HEVC · 18.6 Mbps" in text and "→" not in text
+    assert "4K HEVC · 18 Mbps" in text and "→" not in text
 
 
 async def test_music_shows_its_audio(cards):
@@ -115,7 +115,7 @@ async def test_the_sound_is_the_track_that_is_played(cards):
         transcoding={"AudioCodec": "aac", "AudioChannels": 2, "IsVideoDirect": True, "IsAudioDirect": False},
     )
     assert "EAC3 5.1 → AAC Stereo" in text and "TRUEHD" not in text
-    assert "4K HEVC · 18.6 Mbps" in text
+    assert "4K HEVC · 18 Mbps" in text
 
 
 async def test_the_bitrate_of_the_sound_is_not_given_for_the_whole_file(cards):
@@ -123,16 +123,24 @@ async def test_the_bitrate_of_the_sound_is_not_given_for_the_whole_file(cards):
     assert "4K HEVC" in text and "bps" not in text
 
 
+async def test_the_bitrate_is_that_of_the_picture(cards):
+    """For an MKV without tags, Emby gives the bitrate of the whole file as that of the picture."""
+    text = await cards(state={"PlayMethod": "Transcode"}, transcoding={
+        "VideoCodec": "h264", "Bitrate": 4_000_000, "VideoBitrate": 3_600_000, "Width": 1920, "Height": 800,
+        "IsVideoDirect": False, "IsAudioDirect": True})
+    assert "18 Mbps → 3.6 Mbps" in text
+
+
 async def test_what_emby_does_not_call_converted_has_no_arrow(cards):
     text = await cards(state={"PlayMethod": "Transcode"}, transcoding={
         "VideoCodec": "h264", "AudioCodec": "aac", "Bitrate": 8_000_000, "AudioChannels": 2, "IsAudioDirect": False})
-    assert "4K HEVC · 8 Mbps" in text and "EAC3 5.1 → AAC Stereo" in text
+    assert "4K HEVC · 18 Mbps" in text and "EAC3 5.1 → AAC Stereo" in text
 
 
 async def test_no_end_in_the_past_while_emby_is_unreachable(cards, client):  # noqa: F811
     await cards(state={"PositionTicks": 118 * MINUTE})
     [session] = client._transport.app.state.state_tracker.get_all_sessions()
-    session["updated_at"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    session["ends_at"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
     assert "Ends at" not in (await client.get("/api/now-playing")).text
 
 
