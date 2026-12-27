@@ -19,7 +19,7 @@ from empulse.web import transcoding
 from empulse.web.auth import COOKIE_NAME
 from tests.test_linked_users import fill
 from tests.test_login_per_server import embys  # noqa: F401
-from tests.test_server_outages import cinemas, start, synced  # noqa: F401
+from tests.test_server_outages import cinemas, start, synced, until  # noqa: F401
 from tests.test_web import _create_viewer_session, client  # noqa: F401
 
 NOW = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
@@ -317,6 +317,20 @@ async def test_a_server_that_hangs_does_not_hold_up_the_page(embys, start, monke
         monkeypatch.setattr(admin.app.state.emby_client, "get_users", hang)
         async with asyncio.timeout(0.8):
             assert CHECK_QUALITY in visible_text((await admin.get("/api/transcode-causes")).text)
+
+
+async def test_a_server_known_to_be_down_is_not_asked(embys, start, monkeypatch):  # noqa: F811
+    async with start("North") as admin:
+        await synced("ann", "sam")
+        await play_from_outside("sam")
+        embys["North"].is_down = True
+
+        async def is_known():
+            return admin.app.state.emby_client.problem == "Emby could not be reached."
+
+        await until(is_known)
+        monkeypatch.setattr(transcoding, "_ask_for_limits", None)
+        assert CHECK_QUALITY in visible_text((await admin.get("/api/transcode-causes")).text)
 
 
 async def test_emby_is_only_asked_for_limits_if_they_matter(embys, start, monkeypatch):  # noqa: F811

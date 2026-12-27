@@ -25,7 +25,7 @@ class Cause:
     plays: int
     seconds: int
     latest: list[Mapping]  # the last plays, newest first
-    outside: tuple[tuple[str, int | None], ...] = ()  # users of Emby and their server, with plays from outside
+    users_outside: tuple[tuple[str, int | None], ...]  # users of Emby and their server, with plays from outside
 
 
 @dataclass
@@ -151,12 +151,10 @@ def steps(cause: Cause, limits: Mapping[str, str]) -> list[str]:
     """All that apply, because fixing one reason alone does not stop the transcode.
 
     *limits* are the names and bitrates of the users Emby limits outside its network, by ID."""
-    found = []
-    for reasons, step in _STEPS:
-        if reasons.isdisjoint(cause.reasons):
-            continue
-        own = [limits[user_id] for user_id, _ in cause.outside if user_id in limits] if BITRATE in reasons else []
-        found.append(f"{step} Also check the limit in Emby for plays from outside: {', '.join(own)}." if own else step)
+    found = [step for reasons, step in _STEPS if not reasons.isdisjoint(cause.reasons)]
+    own = [limits[user_id] for user_id, _ in cause.users_outside if user_id in limits]
+    if own and BITRATE in cause.reasons:  # its step is the first
+        found[0] += f" Also check the limit in Emby for plays from outside: {', '.join(own)}."
     return found
 
 
@@ -197,11 +195,11 @@ def _cause(app: str | None, devices: tuple[str | None, ...], reasons: tuple[str,
     for _, group in _by_length(by_user):
         servers = {play["server_id"] for play in group}
         users.append((group[0]["user_name"], servers.pop() if len(servers) == 1 else None))
-    outside = dict.fromkeys(
+    users_outside = dict.fromkeys(
         (play["emby_user_id"], play["server_id"]) for play in plays if play["is_from_outside"] and play["emby_user_id"])
     return Cause(
         app, devices, tuple(users), reasons, _facts(reasons, plays), len(plays), _seconds(plays), plays[:LATEST_PLAYS],
-        tuple(outside),
+        tuple(users_outside),
     )
 
 

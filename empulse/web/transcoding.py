@@ -9,7 +9,7 @@ from empulse import database
 from empulse.app import templates
 from empulse.db.transcoding import get_transcode_causes
 from empulse.emby.cache import remember_for
-from empulse.emby.client import EmbyClient
+from empulse.emby.client import NOT_ASKED, EmbyClient
 from empulse.formatting import _bitrate
 from empulse.models import HistoryRecord
 from empulse.period import Period
@@ -43,8 +43,11 @@ async def _ask_for_limits(client: EmbyClient) -> dict[str, tuple[str, int]]:
 
 async def _get_limits(request: Request, causes: list[Cause]) -> dict[str, str]:
     """As text for each user with plays from outside that exceeded a bitrate."""
-    users = dict(user for cause in causes if BITRATE in cause.reasons for user in cause.outside)
-    clients = {client for user_id in users if (client := client_for(request, user_id))}
+    users = dict(user for cause in causes if BITRATE in cause.reasons for user in cause.users_outside)
+    # One that is known to be down would only delay the page
+    clients = {
+        client for user_id in users if (client := client_for(request, user_id)) and client.problem in (None, NOT_ASKED)
+    }
     known = {}
     for answer in await asyncio.gather(*map(_ask_for_limits, clients)):
         known |= answer
