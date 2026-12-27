@@ -1,6 +1,7 @@
 """Emby with the invented library and three streams."""
 
 import os
+import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -59,6 +60,33 @@ SESSIONS = [
         "IsVideoDirect": False, "IsAudioDirect": False, "TranscodeReasons": ["ContainerBitrateExceedsLimit"]}),
     stream(4, "206", "Emby for Android TV", "Bedroom", "192.168.1.34", 38),
 ]
+
+
+def plugin_rows() -> list[list[str]]:
+    """What the plugin Playback Reporting recorded in the four months before the first play of seed.py."""
+    draw = random.Random(3)
+    rows = []
+    for day in range(486, 366, -1):
+        for _ in range(draw.randint(3, 11)):
+            user = draw.randrange(len(USERS))
+            key = draw.choice([key for key, title in TITLES.items() if title[1] == "Movie"])
+            name, kind, _, minutes, _ = TITLES[key]
+            started = datetime.now(timezone.utc).replace(hour=draw.randint(17, 21), minute=draw.randrange(60)) - timedelta(days=day)
+            time = started.strftime("%Y-%m-%d %H:%M:%S")
+            client, device = draw.choice([("Emby for LG", "Living room"), ("Emby for iOS", "iPhone"), ("Emby Web", "Chrome")])
+            rows.append([str(len(rows) + 1), time, time, f"u{user}", key, kind, name, "DirectPlay", client, device,
+                         str(minutes * 60 * draw.randint(85, 99) // 100), "0", "192.168.1.20", ""])
+    return rows
+
+
+PLUGIN_ROWS = plugin_rows()
+PLUGIN_COLUMNS = ["row_id", "started_at", "DateCreated", "UserId", "ItemId", "ItemType", "ItemName", "PlaybackMethod", "ClientName",
+                  "DeviceName", "PlayDuration", "PauseDuration", "RemoteAddress", "TranscodeReasons"]
+
+
+@app.post("/user_usage_stats/submit_custom_query")
+async def query_plugin() -> dict:
+    return {"colums": PLUGIN_COLUMNS, "results": PLUGIN_ROWS, "message": ""}
 
 
 @app.get("/{path:path}")

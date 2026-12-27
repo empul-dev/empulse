@@ -1,11 +1,13 @@
 """Take the pictures of the README from a demo with invented users and titles.
 
     uv run --locked --extra dev --with playwright==1.60.0 playwright install chromium
-    uv run --locked --extra dev --with playwright==1.60.0 python tools/screenshots/run.py
+    uv run --locked --extra dev --with playwright==1.60.0 --with pillow==13.0.0 python tools/screenshots/run.py
 
 Look at every picture before you commit it.
 """
 
+import base64
+import io
 import os
 import shutil
 import socket
@@ -15,6 +17,7 @@ import time
 from pathlib import Path
 
 import httpx
+from PIL import Image
 from playwright.sync_api import Browser, Page, sync_playwright
 
 from titles import TITLES
@@ -27,6 +30,8 @@ FONTS = (
     "https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Playfair+Display:ital,wght@1,800"
     "&family=Rubik+Mono+One&family=Cormorant+SC:wght@600&display=swap"
 )
+CLIP = (7.2, 28.8)  # seconds of the video, on the cuts between scenes
+CLIP_FPS = 12
 
 
 def draw_posters(browser: Browser) -> None:
@@ -59,7 +64,7 @@ def take(page: Page, base_url: str, path: str, name: str, scroll_to: str | None 
     if scroll_to:
         page.get_by_text(scroll_to, exact=True).locator("xpath=ancestor::*[contains(@class, 'chart-card')]").evaluate(
             "card => scrollTo(0, card.getBoundingClientRect().top + scrollY - 95)")
-    page.wait_for_timeout(1500)  # charts are animated
+    page.wait_for_timeout(2500)  # charts are animated, posters fade in
     page.screenshot(path=PICTURES / f"{name}.png")
 
 
@@ -70,6 +75,44 @@ def take_history(page: Page, base_url: str) -> None:
     page.locator(".detail-stream-tbl").wait_for()
     page.wait_for_timeout(1500)  # the poster
     page.screenshot(path=PICTURES / "history.png")
+
+
+def take_import(page: Page, base_url: str) -> None:
+    """The plays that an import from Playback Reporting would add, as the dashboard shows them."""
+    page.goto(base_url, wait_until="networkidle")
+    page.locator(".import-timeline canvas").wait_for()
+    page.wait_for_timeout(1500)  # the chart is animated
+    page.locator(".import-timeline").screenshot(path=PICTURES / "import.png")
+
+
+def take_review(page: Page, base_url: str) -> None:
+    """A silent clip of the year in review, from the hours to the number one series."""
+    page.goto(f"{base_url}/users/u0/review", wait_until="networkidle")
+    page.evaluate("""async () => {
+        const root = document.getElementById("review"), canvas = document.getElementById("review-canvas").cloneNode();
+        const data = await loadReviewData(root.dataset.user, root.dataset.year, () => {});
+        let copy;
+        chooseReviewCopy({ value: "", addEventListener() {} }, next => { copy = next; });
+        const film = createReviewFilm(canvas, data, copy);
+        await film.load(() => {});
+        const small = new OffscreenCanvas(360, 640), pen = small.getContext("2d");
+        pen.imageSmoothingQuality = "high";
+        window.clipFrame = async seconds => {
+            film.draw(seconds);
+            pen.drawImage(canvas, 0, 0, 360, 640);
+            const bytes = new Uint8Array(await (await small.convertToBlob()).arrayBuffer());
+            return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+        };
+    }""")
+    start, end = CLIP
+    frames = [
+        Image.open(io.BytesIO(base64.b64decode(page.evaluate("clipFrame", start + i / CLIP_FPS)))).convert("RGB")
+        for i in range(int((end - start) * CLIP_FPS))
+    ]
+    frames[0].save(
+        PICTURES / "year-in-review.webp", save_all=True, append_images=frames[1:], duration=round(1000 / CLIP_FPS),
+        loop=0, quality=60, method=4,
+    )
 
 
 def main() -> None:
@@ -90,7 +133,7 @@ def main() -> None:
             "API_RATE_LIMIT_PER_MINUTE": "100000", "DEMO_POSTERS": str(WORK / "posters"),
             "PYTHONPATH": f"{ROOT}{os.pathsep}{SCRIPT_DIR}",
         }
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(channel="chromium")  # unlike the headless shell, it draws WebGL on the GPU
         draw_posters(browser)
         subprocess.run([sys.executable, SCRIPT_DIR / "seed.py"], env=environment, cwd=WORK, check=True)
         try:
@@ -111,9 +154,12 @@ def main() -> None:
             page.wait_for_url(f"{base_url}/")
             page.wait_for_timeout(3000)  # the first poll
             page.evaluate("localStorage.setItem('empulse-review-banner', new Date().getFullYear())")  # only shown in winter
+            take_import(page, base_url)
+            page.evaluate("localStorage.setItem('empulse-playback-import', 'closed')")
             take(page, base_url, "/", "dashboard")
             take(page, base_url, "/graphs", "graphs", scroll_to="Platform Stream Decisions")
             take_history(page, base_url)
+            take_review(page, base_url)
         finally:
             for server in servers:
                 if server.poll() is None:
