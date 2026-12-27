@@ -97,11 +97,23 @@ async def test_devices_of_unknown_apps_stay_apart(db):
     assert len((await causes(db)).causes) == 3
 
 
+async def test_a_device_without_a_name_is_not_counted_as_one(db):
+    for device in ("One", "Two", None):
+        await play(db, CODEC, plays=3, device_name=device)
+    assert {cause.devices for cause in (await causes(db)).causes} == {("One",), ("Two",), (None,)}
+
+    await play(db, CODEC, plays=3, device_name="Three")
+    assert [(len(cause.devices), cause.plays) for cause in (await causes(db)).causes] == [(3, 9), (1, 3)]
+
+
 @pytest.mark.parametrize("reasons, shown", [
     (["ContainerNotSupported", CODEC, "AudioCodecNotSupported"], (CODEC,)),
     (["AudioBitrateNotSupported", SUBTITLES], (SUBTITLES,)),
     (["ContainerNotSupported", BITRATE], (BITRATE,)),  # that of the whole file, so not about the container
     (["AudioCodecNotSupported", "ContainerNotSupported"], ("AudioCodecNotSupported", "ContainerNotSupported")),
+    # Says nothing about what failed
+    (["DirectPlayError", "AudioCodecNotSupported"], ("AudioCodecNotSupported", "DirectPlayError")),
+    (["DirectPlayError", "AudioCodecNotSupported", CODEC], ("DirectPlayError", CODEC)),
     ([], ()),
 ])
 async def test_reasons_for_sound_and_container_only_count_without_one_for_the_picture(db, reasons, shown):
@@ -135,6 +147,8 @@ H264 = {"video_codec": "H264", "width": 1920, "height": 800, "video_bitrate": 5_
     (["VideoRangeTypeNotSupported"], {**HEVC, "video_range": "SDR"}, H264, ("HEVC → H264",)),  # also if Emby told none
     (["VideoResolutionNotSupported"], HEVC, H264, ("4K → 1080p",)),
     (["VideoFramerateNotSupported"], HEVC, H264, ("59.9 fps → 30 fps",)),
+    (["VideoFramerateNotSupported"], {"framerate": 24.0}, {"framerate": 23.976}, ("24 fps",)),  # only recorded differently
+    (["AudioBitrateNotSupported"], {}, {"audio_bitrate": 192_000}, ("to 192\u00a0kbps",)),
     ([BITRATE], HEVC, H264, ("files 18\u00a0Mbps, players get 5\u00a0Mbps",)),
     ([BITRATE, CODEC], HEVC, H264, ("files 18\u00a0Mbps, players get 5\u00a0Mbps", "HEVC 10 bit → H264")),
     ([CODEC, "VideoLevelNotSupported"], HEVC, H264, ("HEVC 10 bit → H264",)),
@@ -184,7 +198,7 @@ async def test_linked_users_are_one_person_and_the_last_ten_plays_are_named(db):
     await play(db, CODEC, user_id="ann", server_id=1, **episode)
 
     cause, = (await causes(db)).causes
-    assert cause.users == ("Kim", "Ann")
+    assert cause.users == (("Kim", 1), ("Ann", None))  # she watched on both servers
     assert [(play["user_name"], play["series_name"] or play["item_name"]) for play in cause.latest] == [
         ("Ann", "Show (2020)"), ("Ann", "Heat"), ("Ann", "Heat"), *[("Kim", "Heat")] * 7,
     ]
@@ -219,6 +233,16 @@ async def test_the_page_lists_the_causes(client):  # noqa: F811
     lists = [re.search(rf'<table[^>]* id="{name}" hidden.*?</table>', page, re.S)[0] for name in controls]
     assert [found.count("Heat (1995)") for found in lists] == [10, 3]
     assert "Ann" in lists[0] and str(now.year) in lists[0]
+
+
+async def test_users_with_the_same_name_are_told_apart_by_their_server(client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("empulse.app.shown_server_names", lambda request: {1: "North", 2: "South"})
+    for user, server, plays in (("ann", 1, 2), ("s2-ann", 2, 1)):
+        await play(client._test_db, CODEC, plays=plays, at=datetime.now(UTC), user_id=user, server_id=server)
+
+    text = visible_text((await client.get("/api/transcode-causes")).text)
+    assert "Emby Web · Ann · North, Ann · South" in text
+    assert text.count("Ann · North") == 1 + 2 and text.count("Ann · South") == 1 + 1
 
 
 async def test_only_rare_causes(client):  # noqa: F811

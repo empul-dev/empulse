@@ -255,8 +255,8 @@ nav.container-fluid ul:has(.nav-server) {
     display: block;
 }
 
-/* Until all eight entries for admins fit beside the name */
-@media (max-width: 1100px) {
+/* Until all eight entries for admins fit beside the name, also with a long user name */
+@media (max-width: 1180px) {
     .nav-hamburger {
         display: flex;
         align-items: center;

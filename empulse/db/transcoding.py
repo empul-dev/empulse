@@ -14,7 +14,7 @@ from empulse.transcode_causes import Causes, find_causes
 @cached
 async def get_transcode_causes(db: aiosqlite.Connection, scope: PlayScope, period: Period) -> Causes:
     plays = await db.execute_fetchall(
-        f"""SELECT id, person AS user_id, user_name, client, device_name, started_at, duration_seconds,
+        f"""SELECT id, person AS user_id, user_name, server_id, client, device_name, started_at, duration_seconds,
                   transcode_video_codec, stream_info
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql} AND stream_kind = 'VideoTranscode'""",
@@ -25,7 +25,7 @@ async def get_transcode_causes(db: aiosqlite.Connection, scope: PlayScope, perio
     # Only these need the titles, which come from a slower view
     names = {play["id"]: play["user_name"] for cause in found.causes for play in cause.latest}
     titles = await db.execute_fetchall(
-        """SELECT id, session_key, item_id, item_name, item_type, series_name, series_id, season_number, episode_number,
+        """SELECT id, session_key, server_id, item_id, item_name, item_type, series_name, series_id, season_number, episode_number,
                   year, started_at
            FROM counted_plays WHERE id IN (SELECT value FROM json_each(?))""",
         [json.dumps(list(names))],

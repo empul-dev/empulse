@@ -17,7 +17,7 @@ LATEST_PLAYS = 10
 class Cause:
     app: str | None
     devices: tuple[str | None, ...]  # the names, the one with the longest plays first, like the users
-    users: tuple[str | None, ...]
+    users: tuple[tuple[str | None, int | None], ...]  # name and server, None if it is unknown or there are several
     reasons: tuple[str, ...]  # of Emby, empty if it gave none
     facts: tuple[str, ...]  # what the reasons are about, as far as it was recorded
     plays: int
@@ -73,7 +73,10 @@ def _size(info: dict) -> tuple[str, str]:
 
 
 def _framerate(info: dict) -> tuple[str, str]:
-    return tuple(f"{part['framerate']:g} fps" if part.get("framerate") else "" for part in (info["video"], info["transcode"]))
+    # That of the file is recorded with one decimal
+    return tuple(
+        f"{round(part['framerate'], 1):g} fps" if part.get("framerate") else "" for part in (info["video"], info["transcode"])
+    )
 
 
 def _sound(info: dict) -> tuple[str, str]:
@@ -82,6 +85,10 @@ def _sound(info: dict) -> tuple[str, str]:
         _join(" ", source.get("codec"), _channels(source.get("channels"))),
         _join(" ", target.get("audio_codec"), _channels(target.get("audio_channels"))),
     )
+
+
+def _sound_bitrate(info: dict) -> tuple[str, str]:
+    return _bitrate(info["audio"].get("bitrate")), _bitrate(info["transcode"].get("audio_bitrate"))
 
 
 def _container(info: dict) -> tuple[str, str]:
@@ -122,12 +129,13 @@ _ABOUT = {
     "VideoResolutionNotSupported": _size,
     "VideoFramerateNotSupported": _framerate,
     "ContainerNotSupported": _container,
+    "AudioBitrateNotSupported": _sound_bitrate,
 }
 
 
 def _facts(reasons: tuple[str, ...], plays: list[Mapping]) -> tuple[str, ...]:
     details = [play["details"] for play in plays]
-    aspects = [_sound if "Audio" in reason else _ABOUT.get(reason) for reason in reasons]
+    aspects = [_ABOUT.get(reason) or (_sound if "Audio" in reason else None) for reason in reasons]
     facts = [_describe(details, aspect) for aspect in dict.fromkeys(filter(None, aspects))]
     if "SubtitleCodecNotSupported" in reasons:
         facts.append("video converted to show subtitles")
@@ -139,8 +147,9 @@ def _facts(reasons: tuple[str, ...], plays: list[Mapping]) -> tuple[str, ...]:
 def _reasons(details: dict) -> tuple[str, ...]:
     """Without those for sound and container, if there is one for the picture."""
     reasons = set(details["transcode"].get("reasons") or ())
-    about_picture = {r for r in reasons if "Audio" not in r and r != "ContainerNotSupported"}
-    return tuple(sorted(about_picture or reasons))
+    others = {r for r in reasons if "Audio" not in r and r != "ContainerNotSupported"}
+    has_one_for_picture = others - {"DirectPlayError"}  # which does not say what failed
+    return tuple(sorted(others if has_one_for_picture else reasons))
 
 
 def _seconds(plays: Iterable[Mapping]) -> int:
@@ -157,8 +166,11 @@ def _cause(app: str | None, devices: tuple[str | None, ...], reasons: tuple[str,
     by_user = defaultdict(list)
     for play in plays:
         by_user[play["user_id"]].append(play)
-    users = tuple(group[0]["user_name"] for _, group in _by_length(by_user))
-    return Cause(app, devices, users, reasons, _facts(reasons, plays), len(plays), _seconds(plays), plays[:LATEST_PLAYS])
+    users = []
+    for _, group in _by_length(by_user):
+        servers = {play["server_id"] for play in group}
+        users.append((group[0]["user_name"], servers.pop() if len(servers) == 1 else None))
+    return Cause(app, devices, tuple(users), reasons, _facts(reasons, plays), len(plays), _seconds(plays), plays[:LATEST_PLAYS])
 
 
 def find_causes(plays: Iterable[Mapping]) -> Causes:
@@ -170,10 +182,11 @@ def find_causes(plays: Iterable[Mapping]) -> Causes:
     causes, other_plays, seconds = [], 0, 0
     for (app, reasons), by_device in by_app.items():
         devices = _by_length(by_device)
-        if app and len(devices) >= MIN_DEVICES:
-            groups = [(tuple(name for name, _ in devices), [play for _, group in devices for play in group])]
-        else:
-            groups = [((name,), group) for name, group in devices]
+        named = [(name, group) for name, group in devices if name]
+        groups = [((name,), group) for name, group in devices]
+        if app and len(named) >= MIN_DEVICES:
+            together = tuple(name for name, _ in named), [play for _, group in named for play in group]
+            groups = [together, *(((name,), group) for name, group in devices if not name)]
         for names, group in groups:
             seconds += _seconds(group)
             if len(group) < MIN_PLAYS:
