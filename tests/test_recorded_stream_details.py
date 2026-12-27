@@ -20,7 +20,7 @@ MISSING = object()
 
 
 def sighting(subtitle=4, *, method="Transcode", details=None, is_reported=True, streams=()):
-    """The session with another selected subtitle track, and other values in its TranscodingInfo."""
+    """The session with an external subtitle track more, and another selection, play method or TranscodingInfo."""
     session = copy.deepcopy(SESSION)
     session["PlayState"] |= {"SubtitleStreamIndex": subtitle, "PlayMethod": method}
     if subtitle is MISSING:
@@ -103,6 +103,21 @@ async def test_other_subtitles_while_emby_sends_no_details(db, selected, subtitl
     info = await recorded(db, sighting(2), sighting(selected, is_reported=False))
     assert info.get("subtitle") == subtitle
     assert hardware(info) == (False, False)
+
+
+async def test_subtitles_stay_when_emby_does_not_tell_the_streams(db):
+    without_streams = sighting(is_reported=False)
+    without_streams["NowPlayingItem"]["MediaStreams"] = []
+    info = await recorded(db, SESSION, without_streams)
+    assert info["subtitle"]["codec"] == "PGSSUB"
+
+
+async def test_only_the_subtitles_are_newer_than_the_details(db):
+    """The conversion was of the picture that was played at that time."""
+    other_version = sighting(5, is_reported=False)
+    other_version["NowPlayingItem"]["MediaStreams"][0] |= {"Codec": "h264", "Height": 1080}
+    info = await recorded(db, SESSION, other_version)
+    assert (info["video"]["codec"], info["subtitle"]["codec"]) == ("HEVC", "SRT")
 
 
 async def test_cards_and_history_look_as_before(db):

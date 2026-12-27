@@ -31,9 +31,12 @@ def _use_last_transcoding(session: dict) -> None:
     now, then = (json.loads(d["stream_info"] or "{}") for d in (session, last))
     if not now.get("audio") or not then.get("audio") or now["audio"] == then["audio"]:
         session.update(last)
-        # Emby always tells what is played, such as the selected subtitles. Only the details of the transcode are missing.
-        source = now if now.get("video") or now.get("audio") else then
-        session["stream_info"] = json.dumps({**source, "transcode": then.get("transcode")})
+        if now.get("video") or now.get("audio"):
+            # The selected subtitles can change without new details. They are known from every sighting with streams.
+            then.pop("subtitle", None)
+            if "subtitle" in now:
+                then["subtitle"] = now["subtitle"]
+            session["stream_info"] = json.dumps(then)
 
 
 def _is_other_conversion(method: str | None, earlier: str | None) -> bool:
