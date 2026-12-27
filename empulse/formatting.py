@@ -95,6 +95,17 @@ def format_size(size: int) -> str:
     return f"{value:.1f} TB"
 
 
+# ── Durations ───────────────────────────────────────────────────────────────
+
+
+def format_hours(seconds: int) -> str:
+    """A sum of play time: ``34 h``, ``2.5 h`` or ``40 min``."""
+    if (minutes := round(seconds / 60)) < 60:
+        return f"{minutes} min"
+    hours = seconds / 3600
+    return f"{hours:,.0f} h" if hours >= 10 else f"{hours:.1f}".removesuffix(".0") + " h"
+
+
 # ── Time formatting ─────────────────────────────────────────────────────────
 
 

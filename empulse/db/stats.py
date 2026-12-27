@@ -690,7 +690,7 @@ async def get_transcode_reasons_by_client(
                            THEN stream_info -> '$.transcode.reasons' END AS reasons
                FROM recorded_plays
                WHERE started_at >= ? AND started_at < ?{scope.sql}
-                 AND play_method = 'Transcode' AND client IS NOT NULL
+                 AND stream_kind NOT IN ('DirectPlay', 'DirectStream') AND client IS NOT NULL
            ), top AS (
                SELECT client, COUNT(*) AS n FROM t
                GROUP BY client ORDER BY n DESC, client LIMIT ?
