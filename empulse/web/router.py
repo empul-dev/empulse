@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 import hmac
 
-from fastapi import APIRouter, Depends, Request, Form
+from fastapi import APIRouter, Depends, HTTPException, Request, Form
 from fastapi.responses import RedirectResponse, Response
 from empulse.web.servers import by_server, client_for, clients_for, clients_for_login, connections_of, has_several_servers
 from empulse.app import templates
@@ -18,6 +18,7 @@ from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import persons as persons_db, users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
+from empulse.formatting import LIBRARY_LABELS
 from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -85,14 +86,13 @@ async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends
         user_data = {"emby_user_id": user_id, "username": "Unknown", "total_plays": 0, "total_duration": 0}
     user = PersonInfo(**user_data)
     user_stats = await stats_db.get_user_stats(db, user_id)
-    most_watched = await stats_db.get_user_most_watched(
-        db, scope, user_id, Period.last(30, display_tz(request)), limit=10
-    )
+    period = Period.last(30, display_tz(request))
+    most_watched = await stats_db.get_user_most_watched(db, scope, user_id, period, limit=10)
     history_rows = await history_db.get_history_for_user(db, user_id, limit=50)
     history_list = [HistoryRecord(**r) for r in history_rows]
     return templates.TemplateResponse(request, "user.html", {
         "active": "users",
-        "user": user, "user_stats": user_stats,
+        "user": user, "user_stats": user_stats, "period": period,
         "most_watched": most_watched, "history": history_list,
     })
 
@@ -256,13 +256,20 @@ async def item_detail(
         notice += " Showing saved details."
 
     # For series/episodes, use series name for stats
-    is_series = as_series or item_data.get("Type") in ("Series", "Episode")
+    is_series = as_series or item_data.get("Type") == "Series" or bool(
+        item_data.get("Type") == "Episode" and item_data.get("SeriesName"))
     series_name = name or item_data.get("SeriesName") or item_data.get("Name", "")
     series_id = item_data.get("SeriesId", "")
     poster_id = series_id if is_series and series_id else item_id
     backdrop_id = series_id if is_series and series_id else item_id
 
-    if is_series and series_name:
+    has_series_plays = is_series
+    if is_series and not as_series and item_data.get("Type") == "Episode":
+        # Emby can have added the series after the episode was played without one
+        latest = await history_db.get_latest_play_of_item(db, scope, item_id)
+        has_series_plays = not latest or bool(latest["series_name"])
+
+    if has_series_plays and series_name:
         play_stats = await stats_db.get_series_stats(db, scope, series_name, display_tz(request))
         user_stats = await stats_db.get_series_user_stats(db, scope, series_name) if scope.is_everyone else []
     else:
@@ -402,18 +409,20 @@ async def unwatched_page(
 
 @router.get("/libraries/{item_type}")
 async def library_detail(request: Request, item_type: str, scope: PlayScope = Depends(get_scope)):
+    label = LIBRARY_LABELS.get(item_type)
+    if not label:
+        raise HTTPException(status_code=404)
     db = get_db()
-    type_labels = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
-    label = type_labels.get(item_type, item_type)
     tz = display_tz(request)
+    period = Period.last(30, tz)
     lib_stats = await stats_db.get_library_stats(db, scope, item_type, tz)
-    top_items = await stats_db.get_library_top_items(db, scope, item_type, Period.last(30, tz), limit=10)
+    top_items = await stats_db.get_library_top_items(db, scope, item_type, period, limit=10)
     top_users = []
     if scope.is_everyone:
-        top_users = await stats_db.get_library_top_users(db, scope, item_type, Period.last(30, tz), limit=10)
+        top_users = await stats_db.get_library_top_users(db, scope, item_type, period, limit=10)
     return templates.TemplateResponse(request, "library.html", {
         "active": "libraries",
-        "item_type": item_type, "label": label,
+        "item_type": item_type, "label": label, "period": period,
         "lib_stats": lib_stats, "top_items": top_items, "top_users": top_users,
     })
 

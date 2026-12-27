@@ -22,6 +22,16 @@ DEFAULT_DISPLAY = {
 }
 
 
+# The item types that have a library page
+LIBRARY_LABELS = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
+# The charts have the same names in TYPE_LABELS of app.js
+TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": "Live TV"}
+
+
+def type_label(item_type: str | None) -> str:
+    return TYPE_LABELS.get(item_type) or item_type or "Other"
+
+
 # ── Timezone conversion ────────────────────────────────────────────────────
 
 

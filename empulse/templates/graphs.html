@@ -222,13 +222,6 @@ var F = window.empulseFormat;
 var soften = C.soften, tooltipConfig = C.tooltipConfig, baseOpts = C.baseOpts, barScales = C.barScales, legendOpts = C.legendOpts;
 
 // Unified palette — built around Emby green
-var TYPE_COLORS = {
-    Movie:   '#52b54b',   // Emby green
-    Episode: '#4db6ac',   // Teal
-    Audio:   '#7e57c2',   // Purple
-    Other:   '#78909c'    // Slate
-};
-
 var STREAM_COLORS = {
     DirectPlay:   '#52b54b',   // Green  — no processing
     DirectStream: '#d4a76a',   // Muted gold — partial
@@ -319,12 +312,12 @@ function loadGraphs() {
 
         var stackedDatasets = types.map(function(t) {
             return {
-                label: t,
+                label: C.typeLabel(t),
                 data: dates.map(function(dd) {
                     var row = map[dd + '|' + t];
                     return row ? pickVal(row) : 0;
                 }),
-                backgroundColor: soften(TYPE_COLORS[t] || PALETTE[0]),
+                backgroundColor: soften(C.typeColor(t)),
                 borderRadius: 2
             };
         });
@@ -628,10 +621,10 @@ function loadGraphs() {
         gCharts.contentType = new Chart(document.getElementById('g-content-type'), {
             type: 'doughnut',
             data: {
-                labels: data.map(function(r) { return r.item_type; }),
+                labels: data.map(function(r) { return C.typeLabel(r.item_type); }),
                 datasets: [{
                     data: data.map(pickVal),
-                    backgroundColor: data.map(function(r) { return TYPE_COLORS[r.item_type] || PALETTE[3]; }),
+                    backgroundColor: data.map(function(r) { return C.typeColor(r.item_type); }),
                     borderWidth: 0,
                     hoverOffset: 6
                 }]

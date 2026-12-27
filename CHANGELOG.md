@@ -17,6 +17,15 @@
 - Security: if another Emby server replaces the only one while Empulse is running, users who signed in on the earlier one no longer see its titles.
 - Security: a line break in the address of a title page can no longer forge an entry in the log.
 - If Emby sends the same page of a library or of Playback Reporting again and again, Empulse stops with an error. Before, it kept asking forever.
+- User and library pages: the posters under "Most Watched" lead to the page of the title. The whole card of a user leads to them, not only the name, also on the pages of titles.
+- User and library pages: "Charts", "Most Watched" and "Most Active Users" say that they cover the last 30 days. Next to the totals of all time, their numbers looked wrong.
+- User page: "Duration by Type" was empty. "Last Seen" is now "Last Played", because it is the last play, however short, while the list of users also counts logins.
+- Dashboard: with "Play Duration", the most active libraries and platforms are ranked by duration too, and the label of the users no longer says "plays". Durations include the minutes, where 50 minutes were "0h" before. The libraries lead to their pages.
+- Charts by type use the same names and colours on all pages. Live TV no longer has the colour of movies.
+- History: sorting by title sorts episodes by their series, as the column shows it, not by the name of the episode. The platform of LG and Samsung TVs is recognized by the app, also if the device has a name of its own.
+- History: if Emby did not tell the bitrate of a transcoded stream, the details no longer show that of the file instead.
+- Item page: an episode without a series shows its plays. Before, it always had none.
+- Library pages exist only for movies, TV shows and music. Any other address under `/libraries/` is not found, instead of showing an empty page.
 
 ## 0.2.27
 

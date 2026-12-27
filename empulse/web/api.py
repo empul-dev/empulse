@@ -22,6 +22,7 @@ from empulse.db.cached import remember
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyImageError
+from empulse.formatting import LIBRARY_LABELS, type_label
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -221,10 +222,10 @@ async def _stats_cards(request: Request, scope: PlayScope, period: Period, metri
     )
     recently_watched = await stats_db.get_recently_watched(db, scope, limit=5)
     most_active_platforms = await stats_db.get_most_active_platforms(
-        db, scope, limit=5, period=period
+        db, scope, limit=5, period=period, metric=metric
     )
     most_active_libraries = await stats_db.get_most_active_libraries(
-        db, scope, limit=5, period=period
+        db, scope, limit=5, period=period, metric=metric
     )
 
     # Format recently watched display titles
@@ -243,11 +244,9 @@ async def _stats_cards(request: Request, scope: PlayScope, period: Period, metri
             item["display_title"] = item.get("item_name") or "Unknown"
 
     # Map library types to readable names
-    type_labels = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
     for lib in most_active_libraries:
-        lib["label"] = type_labels.get(
-            lib.get("item_type"), lib.get("item_type", "Other")
-        )
+        lib["label"] = type_label(lib["item_type"])
+        lib["has_page"] = lib["item_type"] in LIBRARY_LABELS
 
     return templates.TemplateResponse(
         request,

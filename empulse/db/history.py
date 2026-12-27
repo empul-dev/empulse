@@ -72,7 +72,7 @@ async def update_active_history(db: aiosqlite.Connection, history_id: int, data:
 SORTABLE_COLUMNS = {
     "date": "started_at",
     "user": "user_name",
-    "title": "item_name",
+    "title": "COALESCE(series_name, item_name)",
     "started": "started_at",
     "stopped": "stopped_at",
     "duration": "duration_seconds",
@@ -111,7 +111,12 @@ async def get_history(
     col = SORTABLE_COLUMNS.get(sort_by, "started_at")
     direction = "ASC" if sort_order == "asc" else "DESC"
     # Without the ID, pages could repeat or skip plays that are equal in that column
-    tie = f"id {direction}" if col == "started_at" else "id"
+    if sort_by == "title":
+        tie = f"season_number {direction}, episode_number {direction}, id"
+    elif col == "started_at":
+        tie = f"id {direction}"
+    else:
+        tie = "id"
     query += f" ORDER BY {col} {direction}, {tie} LIMIT ? OFFSET ?"
     params.extend([limit, offset])
 

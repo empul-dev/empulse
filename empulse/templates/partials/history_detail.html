@@ -3,6 +3,7 @@
 {% set media = info.get('media', {}) %}
 {% set tc = info.get('transcode', {}) %}
 {% set has_detail = video or audio %}
+{% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}Unknown{% else %}{{ '%d' % ((sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
 
 <div class="detail-inner">
     <div class="detail-poster">
@@ -102,7 +103,7 @@
                         <td class="ds-label">Bitrate</td>
                         <td class="ds-src">{{ '%d' % ((video.get('bitrate', 0) or 0) / 1000) }} kbps</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ '%d' % ((tc.get('video_bitrate', 0) or video.get('bitrate', 0) or 0) / 1000) }} kbps</td>
+                        <td class="ds-dst">{{ sent_bitrate(video.get('bitrate'), tc.get('video_bitrate'), tc.get('is_video_direct')) }}</td>
                     </tr>
                     {% endif %}
                     {% if video.get('framerate') %}
@@ -151,7 +152,7 @@
                         <td class="ds-label">Bitrate</td>
                         <td class="ds-src">{{ '%d' % ((audio.get('bitrate', 0) or 0) / 1000) }} kbps</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ '%d' % ((tc.get('audio_bitrate', 0) or audio.get('bitrate', 0) or 0) / 1000) }} kbps</td>
+                        <td class="ds-dst">{{ sent_bitrate(audio.get('bitrate'), tc.get('audio_bitrate'), tc.get('is_audio_direct')) }}</td>
                     </tr>
                     {% endif %}
                     {% if audio.get('sample_rate') %}
