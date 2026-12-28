@@ -51,7 +51,7 @@ def answer_requests(monkeypatch, answer):
     )
 
 
-def install(fake, client, monkeypatch):  # noqa: F811
+def install_fake_emby(fake, client, monkeypatch):  # noqa: F811
     """Empulse asks *fake* instead of Emby, and does not wait before a second attempt."""
     answer_requests(monkeypatch, fake)
 
@@ -66,7 +66,7 @@ def install(fake, client, monkeypatch):  # noqa: F811
 
 @pytest.fixture
 def emby(client, monkeypatch):  # noqa: F811
-    return install(FakeEmby(), client, monkeypatch)
+    return install_fake_emby(FakeEmby(), client, monkeypatch)
 
 
 @pytest.fixture
@@ -169,7 +169,7 @@ class EmbyWithItems:
 
 @pytest.fixture
 def emby_with_items(app_client, monkeypatch):
-    return install(EmbyWithItems(), app_client, monkeypatch)
+    return install_fake_emby(EmbyWithItems(), app_client, monkeypatch)
 
 
 @pytest.mark.parametrize("path", IMAGE_PATHS)
