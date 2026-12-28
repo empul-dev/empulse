@@ -513,6 +513,19 @@ class TestApiRateLimit:
         finally:
             api_limiter.limit = 120
 
+    async def test_posters_have_a_limit_of_their_own(self, client, monkeypatch):
+        """Someone who scrolls through their diary sees hundreds of them in a minute."""
+        from empulse.web.rate_limit import api_limiter, image_limiter
+
+        monkeypatch.setattr(api_limiter, "limit", 1)
+        for number in range(400):
+            assert (await client.get(f"/api/img/{number}")).status_code == 200
+        assert (await client.get("/api/now-playing")).status_code == 200  # the first that counts
+        assert (await client.get("/api/now-playing")).status_code == 429
+        assert (await client.get("/api/img/1")).status_code == 200
+        monkeypatch.setattr(image_limiter, "limit", 1)
+        assert (await client.get("/api/img/1")).status_code == 429
+
     @pytest.mark.asyncio
     async def test_non_api_routes_unaffected(self, client):
         from empulse.web.rate_limit import api_limiter

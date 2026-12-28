@@ -290,11 +290,12 @@ class AuthMiddleware:
         # Rate limit authenticated API usage per user (unauth'd /api paths are
         # already excluded above via EXCLUDED_PREFIXES).
         if path.startswith("/api/"):
-            from empulse.web.rate_limit import api_limiter
+            from empulse.web.rate_limit import api_limiter, image_limiter
 
-            if api_limiter.is_limited(session_user.user_id):
+            limiter = image_limiter if path.startswith("/api/img/") else api_limiter
+            if limiter.is_limited(session_user.user_id):
                 return Response(status_code=429, headers={"Retry-After": "60"})
-            api_limiter.record(session_user.user_id)
+            limiter.record(session_user.user_id)
 
         request.state.user = session_user
         return None

@@ -35,3 +35,5 @@ class ApiRateLimiter:
 
 
 api_limiter = ApiRateLimiter(settings.api_rate_limit_per_minute)
+# Of their own, because one page can show hundreds of posters
+image_limiter = ApiRateLimiter(settings.api_rate_limit_per_minute * 20)

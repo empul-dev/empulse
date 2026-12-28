@@ -7,6 +7,7 @@
 - Diary: titles that are only marked as played in Emby are listed under "Titles" as "Seen according to Emby", without a date, because Emby cannot tell when that was.
 - The diary goes back as far as your history, including imported plays, and keeps titles that are no longer in Emby. It covers all servers, and linked users have one together.
 - Everyone sees only their own diary. Admins open the one of a user from the user's page. Signed in with `AUTH_PASSWORD`, "Diary" lets you choose a person.
+- Posters no longer stay away or blurry after many of them were loaded within a minute.
 - The menu is behind a button on windows up to 1255 pixels wide, because it has one more entry.
 - Light theme: the background no longer ends below the content of short pages.
 

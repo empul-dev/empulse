@@ -4027,6 +4027,8 @@ html[data-theme="light"] .diary-backdrop { filter: blur(60px) contrast(0.4) brig
 .diary-frame { position: absolute; top: 18px; width: var(--frame); margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; transform-origin: 50% var(--frame-height); transition: transform 0.2s; }
 .diary-frame[aria-current] { z-index: 1; transform: scale(1.12); }
 .diary-frame .diary-poster { width: var(--frame); height: var(--frame-height); border-radius: 6px; box-shadow: none; opacity: 0.65; pointer-events: none; transition: opacity 0.2s; }
+/* The episodes are at the bottom */
+.diary-frame .diary-no-poster { justify-content: flex-start; padding-top: 6px; }
 .diary-frame:is(:hover, [aria-current]) .diary-poster { opacity: 1; }
 .diary-frame[aria-current] .diary-poster { box-shadow: 0 0 0 2px var(--text-primary); }
 .diary .is-stopped .diary-poster { filter: saturate(0.3) brightness(0.7); }
