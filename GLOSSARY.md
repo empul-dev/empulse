@@ -120,7 +120,7 @@ _Avoid_: user filter (a choice of admins in the history, which can only narrow t
 ## Diary
 
 **Diary**:
-What one person watched and when: movies and series, no music, by the local day on which they started. It holds the plays Empulse recorded or imported, also of titles that are no longer in Emby. It ignores the chosen server and leaves out what is still playing.
+What one person watched and when: movies and series, no music, by the local day on which they started. A play that was continued after a break of hours, such as on the next evening, is a single one and belongs to the day of its last sitting. It holds the plays Empulse recorded or imported, also of titles that are no longer in Emby. It ignores the chosen server and leaves out what is still playing.
 _Avoid_: history (every single play, with device and stream), watched list (it has unfinished titles too)
 
 **Diary entry**:
@@ -128,7 +128,7 @@ One title on one local day: a movie, or all episodes of a series watched that da
 _Avoid_: play (an entry can consist of several)
 
 **Finished**:
-A movie or episode that was played to at least 80 %, with at least half of its runtime played since it was last finished, also over several days. It counts on the day it was finished. An entry that is not finished stays in the diary and its time counts.
+A movie or episode that was played to at least 80 %, with at least half of its runtime played since it was last finished, also over several days. It counts in the diary entry of the play that finished it. An entry that is not finished stays in the diary and its time counts.
 _Avoid_: watched (says only that 80 % was reached), completed
 
 **Seen according to Emby**:

@@ -17,10 +17,11 @@
         });
     }
 
-    function timeText(time) {
-        if (display.time_format !== "12h") return time;
-        var hour = +time.slice(0, 2);
-        return (hour % 12 || 12) + time.slice(2) + (hour < 12 ? " AM" : " PM");
+    // Of an entry or an episode. One that was continued on a later day only has the time of its end
+    function timeText(part) {
+        var time = part.time, hour = +time.slice(0, 2);
+        if (display.time_format === "12h") time = (hour % 12 || 12) + time.slice(2) + (hour < 12 ? " AM" : " PM");
+        return (part.time_is_end ? "until " : "") + time;
     }
 
     function lengthText(seconds) {
@@ -68,7 +69,7 @@
     function episodeRow(episode) {
         var number = numberText(episode);
         return element("li", "", number && element("b", "", number), number && " ", episode.name, " ",
-            element("span", "", [timeText(episode.time), stoppedText(episode)].filter(Boolean).join(" · ")));
+            element("span", "", [timeText(episode), stoppedText(episode)].filter(Boolean).join(" · ")));
     }
 
     function detailsLink(title) {
@@ -81,7 +82,7 @@
         current = position;
         var entry = entries[position], title = titles[entry.title], isSeries = title.type === "Series", stopped = stoppedText(entry);
         // The episodes have their own times
-        var about = [title.year, !isSeries && timeText(entry.time), lengthText(entry.seconds)].filter(Boolean).join(" · ");
+        var about = [title.year, !isSeries && timeText(entry), lengthText(entry.seconds)].filter(Boolean).join(" · ");
         var stage = element("div", "diary-stage", poster(title), element("div", "diary-text",
             element("p", "diary-date", dateText(entry.day)),
             element("h2", "", title.name),

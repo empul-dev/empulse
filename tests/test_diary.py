@@ -1,11 +1,14 @@
 """The diary over HTTP: what counts as an entry, and whose it is."""
 
 import re
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
 from empulse.db import diary as diary_db
+from empulse.emby.models import EmbySessionInfo
 from empulse.web.auth import COOKIE_NAME
 from tests.test_access_per_server import two  # noqa: F401
 from tests.test_choose_server import SELECTOR, choose
@@ -51,7 +54,7 @@ async def test_a_movie_is_an_entry_with_its_day_time_and_length(lisa):
     await play(lisa, "2026-03-01T20:15")
     assert await diary(lisa) == {
         "titles": [{"id": "heat", "name": "Heat", "year": 1995, "type": "Movie"}],
-        "entries": [{"title": 0, "day": "2026-03-01", "time": "20:15", "seconds": 6000, "finished": True,
+        "entries": [{"title": 0, "day": "2026-03-01", "time": "20:15", "time_is_end": False, "seconds": 6000, "finished": True,
                      "stopped_at": None, "episodes": []}],
     }
 
@@ -104,6 +107,75 @@ async def test_the_credits_on_the_next_evening_do_not_finish_it_again(lisa):
     found = (await diary(lisa))["entries"]
     # It was not stopped at 100 % either
     assert [(e["finished"], e["stopped_at"]) for e in found] == [(True, None), (False, None)]
+
+
+async def continued(client, at, until, minutes=120, **fields):  # noqa: F811
+    """A play that was continued within a day is one row, from the first start to the last end."""
+    await play(client, at, minutes, stopped_at=f"{until}:00+00:00", **fields)
+
+
+async def days_and_times(client):  # noqa: F811
+    return [(e["day"], e["time"], e["time_is_end"]) for e in (await diary(client))["entries"]]
+
+
+@pytest.mark.parametrize("until, entry", [
+    ("2026-03-02T21:00", ("2026-03-02", "21:00", True)),
+    ("2026-03-03T00:30", ("2026-03-02", "00:30", True)),  # the second evening ran past midnight
+    ("2026-03-01T23:30", ("2026-03-01", "20:00", False)),  # only a break for dinner
+    ("2026-03-02T00:30", ("2026-03-01", "20:00", False)),
+])
+async def test_a_movie_continued_the_next_evening_is_on_the_evening_it_was_finished(lisa, until, entry):
+    await continued(lisa, "2026-03-01T20:00", until)
+    assert await days_and_times(lisa) == [entry]
+
+
+async def test_a_long_pause_is_a_break_too(lisa):
+    await continued(lisa, "2026-03-01T20:00", "2026-03-02T21:00", paused_seconds=23 * 3600)
+    assert await days_and_times(lisa) == [("2026-03-02", "21:00", True)]
+
+
+async def test_continued_plays_are_in_the_order_of_their_last_evening(lisa):
+    await continued(lisa, "2026-03-01T20:00", "2026-03-02T23:00")
+    await play(lisa, "2026-03-01T22:00", item="dune", name="Dune")
+    await play(lisa, "2026-03-02T18:00", item="alien", name="Alien")
+    assert [name for _, name, _ in await entries(lisa)] == ["Dune", "Alien", "Heat"]
+
+
+async def test_episodes_are_in_the_order_they_were_watched_that_day(lisa):
+    await episode(lisa, "2026-03-01T20:00", 1, stopped_at="2026-03-02T21:00:00+00:00")
+    await episode(lisa, "2026-03-02T18:00", 2)
+    [entry] = (await diary(lisa))["entries"]
+    assert [(e["number"], e["time"], e["time_is_end"]) for e in entry["episodes"]] == [(2, "18:00", False), (1, "21:00", True)]
+    assert (entry["time"], entry["time_is_end"]) == ("18:00", False)
+
+
+async def test_the_recorder_and_the_diary_agree_on_the_second_evening(lisa, sample_emby_session_data):
+    db, tracker, minute = lisa._test_db, SessionStateTracker(), 600_000_000
+    processor = ActivityProcessor(tracker, lambda: db)
+    session = sample_emby_session_data
+    session["UserId"] = "lisa"
+    session["NowPlayingItem"]["RunTimeTicks"] = 120 * minute
+
+    async def watch_until(position):
+        session["PlayState"]["PositionTicks"] = position * minute
+        await processor.process_sessions([EmbySessionInfo(**session)])
+
+    await watch_until(60)
+    await processor.process_sessions([])
+    now = datetime.now(timezone.utc)
+    await db.execute("UPDATE history SET started_at = ?, stopped_at = ?, duration_seconds = 3600",
+                     [(now - timedelta(hours=23)).isoformat(), (now - timedelta(hours=22)).isoformat()])
+    await watch_until(60)
+    await watch_until(119)
+    await processor.process_sessions([])
+    [entry] = (await diary(lisa))["entries"]
+    assert (entry["day"], entry["finished"], entry["time_is_end"]) == ((now - timedelta(hours=1)).date().isoformat(), True, True)
+
+
+async def test_skipping_to_the_end_later_is_marked_too(lisa):
+    await play(lisa, "2026-01-01T20:00")
+    await play(lisa, "2026-05-01T20:00", 15, percent_complete=95)
+    assert [(e["finished"], e["stopped_at"]) for e in (await diary(lisa))["entries"]] == [(True, None), (False, 95)]
 
 
 async def test_skipping_to_the_end_does_not_finish_it(lisa):
@@ -169,9 +241,9 @@ async def test_the_episodes_of_a_day_are_one_entry(lisa):
     first, second = found["entries"]
     assert (first["time"], first["seconds"], first["finished"]) == ("20:00", 110 * 60, True)
     assert first["episodes"] == [
-        {"season": 1, "number": 3, "name": "Part 3", "time": "20:00", "finished": True, "stopped_at": None},
-        {"season": 1, "number": 4, "name": "Part 4", "time": "20:50", "finished": True, "stopped_at": None},
-        {"season": 1, "number": 5, "name": "Part 5", "time": "21:40", "finished": False, "stopped_at": 44.4},
+        {"season": 1, "number": 3, "name": "Part 3", "time": "20:00", "time_is_end": False, "finished": True, "stopped_at": None},
+        {"season": 1, "number": 4, "name": "Part 4", "time": "20:50", "time_is_end": False, "finished": True, "stopped_at": None},
+        {"season": 1, "number": 5, "name": "Part 5", "time": "21:40", "time_is_end": False, "finished": False, "stopped_at": 44.4},
     ]
     assert [e["number"] for e in second["episodes"]] == [5]
 
