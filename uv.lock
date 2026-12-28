@@ -71,7 +71,7 @@ wheels = [
 
 [[package]]
 name = "empulse"
-version = "0.2.29rc1"
+version = "0.2.29"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
