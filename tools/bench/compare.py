@@ -57,7 +57,7 @@ def urls(db: sqlite3.Connection, api_source: str) -> list[str]:
         for query in ("", "page=4", "sort=year_desc", "search=title 01", "sort=name_desc&page_size=20&page=9")
     ]
     found += [
-        "/", "/history", "/graphs", "/libraries", "/libraries/Movie", "/libraries/Episode", "/cleanup",
+        "/", "/history", "/graphs", "/libraries", "/libraries/Movie", "/libraries/Episode", "/cleanup", "/diary",
         "/settings", "/reviews", "/login", "/missing", "/api/review-banner/posters", "/api/now-playing",
         "/api/recently-added", "/api/export/history?format=json", "/api/export/history?search=the",
         "/api/display-settings", "/api/timezones", "/api/img/900001?w=300", "/api/img/backdrop/900001",
@@ -72,7 +72,7 @@ def urls(db: sqlite3.Connection, api_source: str) -> list[str]:
         found += [
             f"/users/{user}", f"/users/{user}/review", f"/api/users/{user}/review?year={year}",
             f"/api/charts/user/{user}/daily-plays?days=30", f"/api/charts/user/{user}/by-type",
-            f"/api/img/user/{user}?name=x",
+            f"/api/img/user/{user}?name=x", f"/users/{user}/diary", f"/api/users/{user}/diary", f"/api/users/{user}/diary/seen",
         ]
     found += [f"/api/charts/library/{kind}/daily-plays" for kind in ("Movie", "Episode")]
     found += [f"/item/{item}?{httpx.QueryParams(type='series', name=name)}" for item, name in series]
