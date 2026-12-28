@@ -30,5 +30,10 @@
 {% endblock %}
 
 {% block scripts %}
-{% if user_id %}<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary.js') }}"></script>{% endif %}
+{% if user_id %}
+{% for name in ["parts", "place", "address", "stage", "strip", "weeks"] %}
+<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary-' ~ name ~ '.js') }}"></script>
+{% endfor %}
+<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary.js') }}"></script>
+{% endif %}
 {% endblock %}

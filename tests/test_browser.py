@@ -171,8 +171,8 @@ def test_diary_fits_on_a_phone(page):
 
 @pytest.mark.parametrize("kind, link", [("Movie", "/item/7"), ("Episode", "/item/7"), ("Series", "/item/7?type=series&name=Lost")])
 def test_diary_links_to_the_page_of_the_title(page, kind, link):
-    answer_with(page, [{"id": "7", "name": "Lost", "year": None, "type": kind}], [
-        {"title": 0, "day": "2026-03-01", "time": "20:15", "time_is_end": True, "seconds": 6000, "finished": True, "stopped_at": None, "episodes": []}])
+    entry = series_entry(0, "2026-03-01", [(1, 1)]) if kind == "Series" else movie_entry(0, "2026-03-01")
+    answer_with(page, [{"id": "7", "name": "Lost", "year": None, "type": kind}], [entry])
     assert page.get_attribute(".diary a", "href") == link
 
 
