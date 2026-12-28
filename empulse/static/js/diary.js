@@ -138,18 +138,20 @@
 
     // Loaded after the diary, which does not wait for Emby
     function loadSeen() {
-        fetch(diaryUrl + "/seen").then(function(answer) { return answer.ok ? answer.json() : { titles: [] }; }).catch(function() {
+        return fetch(diaryUrl + "/seen").then(function(answer) { return answer.ok ? answer.json() : { titles: [] }; }).catch(function() {
             return { titles: [] };
-        }).then(function(answer) {
-            place.addSeen(answer.titles, matches);
-            titlesPart.showAdded();
-            if (!awaited) return;
-            seen = answer.titles.find(function(title) { return title.id === awaited; }) || null;
-            if (!seen) return stopWaiting();  // it is gone, or in the diary by now
-            awaited = null;
-            view = "title";
-            fly(function(title) { showAsked(place.entry, title); }, place.entry, null);
-        });
+        }).then(function(answer) { return answer.titles; });
+    }
+
+    function addSeen(titles) {
+        place.addSeen(titles, matches);
+        titlesPart.showAdded();
+        if (!awaited) return;
+        seen = titles.find(function(title) { return title.id === awaited; }) || null;
+        if (!seen) return stopWaiting();  // it is gone, or in the diary by now
+        awaited = null;
+        view = "title";
+        fly(function(title) { showAsked(place.entry, title); }, place.entry, null);
     }
 
     // The bar leads to a time, which the titles do not show
@@ -168,14 +170,9 @@
 
     function say(text) { root.querySelector(".diary-stage").append(diaryParts.emptyState(text)); }
 
-    var diaryUrl = "/api/users/" + encodeURIComponent(root.dataset.user) + "/diary";
-    fetch(diaryUrl).then(function(answer) {
-        if (!answer.ok) throw new Error(answer.status);
-        return answer.json();
-    }).then(function(answer) {
-        if (!answer.entries.length) return say("Nothing watched yet.");
-        address = createDiaryAddress(answer.titles, answer.entries);
-        place = createDiaryPlace(answer.titles, answer.entries, address.entry());
+    function open(diary) {
+        address = createDiaryAddress(diary.titles, diary.entries);
+        place = createDiaryPlace(diary.titles, diary.entries, address.entry());
         root.classList.add("is-open");
         var light = createDiaryWeeks(root, place).light;
         titlesPart = createDiaryTitles(root, place, light, openTitle);
@@ -193,7 +190,24 @@
         readAddress();
         showView(place.entry, place.entry.title);
         showBackdropSoon();
-        loadSeen();
+    }
+
+    var diaryUrl = "/api/users/" + encodeURIComponent(root.dataset.user) + "/diary";
+    fetch(diaryUrl).then(function(answer) {
+        if (!answer.ok) throw new Error(answer.status);
+        return answer.json();
+    }).then(function(answer) {
+        if (answer.entries.length) {
+            open(answer);
+            loadSeen().then(addSeen);
+            return;
+        }
+        say(diaryParts.NOTHING_WATCHED);
+        loadSeen().then(function(titles) {
+            if (!titles.length) return;
+            open(answer);
+            addSeen(titles);
+        });
     }).catch(function(error) {
         say("The diary could not be loaded.");
         console.error("Diary:", error);

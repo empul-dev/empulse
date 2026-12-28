@@ -1534,3 +1534,123 @@ def test_late_answer_keeps_the_place_in_the_list(page):
     assert scrolled_cards(page) > 1500
     box, frame = card(page, "Movie 60").bounding_box(), page.locator(".diary-cards").bounding_box()
     assert frame["y"] <= box["y"] <= frame["y"] + frame["height"] - box["height"]
+
+
+def test_without_entries_the_diary_opens_with_the_titles_seen_according_to_emby(page):
+    answer_with(page, [], [], SEEN)
+    page.locator(".diary-titles").wait_for()
+    assert page.get_by_role("button", name="Titles", exact=True).get_attribute("aria-pressed") == "true"
+    assert cards(page) == [["Alien", "Seen according to Emby"], ["Severance", "Seen according to Emby"]]
+    page.locator(".diary h1").click()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    assert "Severance" in page.evaluate("document.activeElement.innerText")
+    choose_view(page, "Movies")
+    assert [name for name, _ in cards(page)] == ["Alien"]
+    choose_view(page, "Name")
+    page.fill(".diary input", "seve")
+    assert cards(page) == [] and page.inner_text(".diary-titles .empty-state") == "Nothing found."
+    for view in ("Timeline", "Calendar"):
+        choose_view(page, view)
+        wait_for_landing(page)
+        assert page.locator(".diary .empty-state:visible").all_inner_texts() == ["Nothing watched yet."]
+    choose_view(page, "All")
+    page.fill(".diary input", "")
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    card(page, "Alien").click()
+    page.get_by_text("Time unknown").wait_for()
+    wait_for_landing(page)
+    page.get_by_role("button", name="All titles").click()
+    wait_for_cards(page, 2)
+
+
+def views_and_titles_shown(page) -> tuple[str, str]:
+    """The pressed view, and the name of the title that is open."""
+    wait_for_landing(page)
+    title = page.locator(".diary-title h2")
+    return page.locator(".diary [data-view][aria-pressed=true]").inner_text(), title.inner_text() if title.count() else ""
+
+
+def test_without_entries_view_and_title_stay_after_reload_and_back(page):
+    answer_with(page, [], [], SEEN)
+    choose_view(page, "Timeline")
+    choose_view(page, "Titles")
+    open_title(page, "Severance")
+    choose_view(page, "Calendar")
+    places = [("Titles", ""), ("Timeline", ""), ("Titles", ""), ("Titles", "Severance"), ("Calendar", "")]
+    assert views_and_titles_shown(page) == places[-1] and "entry" not in page.url
+    for place in reversed(places[:-1]):
+        page.go_back()
+        page.wait_for_timeout(100)
+        assert views_and_titles_shown(page) == place
+        page.reload(wait_until="networkidle")
+        page.locator(".diary.is-open").wait_for()
+        assert views_and_titles_shown(page) == place
+    for place in places[1:]:
+        page.go_forward()
+        page.wait_for_timeout(100)
+        assert views_and_titles_shown(page) == place
+
+
+@pytest.mark.parametrize("address", ["?view=title&seen=gone", "?view=title&title=Lost&entry=2026-03-01.1"])
+def test_without_entries_the_address_of_a_missing_title_leads_to_the_list(page, address):
+    page.route("**/api/users/u0/diary/seen", lambda route: route.fulfill(json={"titles": SEEN}))
+    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": [], "entries": []}))
+    page.goto(f"{page.base}/users/u0/diary{address}", wait_until="networkidle")
+    wait_for_cards(page, 2)
+    assert views_and_titles_shown(page) == ("Titles", "")
+
+
+def test_without_entries_a_late_or_failed_answer_shows_no_error(page):
+    waiting = []
+    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": [], "entries": []}))
+    page.route("**/api/users/u0/diary/seen", lambda route: waiting.append(route))
+
+    def is_empty():
+        return page.locator(".diary .empty-state:visible").all_inner_texts() == ["Nothing watched yet."] and page.locator(".diary-controls").is_hidden()
+
+    for fail in (lambda route: route.abort(), lambda route: route.fulfill(status=500), lambda route: route.fulfill(json={"titles": []})):
+        page.goto(f"{page.base}/users/u0/diary")
+        page.locator(".diary .empty-state").wait_for()
+        fail(waiting.pop())
+        page.wait_for_timeout(100)
+        assert is_empty()
+    page.goto(f"{page.base}/users/u0/diary?view=title&seen=s1")
+    page.locator(".diary .empty-state").wait_for()
+    assert is_empty()
+    heading = page.locator(".diary h1").bounding_box()
+    waiting.pop().fulfill(json={"titles": SEEN})
+    page.get_by_text("Time unknown").wait_for()
+    assert views_and_titles_shown(page) == ("Titles", "Severance")
+    assert page.locator(".diary .empty-state").count() == 0 and page.locator(".diary h1").bounding_box() == heading
+
+
+def test_without_entries_the_frame_is_the_same_as_with_them(page):
+    for width, height in ((1440, 900), (900, 700), (390, 844), (320, 568)):
+        page.set_viewport_size({"width": width, "height": height})
+        places = []
+        for entries in ([movie_entry(0, "2026-03-01")], []):
+            page.unroute_all()
+            answer_with(page, MOVIES[:1] if entries else [], entries, SEEN)
+            for view in ("Timeline", "Calendar", "Titles", "title"):
+                if view == "title":
+                    open_title(page, "Severance")
+                else:
+                    choose_view(page, view)
+                wait_for_landing(page)
+                places.append(page.evaluate("""() => ['.diary h1', '.diary-controls', '.diary-controls input', '.diary-weeks'].map(part =>
+                    JSON.stringify(document.querySelector(part).getBoundingClientRect()))"""))
+                assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+        assert len({tuple(place) for place in places}) == 1
+        assert page.get_by_role("slider").count() == 0  # no weeks to choose from
+
+
+def test_diary_opens_as_usual_with_the_first_play(page):
+    answer_with(page, [], [], SEEN)
+    page.unroute_all()
+    page.route("**/api/users/u0/diary/seen", lambda route: route.fulfill(json={"titles": SEEN}))
+    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": MOVIES[:1], "entries": [movie_entry(0, "2026-03-01")]}))
+    page.reload(wait_until="networkidle")
+    assert stage(page) == ("Sunday, 1 March 2026", "Alien")
+    assert page.get_by_role("slider").count() == 1

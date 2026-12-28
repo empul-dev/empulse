@@ -5,7 +5,10 @@
     function dayNumber(day) { return Date.parse(day) / DAY; }
 
     window.createDiaryWeeks = function(root, place) {
-        var bar = root.querySelector(".diary-weeks"), marks = bar.querySelector(".diary-marks"), pointer = bar.querySelector(".diary-pointer");
+        var bar = root.querySelector(".diary-weeks");
+        bar.classList.toggle("is-empty", !place.diary.length);
+        if (!place.diary.length) return { light: function() {} };
+        var marks = bar.querySelector(".diary-marks"), pointer = bar.querySelector(".diary-pointer");
         var firstDay, dayCount, weeks;
 
         function weekOf(entry) { return Math.floor((dayNumber(entry.day) - firstDay) / 7); }

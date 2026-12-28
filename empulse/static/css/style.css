@@ -4027,6 +4027,7 @@ html[data-theme="light"] .diary-backdrop { filter: blur(60px) contrast(0.4) brig
 .diary-frame > span { position: absolute; left: 0; top: calc(var(--frame-height) + 4px); font-size: 0.76rem; line-height: 1.2; color: var(--text-secondary); white-space: nowrap; }
 .diary-frame > span b { color: var(--text-primary); }
 .diary-weeks { position: relative; flex: none; height: 68px; margin: 1.4rem 3vw 0.6rem; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.diary-weeks.is-empty { visibility: hidden; }
 .diary-weeks path { transition: opacity 0.2s; }
 .diary-weeks.is-lit path:first-child { opacity: 0.45; }
 .diary-weeks .diary-lit { fill: var(--accent); }

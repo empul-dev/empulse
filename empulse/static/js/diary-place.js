@@ -2,7 +2,7 @@
 (function() {
     var monthOf = diaryParts.monthOf;
 
-    // titles and diary are those of web/diary.py, entry is where to begin
+    // titles and diary are those of web/diary.py, entry is where to begin, or NO_ENTRY if the diary has none
     window.createDiaryPlace = function(titles, diary, entry) {
         var listeners = [], byTitle = titles.map(function() { return []; }), positionInDiary = new Map(diary.map(function(entry, position) { return [entry, position]; }));
 
@@ -42,8 +42,9 @@
             titles: titles,  // with those that have no entries, see addSeen()
             diary: diary,  // all entries, oldest first
             entries: diary,  // those that match the search and the filter, or all of a single title
-            position: positionInDiary.get(entry),  // of the entry in entries, null if nothing matches
+            position: diary.length ? positionInDiary.get(entry) : null,  // of the entry in entries, null if nothing matches
             entry: entry,  // stays the place in time while nothing matches
+            noMatchText: diary.length ? "Nothing found." : diaryParts.NOTHING_WATCHED,  // for the views of entries
 
             // Of the open title, which can be one without entries, or else that of the entry
             titleNumber: titleNumber,

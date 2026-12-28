@@ -3,6 +3,10 @@
     var display = window.EMPULSE_DISPLAY || {}, LOCALE = display.date_format === "MM/DD/YYYY" ? "en-US" : "en-GB";
     var REST_DELAY = 120;  // milliseconds on an entry before its larger pictures are loaded
 
+    // The place in time of a diary without entries: no title and no day, so in no month either
+    var NO_ENTRY = { title: null, day: "" };
+    var NOTHING_WATCHED = "Nothing watched yet.";
+
     function element(tag, className) {
         var made = document.createElement(tag);
         if (className) made.className = className;
@@ -209,7 +213,7 @@
     function hasModifier(e) { return e.altKey || e.ctrlKey || e.metaKey || e.shiftKey; }
 
     window.diaryParts = {
-        REST_DELAY: REST_DELAY,
+        REST_DELAY: REST_DELAY, NO_ENTRY: NO_ENTRY, NOTHING_WATCHED: NOTHING_WATCHED,
         element: element, emptyState: emptyState, dateText: dateText, dayText: dayText, shortDate: shortDate, daysInMonth: daysInMonth,
         dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
         stoppedText: stoppedText, isStopped: isStopped, numberText: numberText, episodeText: episodeText, episodesText: episodesText,

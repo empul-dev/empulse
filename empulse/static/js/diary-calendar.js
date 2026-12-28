@@ -64,7 +64,7 @@
             calendar.classList.toggle("is-empty", place.position === null);
             if (place.position === null) {
                 month = null;
-                return days.append(diaryParts.emptyState("Nothing found."));
+                return days.append(diaryParts.emptyState(place.noMatchText));
             }
             month = monthOf(place.entry);
             var from = place.inOtherMonth(-1) + 1, to = place.inOtherMonth(1), firstDay = month + "-01";

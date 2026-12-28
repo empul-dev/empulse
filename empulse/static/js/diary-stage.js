@@ -37,7 +37,7 @@
         function show() {
             var focused = [".diary-date button", "button.settings-btn", "a"].find(function(control) { return document.activeElement === stage.querySelector(control); });
             clear();
-            if (place.position === null) return stage.append(diaryParts.emptyState("Nothing found."));
+            if (place.position === null) return stage.append(diaryParts.emptyState(place.noMatchText));
             var entry = place.entry, title = place.title(), isSeries = title.type === "Series", stopped = stoppedText(entry);
             // The episodes have their own times
             var about = [title.year, !isSeries && timeText(entry), diaryParts.lengthText(entry.seconds)].filter(Boolean).join(" · ");
