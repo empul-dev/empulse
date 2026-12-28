@@ -1444,23 +1444,93 @@ def test_poster_of_a_title_seen_according_to_emby_flies_only_from_its_card(page)
     assert list(there.values()) == [[pytest.approx(small, abs=2), pytest.approx(large, abs=2)]]
 
 
-def test_diary_works_while_emby_is_slow_or_gone(page):
+def answer_late(page, titles, entries, address="") -> list:
+    """Opens the diary. What is seen according to Emby is asked for, but only answered by the test."""
     waiting = []
-    titles, entries = titles_of_every_kind()
     page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": titles, "entries": entries}))
     page.route("**/api/users/u0/diary/seen", lambda route: waiting.append(route))
-    page.goto(f"{page.base}/users/u0/diary")
+    page.goto(f"{page.base}/users/u0/diary{address}")
+    page.locator(".diary.is-open").wait_for()
+    return waiting
+
+
+def wait_for_cards(page, count: int) -> None:
+    wait_until(page, "count => document.querySelectorAll('.diary-cards button').length === count", count)
+
+
+def test_diary_works_while_emby_is_slow_or_gone(page):
+    waiting = answer_late(page, *titles_of_every_kind())
     choose_view(page, "Titles")
     wait_for_landing(page)
     card(page, "Brazil").focus()
     assert len(cards(page)) == 5
     waiting.pop().fulfill(json={"titles": SEEN})
-    wait_until(page, "document.querySelectorAll('.diary-cards button').length === 7")
+    wait_for_cards(page, 7)
     assert "Brazil" in page.evaluate("document.activeElement.innerText")  # nothing else has changed
     assert lit_weeks(page) == [0, 11]
     page.reload()
     page.locator(".diary-titles").wait_for()
-    wait_until(page, "document.querySelectorAll('.diary-cards button').length === 5")
+    wait_for_cards(page, 5)
     waiting.pop().abort()
     page.wait_for_timeout(100)
     assert len(cards(page)) == 5 and page.locator(".diary .empty-state").count() == 0
+
+
+def test_late_answer_opens_the_title_of_the_address(page):
+    waiting = answer_late(page, *titles_of_every_kind(), "?entry=2026-03-05.1")
+    waiting.pop().fulfill(json={"titles": SEEN})
+    choose_view(page, "Titles")
+    wait_for_cards(page, 7)
+    open_title(page, "Severance")
+    choose_view(page, "Timeline")
+    wait_for_landing(page)
+    page.keyboard.press("ArrowRight")
+    wait_until(page, "location.search.includes('2026-03-20')")
+    page.reload()
+    page.locator(".diary.is-open").wait_for()
+    choose_view(page, "Movies")
+    page.go_back()  # to another entry, and to a title that the filter leaves out
+    page.locator(".diary-titles").wait_for()
+    page.wait_for_timeout(500)  # until the address would have been written
+    waiting.pop().fulfill(json={"titles": SEEN})
+    page.locator(".diary-title").wait_for()
+    wait_for_landing(page)
+    assert page.inner_text(".diary-title h2") == "Severance" and "seen=s1" in page.url
+    assert page.locator('.diary [data-type=""]').get_attribute("aria-pressed") == "true"
+
+
+def test_late_answer_does_not_interrupt(page):
+    waiting = answer_late(page, *titles_of_every_kind(), "?view=title&seen=s1")
+    choose_view(page, "Name")
+    waiting.pop().fulfill(json={"titles": SEEN})
+    wait_for_cards(page, 7)
+    assert page.locator(".diary-title").is_hidden()
+    wait_until(page, "!location.search.includes('seen')")
+
+
+def test_late_answer_keeps_the_place_in_the_list(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    seen = [SEEN[0] | {"id": f"a{n}", "name": f"A {n}"} for n in range(60)]  # all before the others
+    waiting = answer_late(page, *many_titles(200))
+    choose_view(page, "Titles")
+    choose_view(page, "Name")
+    wait_for_landing(page)
+    page.evaluate("document.querySelector('.diary-cards').scrollTop = 1500")
+    before = card(page, "Movie 60").bounding_box()
+    waiting.pop().fulfill(json={"titles": seen})
+    wait_for_cards(page, 260)
+    assert card(page, "Movie 60").bounding_box() == before
+    # The same while a title is open
+    page.reload()
+    page.locator(".diary-titles").wait_for()
+    page.evaluate("document.querySelector('.diary-cards').scrollTop = 1500")
+    card(page, "Movie 60").click()
+    page.locator(".diary-title").wait_for()
+    with page.expect_response("**/diary/seen"):
+        waiting.pop().fulfill(json={"titles": seen})
+    wait_for_landing(page)
+    page.go_back()
+    wait_for_cards(page, 260)
+    assert scrolled_cards(page) > 1500
+    box, frame = card(page, "Movie 60").bounding_box(), page.locator(".diary-cards").bounding_box()
+    assert frame["y"] <= box["y"] <= frame["y"] + frame["height"] - box["height"]

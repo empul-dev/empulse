@@ -4071,7 +4071,7 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
 /* Which of several it is, also on a bright poster */
 .diary-posters button:focus-visible { outline: none; }
 .diary-posters button:focus-visible .diary-poster, .diary-posters:has(> :nth-child(2)) [aria-current] .diary-poster { outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7); }
-.diary-cards { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); grid-auto-rows: 104px; align-content: start; gap: 6px; padding-bottom: 1.6rem; overflow-y: auto; scrollbar-width: thin; mask-image: linear-gradient(0deg, transparent, #000 1.6rem); }
+.diary-cards { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); grid-auto-rows: 104px; align-content: start; gap: 6px; padding-bottom: 1.6rem; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; mask-image: linear-gradient(0deg, transparent, #000 1.6rem); }
 .diary-cards button { position: relative; overflow: hidden; display: flex; align-items: center; gap: 0.8rem; padding: 6px; border-radius: 9px; background: color-mix(in srgb, var(--text-primary) 7%, transparent); text-align: left; }
 .diary-cards button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
 .diary-cards .diary-poster { position: relative; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }

@@ -6,7 +6,7 @@
     var place, address, type = "", restTimer;
     var views, titlesPart;  // the parts of each view, and the one of them with the cards
     var seen = null;  // the open title if it has no entries, because only Emby has marked it as played
-    var isAwaited = false;  // the address leads to such a title, and they are not there yet
+    var awaited = null;  // the ID of such a title, while the address leads to it and they are not there yet
     var view, openView;  // the chosen one, and the one that is shown until the browser is ready for its flight
 
     function showBackdrop() {
@@ -32,10 +32,7 @@
 
     function filter() {
         if (openView !== "titles") isFiltered = true;
-        if (isAwaited) {
-            isAwaited = false;
-            address.replaceSoon(here());
-        }
+        stopWaiting();
         place.filter(matches);
         if (view === "title") changeView("titles");  // it is about other titles than the open one
     }
@@ -57,7 +54,18 @@
         filter();
     });
 
-    function here() { return { view: view, entry: place.entry, seen: seen }; }
+    function here() {
+        return awaited ? { view: "title", entry: place.entry, seen: { id: awaited } } : { view: view, entry: place.entry, seen: seen };
+    }
+
+    // The list stays, which has been shown in the meantime
+    function stopWaiting() {
+        if (!awaited) return;
+        awaited = null;
+        address.replaceSoon(here());
+    }
+    // What they do there is not interrupted
+    ["pointerdown", "wheel", "keydown"].forEach(function(event) { root.addEventListener(event, stopWaiting, { passive: true }); });
 
     // change() opens another view at an entry. The poster of a title without entries flies between its card and its stage only
     function fly(change, entry, seenBefore) {
@@ -86,8 +94,8 @@
     // seenTitle is the one to open if it has no entries
     function changeView(name, seenTitle) {
         if (name === view) return;
+        stopWaiting();
         var before = here();
-        isAwaited = false;
         view = name;
         seen = seenTitle || null;
         address.step(before, here());
@@ -106,15 +114,20 @@
         var id = address.seenId();
         view = address.view();
         seen = view === "title" && id && place.titles.find(function(title) { return title.isSeen && title.id === id; }) || null;
-        isAwaited = view === "title" && !!id && !seen;
-        if (isAwaited) view = "titles";
+        awaited = view === "title" && !seen && id || null;
+        if (awaited) view = "titles";
+    }
+
+    // What the address leads to
+    function showAsked(entry, title) {
+        showView(entry, title, true);
+        if (view === "title" && !matches(place.title())) matchAll();  // once the list is closed, which has other cards then
     }
 
     function followHistory(e) {
         var entry = address.entry(), seenBefore = seen;
         function change(title) {
-            showView(entry, title, true);
-            if (view === "title" && !matches(place.title())) matchAll();  // once the list is closed, which has other cards then
+            showAsked(entry, title);
             if (place.entry !== entry) address.replaceSoon(here());  // the filter leaves it out
         }
         readAddress();
@@ -130,12 +143,12 @@
         }).then(function(answer) {
             place.addSeen(answer.titles, matches);
             titlesPart.showAdded();
-            if (!isAwaited) return;
-            readAddress();
-            if (isAwaited) {  // it is gone, or in the diary by now
-                isAwaited = false;
-                address.replaceSoon(here());
-            } else fly(function(title) { showView(place.entry, title); }, place.entry, null);
+            if (!awaited) return;
+            seen = answer.titles.find(function(title) { return title.id === awaited; }) || null;
+            if (!seen) return stopWaiting();  // it is gone, or in the diary by now
+            awaited = null;
+            view = "title";
+            fly(function(title) { showAsked(place.entry, title); }, place.entry, null);
         });
     }
 

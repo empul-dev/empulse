@@ -170,8 +170,14 @@
             },
             // After place.addSeen()
             showAdded: function() {
-                if (!isOpen) return;
-                if (cards.size) fill(place.matchingTitles()); else draw();
+                if (!isOpen) {
+                    if (order === "name") scrolled = null;  // they are in between
+                    return;
+                }
+                if (!cards.size) return draw();
+                var first = Array.from(cards.values()).find(visiblePart), top = first.offsetTop;
+                fill(place.matchingTitles());
+                if (wall.scrollTop) wall.scrollTop += first.offsetTop - top;
             },
             step: step,
             posters: function(entry, title) {
