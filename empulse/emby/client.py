@@ -401,6 +401,11 @@ class EmbyClient:
         """The same for the picture of a user."""
         return await self._get_image("Users", user_id, "Primary", width, retries=1, timeout=10)
 
+    async def _is_missing(self, emby_id: str, timeout: float) -> bool:
+        """Whether Emby says that it does not have this item. Without a clear answer, it may have it."""
+        r = await self._client.get(f"{self.base_url}/Items", params={"Ids": emby_id, "Limit": "1"}, timeout=timeout)
+        return r.status_code == 200 and r.json()["Items"] == []
+
     async def _get_image(
         self, owner: str, owner_id: str, kind: str, width: int, retries: int, timeout: float
     ) -> Image | None:
@@ -416,6 +421,9 @@ class EmbyClient:
                     f"{self.base_url}/{owner}/{emby_id}/Images/{kind}",
                     params={"maxWidth": str(width)}, timeout=timeout,
                 )
+                # Emby answers like this if it does not have the item, but also if something went wrong
+                if r.status_code == 500 and owner == "Items" and await self._is_missing(emby_id, timeout):
+                    return None
             except Exception as e:
                 error = type(e).__name__
                 continue

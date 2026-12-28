@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Posters of titles that were deleted from Emby no longer slow down a page. Each took over a second, every time, and held up the other posters. Now the placeholder appears right away, and the browser keeps it for five minutes.
+
 ## 0.2.28
 
 - **"Cleanup" shows admins what they can delete to free disk space.** It replaces "Unwatched" for them and lists the movies and series nobody has used for a long time, the largest first, with the size of each and of all together. Besides titles that were never played, it finds those last played long ago. What users watched before Empulse was installed counts too, because Emby is asked for the played status of every user. Titles that were played at an unknown time have a filter of their own. Each title links to its page in Emby. Empulse itself deletes nothing.
