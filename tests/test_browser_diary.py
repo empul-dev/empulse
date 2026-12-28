@@ -161,8 +161,8 @@ def test_strip_moves_with_a_finger(phone):
     before = stage(phone)
     x, y = middle_of(phone.locator(".diary-strip").bounding_box())
     phone.context.new_cdp_session(phone).send("Input.synthesizeScrollGesture", {"x": x - 60, "y": y, "xDistance": 200, "yDistance": 0, "gestureSourceType": "touch"})
+    wait_until(phone, "before => document.querySelector('.diary-date').innerText !== before", before[0])  # it can begin late
     wait_until_middle(phone)
-    assert stage(phone)[0] != before[0]
 
 
 def test_strip_names_the_episodes_of_a_day(page):
@@ -1585,6 +1585,7 @@ def test_without_entries_the_frame_is_the_same_as_with_them(page):
         places = []
         for entries in ([movie_entry(0, "2026-03-01")], []):
             page.unroute_all()
+            page.route("https://fonts.googleapis.com/**", lambda route: route.abort())  # one that fails to load only once moves the search
             answer_with(page, MOVIES[:1] if entries else [], entries, SEEN)
             for view in ("Timeline", "Calendar", "Titles", "title"):
                 if view == "title":
