@@ -205,6 +205,26 @@ async def test_item_counts_as_deleted_only_if_emby_says_so(app_client, emby_with
     assert (r.headers["content-type"], r.headers["cache-control"]) == ("image/svg+xml", "no-store")
 
 
+async def test_unclear_answer_about_the_item_keeps_the_error_of_the_image(app_client, emby_with_items, caplog, monkeypatch):
+    monkeypatch.setattr("empulse.web.api._last_image_warning", float("-inf"))
+    emby_with_items.item_answer = httpx.Response(200, json={})
+    await app_client.get("/api/img/42")
+    assert "HTTP 500" in caplog.text
+
+
+async def test_nothing_is_asked_about_the_item_if_there_is_no_further_attempt(app_client, emby_with_items, cache_dir):
+    """An Emby that is starting can leave that question open for seconds."""
+    emby_with_items.posters["42"] = b"poster"
+    await app_client.get("/api/img/42")
+    expire(cache_dir)
+    emby_with_items.image_failures = 1
+    emby_with_items.requests.clear()
+    assert (await app_client.get("/api/img/42")).content == b"poster"
+    emby_with_items.image_failures = 2
+    await app_client.get("/api/img/43")
+    assert [path for path in emby_with_items.requests if path == "/Items"] == ["/Items"]  # only for the one without a copy
+
+
 async def test_saved_poster_of_a_deleted_item_stays(app_client, emby_with_items, cache_dir):
     emby_with_items.posters["42"] = b"poster"
     await app_client.get("/api/img/42")

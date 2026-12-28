@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 import httpx
 from empulse.config import settings
 from empulse.emby.models import (
-    EmbyLibrary, EmbyLogin, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
+    EmbyFoundItems, EmbyLibrary, EmbyLogin, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
     EmbyStoredItem, EmbyUsedItem, PlaybackReportingAnswer, PlaybackReportingRow,
 )
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
@@ -403,8 +403,11 @@ class EmbyClient:
 
     async def _is_missing(self, emby_id: str) -> bool:
         """Whether Emby says that it does not have this item. Without a clear answer, it may have it."""
-        r = await self._client.get(f"{self.base_url}/Items", params={"Ids": emby_id, "Limit": "1"}, timeout=3)
-        return r.status_code == 200 and r.json()["Items"] == []
+        try:
+            r = await self._client.get(f"{self.base_url}/Items", params={"Ids": emby_id, "Limit": "1"}, timeout=3)
+            return r.status_code == 200 and EmbyFoundItems.model_validate(r.json()).items == []
+        except (httpx.HTTPError, ValueError):
+            return False
 
     async def _get_image(
         self, owner: str, owner_id: str, kind: str, width: int, retries: int, timeout: float
@@ -421,8 +424,9 @@ class EmbyClient:
                     f"{self.base_url}/{owner}/{emby_id}/Images/{kind}",
                     params={"maxWidth": str(width)}, timeout=timeout,
                 )
-                # Emby answers like this if it does not have the item, but also if something went wrong
-                if r.status_code == 500 and owner == "Items" and await self._is_missing(emby_id):
+                # Emby answers like this if it does not have the item, but also if something went wrong.
+                # Asking saves a further attempt, so without one there is no reason to
+                if r.status_code == 500 and owner == "Items" and attempt < retries and await self._is_missing(emby_id):
                     return None
             except Exception as e:
                 error = type(e).__name__
