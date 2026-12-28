@@ -101,7 +101,7 @@ Three patterns:
 | `empulse/templates/partials/stream_charts*.html` | The two charts that admins see on "Transcoding" and everyone else in Graphs, and the colours of the stream kinds |
 | `empulse/web/diary.py`, `empulse/db/diary.py` | Diary: page, choice of a person for the local admin, and data; all rules about what makes an entry |
 | `empulse/finished.py` | When a movie or episode is finished, for the diary and the year in review |
-| `empulse/static/js/diary*.js` | Diary: `diary.js` (page, views, filter), `place` (the current entry, which all parts follow), `address`, `stage`, `strip`, `weeks`, `calendar`, `titles` (cards), `title` (one with all its dates), `flight` (posters between the views), `parts` (texts and pictures) |
+| `empulse/static/js/diary*.js` | Diary: `diary.js` (page, views, filter), `place` (the current entry, which all parts follow), `address`, `stage`, `strip`, `weeks`, `calendar`, `titles` (cards), `dates` (one title with all its dates), `flight` (posters between the views), `parts` (texts and pictures) |
 | `empulse/templates/base.html` | Base layout template |
 | `pyproject.toml` | Dependencies, Ruff and pytest config |
 

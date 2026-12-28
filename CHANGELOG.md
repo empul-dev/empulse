@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.29
 
 - **The new page "Diary" shows everyone what they have watched and when, with posters.** The timeline has one evening large and a film strip of all others, the calendar shows a month at a glance, and under "Titles" is every movie and series once, with all the dates on which you watched it. A bar at the bottom shows how much you watched each week and leads to any time with a click. You can search for a title in all three.
 - The episodes of a series you watched on one day are one entry, with the name and time of each. A movie that took two evenings counts once, on the evening you finished it, and stays there if you play only the credits the next day. Titles you did not finish are marked with how far you got, and plays under 10 minutes are left out unless they finished the title.
