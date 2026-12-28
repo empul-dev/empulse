@@ -1,5 +1,6 @@
 """The diary over HTTP: what counts as an entry, and whose it is."""
 
+import asyncio
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -7,15 +8,17 @@ import pytest
 
 from empulse.activity.processor import ActivityProcessor
 from empulse.activity.session_state import SessionStateTracker
+from empulse.database import get_db
 from empulse.db import diary as diary_db
 from empulse.emby.models import EmbySessionInfo
+from empulse.web import diary as diary_web
 from empulse.web.auth import COOKIE_NAME
 from tests.test_access_per_server import two  # noqa: F401
 from tests.test_choose_server import SELECTOR, choose
 from tests.test_linked_users_access import assign_plays, link, remove
 from tests.test_login_per_server import embys  # noqa: F401
-from tests.test_same_title import add_play, identified
-from tests.test_server_outages import cinemas, start  # noqa: F401
+from tests.test_same_title import add_play, identified, movie
+from tests.test_server_outages import cinemas, start, until  # noqa: F401
 from tests.test_web import _create_viewer_session, client  # noqa: F401
 
 
@@ -391,3 +394,133 @@ async def test_a_missing_poster_can_be_told_from_one_that_is_there(two):  # noqa
 
 async def no_image(*args, **kwargs):
     return None
+
+
+def of_series(item_id, series_id, name="Show"):
+    """An episode as Emby lists it."""
+    return {"Id": item_id, "Name": f"Part {item_id}", "Type": "Episode", "SeriesId": series_id, "SeriesName": name}
+
+
+def mark(emby, user, *item_ids):
+    """Marked as played in this Emby."""
+    emby.user_data[user] = {item_id: {"Played": True, "LastPlayedDate": "2024-01-01T00:00:00Z"} for item_id in item_ids}
+
+
+async def seen(browser, user):
+    """ID, name and type of what is seen according to Emby."""
+    answer = await browser.get(f"/api/users/{user}/diary/seen")
+    assert answer.status_code == 200
+    return [(title["id"], title["name"], title["type"]) for title in answer.json()["titles"]]
+
+
+async def test_what_only_emby_has_marked_as_played_is_seen_according_to_emby(embys, two):  # noqa: F811
+    south = embys["South"]
+    south.items += [movie("50", "7", "", "Zodiac"), movie("51", "8", "", "Alien"), of_series("71", "61"), of_series("72", "61"),
+                    of_series("73", None, None), {"Id": "80", "Name": "Song", "Type": "Audio"}]
+    mark(south, "ben", "50", "71", "72", "73", "80")
+    south.user_data["ben"]["51"] = {"Played": False, "PlaybackPositionTicks": 5, "LastPlayedDate": "2024-01-01T00:00:00Z"}
+    async with two() as (admin, ben):
+        expected = [("s2-73", "Part 73", "Episode"), ("s2-61", "Show", "Series"), ("s2-50", "Zodiac", "Movie")]
+        assert await seen(ben, "s2-ben") == await seen(admin, "s2-ben") == expected
+        years = [title["year"] for title in (await ben.get("/api/users/s2-ben/diary/seen")).json()["titles"]]
+        assert years == [None, None, 2020]
+        assert await seen(admin, "ann") == []
+        assert await entries_of(ben, "s2-ben") == []
+
+
+async def test_a_title_of_the_diary_is_not_seen_according_to_emby_too(embys, two):  # noqa: F811
+    south = embys["South"]
+    south.items += [movie("44", "5", "", "Film (4K)"), movie("50", "7", "", "Zodiac"), of_series("71", "61"), of_series("72", "62", "Other")]
+    mark(south, "ben", "44", "50", "71", "72")
+    async with two() as (_, ben):
+        await identified("s2-43", "s2-44")
+        everything = [("s2-44", "Film (4K)", "Movie"), ("s2-62", "Other", "Series"), ("s2-61", "Show", "Series"), ("s2-50", "Zodiac", "Movie")]
+        assert await seen(ben, "s2-ben") == everything
+        await add_play("s2-43", "s2-ben", 1)  # another version
+        # The same series under an ID and a name it had before
+        await get_db().execute("INSERT INTO series_identity VALUES ('s2-9', 'Old show', 'Show')")
+        await add_play("s2-70", "s2-ben", 2, item_type="Episode", item_name="Pilot", series_name="Old show", series_id="s2-9")
+        # Too short for the diary, so only Emby knows that it was seen
+        await add_play("s2-50", "s2-ben", 3, item_name="Zodiac", duration_seconds=60)
+        assert await seen(ben, "s2-ben") == [everything[1], everything[3]]
+
+
+async def test_every_server_of_linked_users_is_asked_and_no_other(embys, two):  # noqa: F811
+    embys["North"].items += [movie("52", "9", "", "Only North"), of_series("70", "60")]
+    embys["South"].items += [of_series("71", "61")]
+    mark(embys["North"], "ann", "42", "52", "70")
+    mark(embys["South"], "ben", "43", "71")
+    async with two() as (admin, ben):
+        await identified("42", "s2-43")
+        own = [("s2-43", "Film", "Movie"), ("s2-61", "Show", "Series")]
+        assert await seen(ben, "s2-ben") == own
+        assert (await ben.get("/api/users/ann/diary/seen")).status_code == 403
+        await link(admin, "ann", "s2-ben")
+        both = await seen(ben, "s2-ben")
+        assert [name for _, name, _ in both] == ["Film", "Only North", "Show"]  # each once
+        await choose(ben, "Cinema South")
+        assert await seen(ben, "s2-ben") == both
+        # Without her user, North is closed to Ben
+        await remove("ann")
+        assert await seen(ben, "s2-ben") == own
+
+
+async def test_without_an_answer_from_emby_only_these_titles_are_missing(embys, two):  # noqa: F811
+    embys["North"].items.append(movie("52", "9", "", "Only North"))
+    embys["South"].items.append(movie("50", "7", "", "Only South"))
+    mark(embys["North"], "ann", "52")
+    mark(embys["South"], "ben", "50")
+    async with two() as (admin, ben):
+        await link(admin, "ann", "s2-ben")
+        await add_play("s2-43", "s2-ben", 1)
+        embys["North"].is_down = True
+        assert await seen(ben, "s2-ben") == [("s2-50", "Only South", "Movie")]
+        # Asked again once it is back
+        embys["North"].is_down = False
+        assert [name for _, name, _ in await seen(ben, "s2-ben")] == ["Only North", "Only South"]
+
+
+async def test_the_diary_is_there_while_every_emby_is_down(embys, two):  # noqa: F811
+    async with two() as (_, ben):
+        await add_play("s2-43", "s2-ben", 1)
+        embys["North"].is_down = embys["South"].is_down = True
+        assert await seen(ben, "s2-ben") == []
+        assert len(await entries_of(ben, "s2-ben")) == 1
+
+
+async def test_a_slow_emby_holds_nothing_up(embys, two, monkeypatch):  # noqa: F811
+    embys["North"].items.append(movie("52", "9", "", "Only North"))
+    embys["South"].items.append(movie("50", "7", "", "Only South"))
+    mark(embys["North"], "ann", "52")
+    mark(embys["South"], "ben", "50")
+    async with two() as (admin, ben):
+        await link(admin, "ann", "s2-ben")
+        await add_play("s2-43", "s2-ben", 1)
+        north, answers = admin.app.state.connections.clients[0], asyncio.Event()
+        ask = north.get_items_marked_as_played
+
+        async def slowly(user_id):
+            await answers.wait()
+            return await ask(user_id)
+        monkeypatch.setattr(north, "get_items_marked_as_played", slowly)
+        monkeypatch.setattr(diary_web, "SEEN_WAIT_SECONDS", 0.05)
+        assert await seen(ben, "s2-ben") == [("s2-50", "Only South", "Movie")]
+        assert len(await entries_of(ben, "s2-ben")) == 1
+        # The late answer is there for the next time
+        answers.set()
+
+        async def both_are_there():
+            return len(await seen(ben, "s2-ben")) == 2
+        await until(both_are_there)
+
+
+async def test_the_answer_of_emby_is_kept_for_a_short_time(embys, two):  # noqa: F811
+    embys["South"].items.append(movie("50", "7", "", "Zodiac"))
+    mark(embys["South"], "ben", "50")
+    async with two() as (_, ben):
+        assert len(await seen(ben, "s2-ben")) == 1
+        embys["South"].is_down = True
+        assert len(await seen(ben, "s2-ben")) == 1
+        # But a play is in the diary at once
+        await add_play("s2-50", "s2-ben", 1, item_name="Zodiac")
+        assert await seen(ben, "s2-ben") == []

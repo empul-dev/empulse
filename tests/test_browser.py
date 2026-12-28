@@ -142,7 +142,8 @@ def test_diary_draws_a_placeholder_for_a_missing_poster(page, item_id):
     assert "Stopped at 58%" in page.inner_text(".diary-text")
 
 
-def answer_with(page, titles, entries):
+def answer_with(page, titles, entries, seen=()):
+    page.route("**/api/users/u0/diary/seen", lambda route: route.fulfill(json={"titles": list(seen)}))
     page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": titles, "entries": entries}))
     page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
 
@@ -1350,3 +1351,116 @@ def test_poster_of_a_covered_card_does_not_fly(page):
     widths = list(flights(page).values())
     assert not widths or widths[0][0] == pytest.approx(widths[0][1], abs=2)  # it only appears, at its size
     wait_for_landing(page)
+
+
+SEEN = [{"id": "m1", "name": "Alien", "year": 1979, "type": "Movie"}, {"id": "s1", "name": "Severance", "year": None, "type": "Series"}]
+
+
+def test_titles_seen_according_to_emby_are_cards_without_a_date(page):
+    titles, entries = titles_of_every_kind()
+    answer_with(page, titles, entries, SEEN)
+    choose_view(page, "Titles")
+    assert cards(page)[-2:] == [["Alien", "Seen according to Emby"], ["Severance", "Seen according to Emby"]]
+    assert page.inner_text(".diary-titles h2") == "7 titles"
+    assert page.inner_text(".diary-titles .diary-sums") == "2 movies · 4 episodes · 9 h"
+
+    def names():
+        return [lines[0] for lines in cards(page)]
+
+    choose_view(page, "Most time")
+    assert names()[-2:] == ["Alien", "Severance"]
+    choose_view(page, "Name")
+    assert names() == ["alien", "Alien", "Brazil", "Dark", "Lost", "Pilot", "Severance"]
+    choose_view(page, "Series")
+    assert names() == ["Dark", "Lost", "Pilot", "Severance"]
+    page.fill(".diary input", "seve")  # matches nothing in the diary
+    assert names() == ["Severance"] and page.inner_text(".diary-titles .diary-sums") == ""
+    page.locator(".diary h1").click()
+    page.keyboard.press("ArrowRight")
+    assert "Severance" in page.evaluate("document.activeElement.innerText")
+    assert lit_weeks(page) == [] and page.locator(".diary-weeks.is-lit").count() == 0
+    for view in ("Timeline", "Calendar"):
+        choose_view(page, view)
+        wait_for_landing(page)
+        assert "Nothing found." in page.inner_text(".diary")
+        assert page.get_by_text("Severance").count() == 0
+
+
+def test_opened_title_seen_according_to_emby_has_no_time(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, *many_titles(200), SEEN)
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    page.evaluate("document.querySelector('.diary-cards').scrollTop = 1e6")
+    left_at = scrolled_cards(page)
+    card(page, "Alien").click()
+    page.locator(".diary-title").wait_for()
+    wait_for_landing(page)
+    assert page.inner_text(".diary-title h2") == "Alien"
+    text = page.inner_text(".diary-title .diary-text")
+    assert "1979 · Seen according to Emby" in text and "Time unknown" in text and "First" not in text
+    assert dates(page) == [] and page.get_attribute(".diary-title a", "href") == "/item/m1"
+    page.keyboard.press("ArrowLeft")
+    assert page.inner_text(".diary-title h2") == "Alien"
+    page.get_by_role("button", name="All titles").click()
+    assert scrolled_cards(page) == left_at
+    page.go_back()
+    wait_until(page, "document.querySelector('.diary-title h2')?.innerText === 'Alien'")
+    wait_for_landing(page)
+    # The place in time is the same as before
+    choose_view(page, "Timeline")
+    wait_for_landing(page)
+    assert stage(page) == ("Monday, 29 June 2026", "Movie 199")
+    assert "seen" not in page.url
+
+
+def test_title_seen_according_to_emby_is_in_the_address(page):
+    answer_with(page, [MOVIES[0]], [movie_entry(0, "2026-03-01")], SEEN)  # another movie of the same name
+    open_title(page, "Severance")
+    page.go_back()
+    page.locator(".diary-titles").wait_for()
+    wait_for_landing(page)
+    page.locator(".diary-cards button").nth(1).click()
+    wait_until(page, "document.querySelector('.diary-title h2')?.innerText === 'Alien'")
+    page.reload(wait_until="networkidle")
+    page.get_by_text("Time unknown").wait_for()
+    assert "1979" in page.inner_text(".diary-title .diary-text")
+    # Emby does not have it any more
+    page.goto(f"{page.base}/users/u0/diary?view=title&seen=gone", wait_until="networkidle")
+    assert len(cards(page)) == 3
+    wait_until(page, "!location.search.includes('seen')")
+
+
+def test_poster_of_a_title_seen_according_to_emby_flies_only_from_its_card(page):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    answer_with(page, *many_titles(6), SEEN)
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    small = card(page, "Alien").locator(".diary-poster").bounding_box()["width"]
+    card(page, "Alien").click()
+    wait_for_flight(page)
+    there = flights(page)
+    large = page.locator(".diary-title .diary-poster").bounding_box()["width"]
+    assert list(there.values()) == [[pytest.approx(small, abs=2), pytest.approx(large, abs=2)]]
+
+
+def test_diary_works_while_emby_is_slow_or_gone(page):
+    waiting = []
+    titles, entries = titles_of_every_kind()
+    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": titles, "entries": entries}))
+    page.route("**/api/users/u0/diary/seen", lambda route: waiting.append(route))
+    page.goto(f"{page.base}/users/u0/diary")
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    card(page, "Brazil").focus()
+    assert len(cards(page)) == 5
+    waiting.pop().fulfill(json={"titles": SEEN})
+    wait_until(page, "document.querySelectorAll('.diary-cards button').length === 7")
+    assert "Brazil" in page.evaluate("document.activeElement.innerText")  # nothing else has changed
+    assert lit_weeks(page) == [0, 11]
+    page.reload()
+    page.locator(".diary-titles").wait_for()
+    wait_until(page, "document.querySelectorAll('.diary-cards button').length === 5")
+    waiting.pop().abort()
+    page.wait_for_timeout(100)
+    assert len(cards(page)) == 5 and page.locator(".diary .empty-state").count() == 0

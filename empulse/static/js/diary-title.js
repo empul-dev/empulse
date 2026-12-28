@@ -67,7 +67,7 @@
                 element("p", "diary-date", back),
                 diaryParts.heading(title),
                 element("p", "", [title.year, diaryParts.titleSumsText(place.entries, place.titles)].filter(Boolean).join(" · ")),
-                datesLine(place.entries),
+                title.isSeen ? element("p", "", "Time unknown") : datesLine(place.entries),
                 diaryParts.detailsLink(title)), drawDates());
             light(place.entries);
             markEntry();
@@ -75,6 +75,7 @@
 
         // Only this one can be reached with the tab key, the arrow keys lead to the others
         function markEntry() {
+            if (place.position === null) return;  // it has no dates
             rows.forEach(function(ofEntry, position) {
                 ofEntry.forEach(function(button, number) {
                     var isCurrent = position === place.position;
@@ -86,7 +87,10 @@
             if (top < dates.scrollTop || top + first.offsetHeight > dates.scrollTop + dates.clientHeight) dates.scrollTop = top - dates.clientHeight / 3;
         }
 
-        function focusEntry() { rows.get(place.position)[0].focus({ preventScroll: true }); }
+        function focusEntry() {
+            var first = place.position === null ? stage.querySelector(".diary-date button") : rows.get(place.position)[0];
+            first.focus({ preventScroll: true });
+        }
 
         place.onMove(function(how) {
             if (!isOpen) return;
@@ -107,9 +111,9 @@
                 clear();
             },
             focus: focusEntry,
-            // It stands for any entry of the title
-            posters: function(entry) {
-                return [{ entry: entry.title === place.entry.title ? entry : place.entry, poster: stage.querySelector(".diary-poster") }];
+            // It stands for any entry of the title, or for the one that is current while a title without entries is open
+            posters: function(entry, title) {
+                return [{ entry: title === place.titleNumber() ? entry : place.entry, poster: stage.querySelector(".diary-poster") }];
             }
         };
     };

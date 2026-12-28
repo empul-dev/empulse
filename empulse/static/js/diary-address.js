@@ -1,4 +1,4 @@
-/* The diary: view and entry in the address, and the name of an open title. The entry is the day and which entry of it, such as 2026-03-01.2 */
+/* The diary: view and entry in the address, and the name of an open title or the ID of one without entries. The entry is the day and which entry of it, such as 2026-03-01.2 */
 (function() {
     // The entry the address leads to, or the last one before it if this one is gone
     function readEntry(diary) {
@@ -20,40 +20,47 @@
         return own.length ? own.findLast(function(other) { return other.day <= entry.day; }) || own[0] : entry;
     }
 
+    // Takes places as { view, entry, seen }. seen is the open title if it has no entries, else null
     window.createDiaryAddress = function(titles, diary) {
         var writtenAt = 0, writeTimer;
 
-        function url(view, entry) {
-            var address = new URL(location.href), ofDay = diary.filter(function(other) { return other.day === entry.day; });
+        function url(at) {
+            var entry = at.entry, address = new URL(location.href), ofDay = diary.filter(function(other) { return other.day === entry.day; });
             address.searchParams.set("entry", entry.day + "." + (ofDay.indexOf(entry) + 1));
-            if (view === "title") address.searchParams.set("title", titles[entry.title].name); else address.searchParams.delete("title");
-            if (view === "timeline") address.searchParams.delete("view"); else address.searchParams.set("view", view);
+            set(address, "title", at.view === "title" && !at.seen && titles[entry.title].name);
+            set(address, "seen", at.seen && at.seen.id);
+            set(address, "view", at.view !== "timeline" && at.view);
             return address;
         }
 
-        function replace(view, entry) {
+        function set(address, name, value) {
+            if (value) address.searchParams.set(name, value); else address.searchParams.delete(name);
+        }
+
+        function replace(at) {
             clearTimeout(writeTimer);
             writtenAt = Date.now();
-            history.replaceState(history.state, "", url(view, entry));
+            history.replaceState(history.state, "", url(at));
         }
 
         return {
             entry: function() { return readTitleEntry(diary, titles); },
+            seenId: function() { return new URL(location.href).searchParams.get("seen"); },
             view: function() {
                 var asked = new URL(location.href).searchParams.get("view");
                 return ["calendar", "titles", "title"].includes(asked) ? asked : "timeline";
             },
 
             // Moving along is no step in the browser history. Browsers refuse more than about 100 changes in 30 seconds
-            replaceSoon: function(view, entry) {
+            replaceSoon: function(at) {
                 clearTimeout(writeTimer);
-                writeTimer = setTimeout(replace, Math.max(0, writtenAt + 400 - Date.now()), view, entry);
+                writeTimer = setTimeout(replace, Math.max(0, writtenAt + 400 - Date.now()), at);
             },
 
             // From one view to another. Back leads to the entry both share
-            step: function(from, to, entry) {
-                replace(from, entry);
-                history.pushState(null, "", url(to, entry));
+            step: function(from, to) {
+                replace(from);
+                history.pushState(null, "", url(to));
             },
 
             // open() after back and forward. What was about to be written belonged to the page they left

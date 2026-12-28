@@ -1,6 +1,6 @@
 """The diary: what one person watched and when. See GLOSSARY.md for diary, diary entry and finished."""
 
-from collections.abc import Container
+from collections.abc import Container, Iterable, Iterator
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -9,6 +9,7 @@ import aiosqlite
 from empulse.database import MIN_PLAY_SECONDS, NAMED_PLAYS
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
+from empulse.emby.models import EmbyUsedItem
 from empulse.finished import Finished
 from empulse.period import _local, _zone
 from empulse.play_scope import PlayScope
@@ -35,32 +36,16 @@ async def get_diary(
     *scope* is that of whoever looks at it, for the servers the titles may be from. *running* are the IDs of
     plays that have not ended, which are in the history from their start. "stopped_at" is the percentage that was
     reached, 0 if it is unknown and None if it was not stopped."""
-    person_scope = await get_person_scope(db, user_id)
-    cursor = await db.execute(
-        f"""SELECT id, item_type, movie_key, link_id, item_id AS played_id, item_name, year, NULLIF(series_name, '') AS series_name,
-                   NULLIF(series_id, '') AS series_id, season_number, episode_number, started_at, stopped_at,
-                   COALESCE(duration_seconds, 0) AS seconds, watched, percent_complete,
-                   COALESCE(runtime_ticks, 0) / 10000000 AS runtime
-            FROM ({NAMED_PLAYS}) WHERE item_type IN ('Movie', 'Episode'){person_scope.sql} ORDER BY started_at, id""",
-        person_scope.params,
-    )
-    finished = Finished()
     finished_at: dict[tuple, datetime] = {}
     titles: dict[TitleKey, dict] = {}
     entries: dict[tuple[str, TitleKey], dict] = {}
-    for play in await cursor.fetchall():
-        if play["id"] in running:
-            continue
-        title_key, part = _title_and_part(play)
-        done = finished.add((title_key, part), play["seconds"], bool(play["watched"]), play["runtime"])
+    for play, title_key, part, done in _shown(await _get_plays(db, user_id, ", link_id"), running):
         begin, shown_time, time_is_end = _sitting(play, tz)
         # The credits on the next evening run to the end, but were not stopped anywhere
         before = finished_at.get((title_key, part))
         is_rest = bool(play["watched"] and before and begin - before < REST_FOLLOWS)
         if done:
             finished_at[title_key, part] = begin
-        if not done and play["seconds"] < MIN_PLAY_SECONDS:
-            continue
         _add_to_title(titles.setdefault(title_key, {"rank": (False, False)}), play, scope)
         day = begin.date().isoformat()
         entry = entries.setdefault((day, title_key), {
@@ -90,6 +75,53 @@ async def get_diary(
             _entry(entry, positions[entry["title_key"]]) for entry in sorted(entries.values(), key=lambda e: e["last_begin"])
         ],
     }
+
+
+async def get_seen_according_to_emby(
+    db: aiosqlite.Connection, scope: PlayScope, user_id: str, items: Iterable[EmbyUsedItem], running: Container[int] = ()
+) -> list[dict]:
+    """The titles that are not in the diary of this person, by name. *items* are what Emby has marked as played for them.
+
+    *scope* and *running* are those of get_diary()."""
+    in_diary = {title_key for _, title_key, *_ in _shown(await _get_plays(db, user_id), running)}
+    movie_keys = dict(await db.execute_fetchall("SELECT item_id, movie_key FROM movie_identity WHERE current = 1"))
+    found: dict[TitleKey, dict] = {}
+    for item in items:
+        if item.type == "Movie":
+            title_key, item_id, name = TitleKey("Movie", movie_keys.get(item.id, f"item:{item.id}")), item.id, item.name
+        elif item.series_name:
+            title_key, item_id, name = TitleKey("Series", item.series_name), item.series_id or item.id, item.series_name
+        else:
+            title_key, item_id, name = TitleKey("Episode", item.id), item.id, item.name
+        if title_key not in in_diary and scope.may_see(item_id):
+            year = item.production_year if item.type == "Movie" else None
+            found.setdefault(title_key, {"id": item_id, "name": name or "Unknown", "year": year, "type": title_key.type})
+    return sorted(found.values(), key=lambda title: (title["name"].casefold(), title["year"] or 0, title["id"]))
+
+
+async def _get_plays(db: aiosqlite.Connection, user_id: str, more_columns: str = "") -> list[aiosqlite.Row]:
+    """All movies and episodes this person played, in the order of their start."""
+    person_scope = await get_person_scope(db, user_id)
+    return await db.execute_fetchall(
+        f"""SELECT id, item_type, movie_key, item_id AS played_id, item_name, year, NULLIF(series_name, '') AS series_name,
+                   NULLIF(series_id, '') AS series_id, season_number, episode_number, started_at, stopped_at,
+                   COALESCE(duration_seconds, 0) AS seconds, watched, percent_complete,
+                   COALESCE(runtime_ticks, 0) / 10000000 AS runtime{more_columns}
+            FROM ({NAMED_PLAYS}) WHERE item_type IN ('Movie', 'Episode'){person_scope.sql} ORDER BY started_at, id""",
+        person_scope.params,
+    )
+
+
+def _shown(plays: list[aiosqlite.Row], running: Container[int]) -> Iterator[tuple[aiosqlite.Row, TitleKey, object, bool]]:
+    """The plays that are in the diary, each with its title, its part of it and whether it finished that."""
+    finished = Finished()
+    for play in plays:
+        if play["id"] in running:
+            continue
+        title_key, part = _title_and_part(play)
+        done = finished.add((title_key, part), play["seconds"], bool(play["watched"]), play["runtime"])
+        if done or play["seconds"] >= MIN_PLAY_SECONDS:
+            yield play, title_key, part, done
 
 
 def _sitting(play: aiosqlite.Row, tz: str) -> tuple[datetime, str, bool]:

@@ -25,10 +25,11 @@
             nameMonths();
         }
 
-        // Those with these entries. Null for none
+        // Those with these entries. Null for none, and nothing is lit for a title without any either
         function light(entries) {
             var lit = bar.querySelector(".diary-lit");
             if (lit) lit.remove();
+            if (entries && !entries.length) entries = null;
             bar.classList.toggle("is-lit", !!entries);
             if (!entries) return;
             lit = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -59,7 +60,7 @@
             pointer.style.left = part * 100 + "%";
             name.style.translate = -part * 100 + "%";  // within the bar at both ends
             bar.setAttribute("aria-valuenow", Math.round(part * 100));
-            bar.setAttribute("aria-valuetext", diaryParts.dateText(place.entry.day, "long") + ", " + place.title().name);
+            bar.setAttribute("aria-valuetext", diaryParts.dateText(place.entry.day, "long") + ", " + place.titles[place.entry.title].name);
         }
 
         // The keys of a slider, besides left and right, which work everywhere on the page

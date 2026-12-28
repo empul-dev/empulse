@@ -361,6 +361,16 @@ class EmbyClient:
             *await get(Filters="IsPlayed"), *await get(Filters="IsResumable"),
         ]
 
+    async def get_items_marked_as_played(self, user_id: str) -> list[EmbyUsedItem]:
+        """The movies and episodes that Emby has marked as played for this user."""
+        emby_id = (await self._known_server()).strip_prefix(user_id)
+        if emby_id is None:
+            return []
+        return await self._get_every(
+            f"/Users/{emby_id}/Items", EmbyUsedItem, "Movie,Episode",
+            Filters="IsPlayed", Fields="ProductionYear,SeriesId,SeriesName",
+        )
+
     def web_link(self, item_id: str) -> str:
         """The page of an item in Emby, for a browser."""
         emby_id = self._known.strip_prefix(item_id) if self._known else None

@@ -5,21 +5,23 @@
     var weeks = root.querySelector(".diary-weeks");
     var place, address, type = "", restTimer;
     var views, titlesPart;  // the parts of each view, and the one of them with the cards
+    var seen = null;  // the open title if it has no entries, because only Emby has marked it as played
+    var isAwaited = false;  // the address leads to such a title, and they are not there yet
     var view, openView;  // the chosen one, and the one that is shown until the browser is ready for its flight
 
     function showBackdrop() {
         var old = root.querySelector(".diary-backdrop"), title = place.title();
-        if (old && old.dataset.title === String(place.entry.title)) return;
+        if (old && old.dataset.title === String(place.titleNumber())) return;
         if (old) old.remove();
         var made = diaryParts.blurredPoster(title, "diary-backdrop");
         if (!made) return;
-        made.dataset.title = place.entry.title;
+        made.dataset.title = place.titleNumber();
         root.prepend(made);
     }
 
     function showBackdropSoon() {
         clearTimeout(restTimer);
-        if (place.position !== null) restTimer = setTimeout(showBackdrop, diaryParts.REST_DELAY);
+        if (place.position !== null || seen) restTimer = setTimeout(showBackdrop, diaryParts.REST_DELAY);
     }
 
     function plain(text) { return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); }
@@ -30,6 +32,10 @@
 
     function filter() {
         if (openView !== "titles") isFiltered = true;
+        if (isAwaited) {
+            isAwaited = false;
+            address.replaceSoon(here());
+        }
         place.filter(matches);
         if (view === "title") changeView("titles");  // it is about other titles than the open one
     }
@@ -51,47 +57,86 @@
         filter();
     });
 
-    function posters(entry) { return views[openView].flatMap(function(part) { return part.posters(entry); }); }
+    function here() { return { view: view, entry: place.entry, seen: seen }; }
 
-    // Opens the chosen view at an entry. isBack if the browser history leads there
-    function showView(entry, isBack) {
+    // change() opens another view at an entry. The poster of a title without entries flies between its card and its stage only
+    function fly(change, entry, seenBefore) {
+        var flying = seenBefore || seen, title = flying ? place.titles.indexOf(flying) : entry.title;
+        flyDiaryPosters(function() { change(title); }, function(entry) {
+            if (flying && openView !== "titles" && openView !== "title") return [];
+            return views[openView].flatMap(function(part) { return part.posters(entry, title); });
+        }, entry);
+    }
+
+    // Opens the chosen view at an entry, and the list at a title. isBack if the browser history leads there
+    function showView(entry, title, isBack) {
         var isOther = view !== openView, focused = document.activeElement.closest(".diary-stage, .diary-calendar, .diary-titles, .diary-title");
         if (isOther) Object.keys(views).forEach(function(name) {
             if (name !== view) views[name].forEach(function(part) { part.close(); });
         });
-        place.goTo(entry, view === "title" ? entry.title : null);
+        place.goTo(entry, view === "title" ? (seen ? place.titles.indexOf(seen) : entry.title) : null);
         if (!isOther) return;
         openView = view;
-        views[view].forEach(function(part) { part.open(isBack ? "back" : isFiltered ? "filtered" : ""); });
+        views[view].forEach(function(part) { part.open(isBack ? "back" : isFiltered ? "filtered" : "", title); });
         if (view === "titles" || view === "title") isFiltered = false;
         diaryParts.choose(controls.querySelector('[data-view="' + (view === "title" ? "titles" : view) + '"]'));
         if (focused) views[view][0].focus();
     }
 
-    function changeView(name) {
+    // seenTitle is the one to open if it has no entries
+    function changeView(name, seenTitle) {
         if (name === view) return;
-        address.step(view, name, place.entry);
+        var before = here();
+        isAwaited = false;
         view = name;
-        flyDiaryPosters(function() { showView(place.entry); }, posters, place.entry);
+        seen = seenTitle || null;
+        address.step(before, here());
+        fly(function(title) { showView(place.entry, title); }, place.entry, before.seen);
     }
 
     // At the entry it is at, or the last one of the title
     function openTitle(number) {
+        if (place.titles[number].isSeen) return changeView("title", place.titles[number]);
         var entry = place.entry.title === number ? place.entry : place.entriesOf(number).at(-1);
         place.moveTo(place.entries.indexOf(entry), "jump");
         changeView("title");
     }
 
-    function followHistory(e) {
-        var entry = address.entry();
-        function change() {
-            showView(entry, true);
-            if (view === "title" && !matches(place.title())) matchAll();  // once the list is closed, which has other cards then
-            if (place.entry !== entry) address.replaceSoon(view, place.entry);  // the filter leaves it out
-        }
+    function readAddress() {
+        var id = address.seenId();
         view = address.view();
+        seen = view === "title" && id && place.titles.find(function(title) { return title.isSeen && title.id === id; }) || null;
+        isAwaited = view === "title" && !!id && !seen;
+        if (isAwaited) view = "titles";
+    }
+
+    function followHistory(e) {
+        var entry = address.entry(), seenBefore = seen;
+        function change(title) {
+            showView(entry, title, true);
+            if (view === "title" && !matches(place.title())) matchAll();  // once the list is closed, which has other cards then
+            if (place.entry !== entry) address.replaceSoon(here());  // the filter leaves it out
+        }
+        readAddress();
         // Safari has already animated a swipe
-        if (view === openView || e.hasUAVisualTransition) change(); else flyDiaryPosters(change, posters, entry);
+        if (view === openView || e.hasUAVisualTransition) change(seenBefore ? place.titles.indexOf(seenBefore) : entry.title);
+        else fly(change, entry, seenBefore);
+    }
+
+    // Loaded after the diary, which does not wait for Emby
+    function loadSeen() {
+        fetch(diaryUrl + "/seen").then(function(answer) { return answer.ok ? answer.json() : { titles: [] }; }).catch(function() {
+            return { titles: [] };
+        }).then(function(answer) {
+            place.addSeen(answer.titles, matches);
+            titlesPart.showAdded();
+            if (!isAwaited) return;
+            readAddress();
+            if (isAwaited) {  // it is gone, or in the diary by now
+                isAwaited = false;
+                address.replaceSoon(here());
+            } else fly(function(title) { showView(place.entry, title); }, place.entry, null);
+        });
     }
 
     // The bar leads to a time, which the titles do not show
@@ -101,14 +146,17 @@
 
     document.addEventListener("keydown", function(e) {
         var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-        if (!step || !place || place.position === null || diaryParts.hasModifier(e) || e.target.closest("input, textarea, select")) return;
+        if (!step || !place || diaryParts.hasModifier(e) || e.target.closest("input, textarea, select")) return;
+        var isInList = openView === "titles" && e.target !== weeks;
+        if (!isInList && place.position === null) return;
         e.preventDefault();
-        if (openView === "titles" && e.target !== weeks) titlesPart.step(step); else place.moveTo(place.position + step, "glide");
+        if (isInList) titlesPart.step(step); else place.moveTo(place.position + step, "glide");
     });
 
     function say(text) { root.querySelector(".diary-stage").append(diaryParts.emptyState(text)); }
 
-    fetch("/api/users/" + encodeURIComponent(root.dataset.user) + "/diary").then(function(answer) {
+    var diaryUrl = "/api/users/" + encodeURIComponent(root.dataset.user) + "/diary";
+    fetch(diaryUrl).then(function(answer) {
         if (!answer.ok) throw new Error(answer.status);
         return answer.json();
     }).then(function(answer) {
@@ -125,13 +173,14 @@
             title: [createDiaryTitle(root, place, light, function() { changeView("titles"); }, function() { changeView("timeline"); })]
         };
         place.onMove(function(how, isOtherEntry) {
-            if (isOtherEntry) address.replaceSoon(view, place.entry);
+            if (isOtherEntry) address.replaceSoon(here());
             showBackdropSoon();
         });
         address.onStep(followHistory);
-        view = address.view();
-        showView(place.entry);
+        readAddress();
+        showView(place.entry, place.entry.title);
         showBackdropSoon();
+        loadSeen();
     }).catch(function(error) {
         say("The diary could not be loaded.");
         console.error("Diary:", error);

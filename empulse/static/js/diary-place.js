@@ -24,6 +24,8 @@
             listeners.forEach(function(listener) { listener(how, place.entry !== before); });
         }
 
+        function titleNumber() { return onlyTitle === null ? place.entry.title : onlyTitle; }
+
         // The entries that match, or all of a single title. entry is where to be then
         function choose(entry, how) {
             place.entries = onlyTitle === null ? diary.filter(function(other) { return matching[other.title]; }) : byTitle[onlyTitle];
@@ -37,13 +39,32 @@
         }
 
         var place = {
-            titles: titles,
+            titles: titles,  // with those that have no entries, see addSeen()
             diary: diary,  // all entries, oldest first
             entries: diary,  // those that match the search and the filter, or all of a single title
             position: positionInDiary.get(entry),  // of the entry in entries, null if nothing matches
             entry: entry,  // stays the place in time while nothing matches
 
-            title: function() { return titles[place.entry.title]; },
+            // Of the open title, which can be one without entries, or else that of the entry
+            titleNumber: titleNumber,
+            title: function() { return titles[titleNumber()]; },
+
+            // Those that match, the one watched last first and those without entries at the end
+            matchingTitles: function() {
+                var numbers = new Set(place.entries.map(function(entry) { return entry.title; }).reverse());
+                byTitle.forEach(function(entries, number) { if (!entries.length && matching[number]) numbers.add(number); });
+                return Array.from(numbers);
+            },
+
+            // Titles that are seen according to Emby, so without entries. This is no move
+            addSeen: function(seen, matches) {
+                seen.forEach(function(title) {
+                    title.isSeen = true;
+                    titles.push(title);
+                    byTitle.push([]);
+                    matching.push(matches(title));
+                });
+            },
 
             // All entries of a title, oldest first, whether they match or not
             entriesOf: function(title) { return byTitle[title]; },
@@ -61,7 +82,7 @@
                 if (onlyTitle === null) choose(place.entry, "filter"); else set(place.position, "filter");
             },
 
-            // Among the entries of one title, or with null among all that match
+            // Among the entries of one title, or with null among all that match. A title without entries leaves the entry as it is
             goTo: function(entry, title) {
                 if (title === onlyTitle) return goToClosest(entry, "jump");
                 onlyTitle = title;

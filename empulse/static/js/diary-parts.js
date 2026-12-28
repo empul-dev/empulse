@@ -101,8 +101,11 @@
             sum.seconds < 3600 ? lengthText(sum.seconds) : Math.round(sum.seconds / 3600) + " h"].filter(Boolean).join(" · ");
     }
 
+    var SEEN = "Seen according to Emby";
+
     // How much of one title was watched. entries are all of it
     function titleSumsText(entries, titles) {
+        if (!entries.length) return SEEN;
         var sum = sums(entries, titles), count = sum.movies + sum.episodes, last = entries[entries.length - 1], text;
         if (titles[last.title].type === "Series") text = count ? countText(count, "episode") : "Not finished";
         else text = count ? "Finished " + (["once", "twice"][count - 1] || count + " times") : stoppedText(last) || "Not finished";
