@@ -7,6 +7,7 @@ from typing import NamedTuple
 import aiosqlite
 
 from empulse.database import MIN_PLAY_SECONDS, NAMED_PLAYS
+from empulse.db.cached import cached
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
 from empulse.emby.models import EmbyUsedItem
@@ -75,6 +76,23 @@ async def get_diary(
             _entry(entry, positions[entry["title_key"]]) for entry in sorted(entries.values(), key=lambda e: e["last_begin"])
         ],
     }
+
+
+@cached
+async def get_persons_with_diary(db: aiosqlite.Connection) -> list[dict]:
+    """Everyone whose diary has an entry, by name.
+
+    Asks only whether a single play makes one, so it misses someone who has never played more than a
+    title shorter than 10 minutes, and that in several parts."""
+    rows = await db.execute_fetchall(
+        """SELECT p.person AS user_id, COALESCE(u.username, 'Unknown') AS username
+           FROM (SELECT DISTINCT COALESCE(person_id, user_id) AS person FROM history
+                 WHERE user_id IS NOT NULL AND item_type IN ('Movie', 'Episode')
+                     AND (duration_seconds >= ? OR watched AND duration_seconds >= COALESCE(runtime_ticks, 0) / 20000000)) p
+           LEFT JOIN users u ON u.emby_user_id = p.person ORDER BY username COLLATE NOCASE, p.person""",
+        [MIN_PLAY_SECONDS],
+    )
+    return [dict(row) for row in rows]
 
 
 async def get_seen_according_to_emby(

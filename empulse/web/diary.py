@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from empulse.activity.session_state import history_ids
 from empulse.app import templates
 from empulse.database import get_db
-from empulse.db import diary as diary_db, persons as persons_db
+from empulse.db import diary as diary_db, persons as persons_db, users as users_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.models import EmbyUsedItem
 from empulse.play_scope import PlayScope
@@ -26,22 +26,29 @@ SEEN_WAIT_SECONDS = 10  # for one server, so that a slow one does not hold up th
 router = APIRouter()
 
 
-def _page(request: Request, user_id: str | None):
-    return templates.TemplateResponse(request, "diary.html", {"active": "diary", "user_id": user_id})
+def _page(request: Request, user_id: str, whose: str | None = None):
+    return templates.TemplateResponse(request, "diary.html", {"active": "diary", "user_id": user_id, "whose": whose})
 
 
 # Takes the scope for the links of the page, and because a page with get_scope would offer a choice of the server
 @router.get("/diary", dependencies=[Depends(get_full_scope)])
 async def own_diary_page(request: Request):
-    user_id = request.state.user.user_id
-    return _page(request, None if user_id == LOCAL_ADMIN else user_id)
+    """The local admin has none, and chooses among those of all others."""
+    if request.state.user.user_id != LOCAL_ADMIN:
+        return _page(request, request.state.user.user_id)
+    persons = await diary_db.get_persons_with_diary(get_db())
+    return templates.TemplateResponse(request, "diaries.html", {"active": "diary", "persons": persons})
 
 
 @router.get("/users/{user_id}/diary")
 async def diary_page(request: Request, user_id: str, scope: PlayScope = Depends(get_full_scope)):
     if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
-    return _page(request, user_id)
+    db = get_db()
+    if user_id in await persons_db.get_user_ids(db, request.state.user.user_id):
+        return _page(request, user_id)
+    person = await users_db.get_person(db, user_id)
+    return _page(request, user_id, (person or {}).get("username") or "Unknown")
 
 
 @cached_response

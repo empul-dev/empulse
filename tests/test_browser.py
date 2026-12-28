@@ -1662,3 +1662,40 @@ def test_without_entries_the_colours_of_a_title_leave_with_it(page):
     page.locator(".diary-backdrop").wait_for()
     page.go_back()
     wait_until(page, "!document.querySelector('.diary-backdrop')")
+
+
+def test_diary_of_the_chosen_person_stays_theirs_after_reload_and_back(page):
+    page.goto(f"{page.base}/diary", wait_until="networkidle")
+    page.click("text=Jonas")
+    page.wait_for_selector(".diary h2")
+    entry = stage(page)
+
+    def shown():
+        page.wait_for_selector(".diary.is-open")
+        return page.inner_text(".diary h1"), urlsplit(page.url).path
+
+    jonas = ("Diary of Jonas", "/users/u1/diary")
+    for name in ("Calendar", "Titles"):
+        choose_view(page, name)
+        page.reload(wait_until="networkidle")
+        assert shown() == jonas
+    page.locator(".diary-cards button").first.click()
+    wait_until(page, "document.querySelector('.diary-dates') !== null")
+    page.reload(wait_until="networkidle")
+    assert shown() == jonas
+    for _ in range(3):
+        page.go_back(wait_until="networkidle")
+        assert shown() == jonas
+    assert stage(page) == entry
+    page.go_back(wait_until="networkidle")
+    assert (urlsplit(page.url).path, page.inner_text("h1")) == ("/diary", "Diary")
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_long_name_of_a_person_moves_nothing(page, width):
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
+    controls = page.locator(".diary-controls").bounding_box()
+    page.evaluate("document.querySelector('.diary h1 span').textContent = 'of ' + 'Maximiliane Musterfrau '.repeat(5)")
+    assert page.locator(".diary-controls").bounding_box() == controls
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Diary — Empulse{% endblock %}
+
+{% block content %}
+<h1 class="diary-heading">Diary</h1>
+{% if persons %}
+<div class="users-grid">
+    {% for person in persons %}
+    <a class="user-card" href="/users/{{ person.user_id | urlencode }}/diary">
+        <span class="user-card-avatar"><img src="/api/img/user/{{ person.user_id }}?name={{ person.username | urlencode }}" alt="" loading="lazy"></span>
+        <span class="user-card-info user-card-name">{{ person.username }}</span>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<p class="empty-state">Nothing watched yet.</p>
+{% endif %}
+{% endblock %}

@@ -335,6 +335,73 @@ async def test_the_navigation_leads_to_the_own_diary(client):  # noqa: F811
     assert links[:2] == ["/", "/diary"]
 
 
+CHOICE = re.compile(r'href="/users/([^"/]+)/diary"')
+
+
+async def add_user(client, user_id, name):  # noqa: F811
+    await _create_viewer_session(client._test_db, user_id, name)
+
+
+def heading(page: str) -> str:
+    """Without the markup, and with the title of the browser tab if that says something else."""
+    title, h1 = (re.search(pattern, page, re.S)[1] for pattern in ("<title>(.*?)</title>", "<h1[^>]*>(.*?)</h1>"))
+    text = " ".join(re.sub("<[^>]*>", "", h1).split())
+    assert title == f"{text} — Empulse"
+    return text
+
+
+async def test_the_local_admin_chooses_among_everyone_with_a_diary(client):  # noqa: F811
+    for user_id, name in (("lisa", "lisa"), ("ben", "Ben"), ("tom", "Tom"), ("mia", "Mia"), ("zoe", "Zoe")):
+        await add_user(client, user_id, name)
+    await play(client, "2026-03-01T20:00", user="ben")
+    await play(client, "2026-03-02T20:00", user="ben")
+    await play(client, "2026-03-01T20:00", user="lisa", watched=0)
+    await play(client, "2026-03-01T20:00", 6, item="short", of=7, user="zoe")
+    # Neither a wrong click nor its end nor music makes a diary
+    await play(client, "2026-03-01T20:00", 3, watched=0, user="tom")
+    await play(client, "2026-03-02T20:00", 3, user="tom")
+    await play(client, "2026-03-01T20:00", item_type="Audio", user="mia")
+    page = (await client.get("/diary")).text
+    assert CHOICE.findall(page) == ["ben", "lisa", "zoe"]
+    assert all(name in page for name in ("Ben", "lisa", "Zoe"))
+    for user_id in ("ben", "lisa", "zoe"):
+        assert (await diary(client, user_id))["entries"]
+
+
+async def test_without_any_diary_the_choice_says_that_nothing_was_watched(client):  # noqa: F811
+    assert "Nothing watched yet." in (await client.get("/diary")).text
+
+
+async def test_only_the_diary_of_someone_else_names_the_person(client):  # noqa: F811
+    await add_user(client, "ben", "Ben & Co")
+    assert heading((await client.get("/users/ben/diary")).text) == "Diary of Ben &amp; Co"
+    assert heading((await client.get("/users/nobody/diary")).text) == "Diary of Unknown"
+    client.cookies.set(COOKIE_NAME, await _create_viewer_session(client._test_db, "ben", "Ben & Co"))
+    for path in ("/diary", "/users/ben/diary"):
+        page = (await client.get(path)).text
+        assert heading(page) == "Diary"
+        assert not CHOICE.findall(page)
+
+
+async def test_the_user_page_leads_to_the_diary(client):  # noqa: F811
+    token = await _create_viewer_session(client._test_db, "lisa", "Lisa")
+    assert CHOICE.findall((await client.get("/users/lisa")).text) == ["lisa"]  # as an admin
+    client.cookies.set(COOKIE_NAME, token)
+    assert CHOICE.findall((await client.get("/users/lisa")).text) == ["lisa"]
+
+
+async def test_linked_users_are_one_choice_and_their_diary_is_their_own(two):  # noqa: F811
+    async with two() as (admin, ben):
+        await add_play("s2-43", "s2-ben", 1, duration_seconds=1200)
+        await add_play("42", "ann", 2, duration_seconds=1800, watched=1)
+        await assign_plays()
+        assert sorted(CHOICE.findall((await admin.get("/diary")).text)) == ["ann", "s2-ben"]
+        await link(admin, "ann", "s2-ben")
+        assert CHOICE.findall((await admin.get("/diary")).text) == ["ann"]
+        assert heading((await admin.get("/users/s2-ben/diary")).text) == "Diary of Ann"
+        assert heading((await ben.get("/users/ann/diary")).text) == "Diary"
+
+
 async def test_linked_users_have_one_diary_whatever_server_is_chosen(two):  # noqa: F811
     async with two() as (admin, ben):
         await identified("42", "s2-43")

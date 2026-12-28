@@ -1,11 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Diary — Empulse{% endblock %}
+{% block title %}Diary{% if whose %} of {{ whose }}{% endif %} — Empulse{% endblock %}
 
 {% block content %}
-{% if user_id %}
 <div class="diary" id="diary" data-user="{{ user_id }}">
     <header class="diary-head">
-        <h1>Diary</h1>
+        <h1>Diary{% if whose %} <span>of {{ whose }}</span>{% endif %}</h1>
         <div class="diary-controls">
             <div class="filter-buttons">
                 <button type="button" class="filter-btn active" data-view="timeline" aria-pressed="true">Timeline</button>
@@ -51,17 +50,11 @@
         <div class="diary-pointer"><span></span></div>
     </div>
 </div>
-{% else %}
-<h1 class="diary-heading">Diary</h1>
-<p class="empty-state">The local admin has no diary. Sign in with an Emby user to see yours.</p>
-{% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if user_id %}
 {% for name in ["parts", "place", "address", "stage", "strip", "weeks", "calendar", "titles", "title", "flight"] %}
 <script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary-' ~ name ~ '.js') }}"></script>
 {% endfor %}
 <script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary.js') }}"></script>
-{% endif %}
 {% endblock %}

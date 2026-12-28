@@ -99,7 +99,7 @@ Three patterns:
 | `empulse/static/js/app.js` | Client-side JS of every page |
 | `empulse/static/js/review-*.js` | Year in review: `film` (scenes), `gl`, `audio`, `video` (file export), `copy` (texts), `player`, `page` and `batch` (the two pages) |
 | `empulse/templates/partials/stream_charts*.html` | The two charts that admins see on "Transcoding" and everyone else in Graphs, and the colours of the stream kinds |
-| `empulse/web/diary.py`, `empulse/db/diary.py` | Diary: page and data; all rules about what makes an entry and what is finished |
+| `empulse/web/diary.py`, `empulse/db/diary.py` | Diary: page, choice of a person for the local admin, and data; all rules about what makes an entry and what is finished |
 | `empulse/static/js/diary*.js` | Diary: `diary.js` (page, views, filter), `place` (the current entry, which all parts follow), `address`, `stage`, `strip`, `weeks`, `calendar`, `titles` (cards), `title` (one with all its dates), `flight` (posters between the views), `parts` (texts and pictures) |
 | `empulse/templates/base.html` | Base layout template |
 | `pyproject.toml` | Dependencies, Ruff and pytest config |
