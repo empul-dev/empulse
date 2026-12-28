@@ -40,7 +40,7 @@ class IdentitySync(ABC):
             try:
                 await self.sync()
             except Exception as e:
-                logger.warning("%s identity sync failed, nothing changed: %s", self.name, type(e).__name__)
+                logger.warning("%s identity sync failed: %s", self.name, type(e).__name__)
                 delay = RETRY_INTERVAL
             else:
                 delay = SYNC_INTERVAL if self.is_complete else retry

@@ -2,6 +2,8 @@ import httpx
 import pytest
 
 from empulse import database
+from empulse.emby.models import EmbyStoredItem
+from empulse.emby.server import KnownServer
 from empulse.db import history as history_db, series as series_db, stats as stats_db
 from empulse.period import Period
 from empulse.series_identity import SeriesIdentitySync
@@ -22,10 +24,15 @@ def episode(item_id="e1", name="Pilot", series_id="s1", runtime=RUNTIME):
 
 
 class FakeEmby:
-    """Has only its own items, so it needs no prefix to leave out those of others."""
-
-    def __init__(self, *items):
+    def __init__(self, *items, prefix="", may_be_copy=False):
         self.items, self.asked, self.is_down = items, [], False
+        self.known, self.may_be_copy = KnownServer(1, prefix), lambda: may_be_copy
+
+    def owns(self, item_id):
+        return self.known.strip_prefix(item_id) is not None
+
+    async def get_stored_items(self, item_type):
+        return [EmbyStoredItem.model_validate(i) for i in self.items if i["Type"] == item_type]
 
     async def get_items_by_id(self, ids, item_type):
         if self.is_down:
@@ -136,6 +143,15 @@ async def test_unavailable_emby_changes_nothing(db):
     assert await names(db) == ["Right"]
 
 
+async def test_series_missing_on_a_possible_copy_are_not_gone(db):
+    await add_play(db, series_name="Show", series_id="s0")
+    await sync(db, series("Show", "s1"))
+    found = {("s0", "Show"): "s1"}
+    assert await series_db.get_current_ids(db) == found
+    await SeriesIdentitySync([FakeEmby(series("Show", "s9"), may_be_copy=True)], lambda: db).sync()
+    assert await series_db.get_current_ids(db) == found
+
+
 async def test_episodes_are_only_requested_for_renamed_series(db):
     await add_play(db, series_name="Right")
     emby = FakeEmby(series(), episode())
@@ -146,7 +162,7 @@ async def test_episodes_are_only_requested_for_renamed_series(db):
 async def test_series_counts_once_on_two_servers_under_its_current_name(db, period):
     await add_play(db, series_name="Right")
     await add_play(db, "s2-e1", "Wrong", day=2, series_id="s2-s1", user_id="s2-u1")
-    north, south = FakeEmby(series(), episode()), FakeEmby(series(series_id="s2-s1"), episode("s2-e1", series_id="s2-s1"))
+    north, south = FakeEmby(series(), episode()), FakeEmby(series(series_id="s2-s1"), episode("s2-e1", series_id="s2-s1"), prefix="s2-")
     sync = SeriesIdentitySync([north, south], lambda: db)
     south.is_down = True
     assert await sync.sync() == 0

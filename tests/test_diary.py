@@ -17,8 +17,8 @@ from tests.test_access_per_server import two  # noqa: F401
 from tests.test_choose_server import SELECTOR, choose
 from tests.test_linked_users_access import assign_plays, link, remove
 from tests.test_login_per_server import embys  # noqa: F401
-from tests.test_same_title import add_play, identified, movie
-from tests.test_server_outages import cinemas, start, until  # noqa: F401
+from tests.test_same_title import add_play, identified, movie, series
+from tests.test_server_outages import cinemas, start, synced, until  # noqa: F401
 from tests.test_web import _create_viewer_session, client  # noqa: F401
 
 
@@ -612,3 +612,129 @@ async def test_the_answer_of_emby_is_kept_for_a_short_time(embys, two):  # noqa:
         # But a play is in the diary at once
         await add_play("s2-50", "s2-ben", 1, item_name="Zodiac")
         assert await seen(ben, "s2-ben") == []
+
+
+SHOW = {"item_type": "Episode", "item_name": "Pilot", "series_name": "Show"}
+
+
+@pytest.fixture
+def often(monkeypatch):
+    """The background syncs run all the time instead of every hour."""
+    monkeypatch.setattr("empulse.web.rate_limit.api_limiter.limit", 100_000)
+    for interval in ("SYNC_INTERVAL", "RETRY_INTERVAL"):
+        monkeypatch.setattr(f"empulse.identity_sync.{interval}", 0.01)
+
+
+async def shown_id(browser, user):
+    """The ID that poster and details of the only title use."""
+    [title] = (await diary(browser, user))["titles"]
+    return title["id"]
+
+
+def leads_to(browser, user, expected):
+    async def condition():
+        return await shown_id(browser, user) == expected
+    return until(condition)
+
+
+async def test_a_series_that_was_added_again_leads_to_its_new_id(embys, two, often):  # noqa: F811
+    async with two() as (_, ben):
+        await add_play("s2-71", "s2-ben", 1, series_id="s2-59", **SHOW)  # Emby has it as 61, which nobody played
+        await leads_to(ben, "s2-ben", "s2-61")
+        [play] = await get_db().execute_fetchall("SELECT series_id FROM history WHERE item_id = 's2-71'")
+        assert play["series_id"] == "s2-59"
+
+
+async def test_a_series_added_again_is_found_under_its_current_name(embys, two, often):  # noqa: F811
+    async with two() as (_, ben):
+        await get_db().execute("INSERT INTO series_identity VALUES ('s2-59', 'Old show', 'Show')")
+        await add_play("s2-71", "s2-ben", 1, series_id="s2-59", **SHOW | {"series_name": "Old show"})
+        await leads_to(ben, "s2-ben", "s2-61")
+
+
+async def test_two_series_of_the_same_name_leave_the_placeholder(embys, two, often):  # noqa: F811
+    south = embys["South"]
+    async with two() as (_, ben):
+        await add_play("s2-71", "s2-ben", 1, series_id="s2-59", **SHOW)
+        await leads_to(ben, "s2-ben", "s2-61")
+        south.items.append(series("62", "Show", "Another"))
+        await leads_to(ben, "s2-ben", "s2-59")
+        south.items.pop()
+        await leads_to(ben, "s2-ben", "s2-61")
+        south.items = [series("61", "show", "Only almost the same name")]
+        await leads_to(ben, "s2-ben", "s2-59")
+
+
+async def test_a_series_that_is_still_in_emby_keeps_its_id(embys, two, often):  # noqa: F811
+    south = embys["South"]
+    async with two() as (_, ben):
+        await add_play("s2-71", "s2-ben", 1, series_id="s2-59", **SHOW)
+        await leads_to(ben, "s2-ben", "s2-61")
+        south.items.append(series("59", "Show", "Back from a backup"))
+        await leads_to(ben, "s2-ben", "s2-59")
+
+
+async def play_removed_series():
+    """Ann and Ben each played one that was added to their server again, as 60 and s2-61."""
+    await add_play("70", "ann", 1, series_id="58", **SHOW)
+    await add_play("s2-71", "s2-ben", 2, series_id="s2-59", **SHOW)
+
+
+async def test_a_found_series_stays_while_its_server_is_down_or_disconnected(embys, start, often):  # noqa: F811
+    north, south = embys["North"], embys["South"]
+
+    async def found_again(admin, item_id):
+        """North goes on, which shows that a sync has run."""
+        north.items = [series(item_id, "Show", "Added once more")]
+        await leads_to(admin, "ann", item_id)
+
+    async with start("North", "South") as admin:
+        await synced("ann", "s2-ben")
+        await play_removed_series()
+        await leads_to(admin, "s2-ben", "s2-61")
+        south.is_down = True
+        await found_again(admin, "65")
+        assert await shown_id(admin, "s2-ben") == "s2-61"
+        north.is_down = True
+        assert await shown_id(admin, "ann") == "65"
+        north.is_down = False
+    async with start("North") as admin:
+        await found_again(admin, "66")
+        assert await shown_id(admin, "s2-ben") == "s2-61"
+
+
+async def test_a_server_without_any_series_is_still_starting(embys, two, often):  # noqa: F811
+    north, south = embys["North"], embys["South"]
+    async with two() as (admin, ben):
+        await play_removed_series()
+        await leads_to(ben, "s2-ben", "s2-61")
+        south.items = []
+        north.items = [series("65", "Show", "Added once more")]
+        await leads_to(admin, "ann", "65")
+        assert await shown_id(ben, "s2-ben") == "s2-61"
+
+
+async def test_a_series_added_again_on_a_closed_server_has_no_id(embys, two, often):  # noqa: F811
+    async with two() as (admin, ben):
+        await play_removed_series()
+        await assign_plays()
+        await link(admin, "ann", "s2-ben")
+        await get_db().execute("DELETE FROM history WHERE user_id = 's2-ben'")
+        await get_db().commit()
+        await leads_to(ben, "s2-ben", "60")
+        await remove("ann")
+        assert await shown_id(ben, "s2-ben") is None
+        assert await shown_id(admin, "ann") == "60"
+
+
+async def test_only_the_id_of_a_title_changes(embys, two, often):  # noqa: F811
+    async with two() as (_, ben):
+        embys["South"].items = []
+        await add_play("s2-71", "s2-ben", 1, series_id="s2-59", **SHOW)
+        before = await diary(ben, "s2-ben")
+        plays = [tuple(row) for row in await get_db().execute_fetchall("SELECT * FROM history")]
+        embys["South"].items = [series("61", "Show", "Added again")]
+        await leads_to(ben, "s2-ben", "s2-61")
+        before["titles"][0]["id"] = "s2-61"
+        assert await diary(ben, "s2-ben") == before
+        assert [tuple(row) for row in await get_db().execute_fetchall("SELECT * FROM history")] == plays

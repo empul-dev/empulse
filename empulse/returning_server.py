@@ -88,6 +88,8 @@ _CHANGES = [
     f"""DELETE FROM series_identity WHERE (series_id, series_name) IN {_SERIES.format(_ITS_PLAYS)}
         AND (series_id, series_name) NOT IN {_SERIES.format(
             f"series_id <> '' AND series_name <> '' AND {_OTHER_PLAYS}")}""",
+    # The IDs found for series could be from either server. The next sync finds them again
+    "DELETE FROM readded_series WHERE series_id NOT GLOB 's[0-9]*-*'",
 
     # A title is hidden for every user of a person, so its server can be another than that of the user
     f"""INSERT OR IGNORE INTO review_hidden (user_id, item_type, item_id, title, year)

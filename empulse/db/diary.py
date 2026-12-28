@@ -9,6 +9,7 @@ import aiosqlite
 from empulse.database import MIN_PLAY_SECONDS, NAMED_PLAYS
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
+from empulse.db.series import SeriesPk, get_current_ids
 from empulse.db.users import get_all_users
 from empulse.emby.models import EmbyUsedItem
 from empulse.finished import Finished
@@ -37,6 +38,7 @@ async def get_diary(
     *scope* is that of whoever looks at it, for the servers the titles may be from. *running* are the IDs of
     plays that have not ended, which are in the history from their start. "stopped_at" is the percentage that was
     reached, 0 if it is unknown and None if it was not stopped."""
+    current_ids = await get_current_ids(db)
     finished_at: dict[tuple, datetime] = {}
     titles: dict[TitleKey, dict] = {}
     entries: dict[tuple[str, TitleKey], dict] = {}
@@ -47,7 +49,7 @@ async def get_diary(
         is_rest = bool(play["watched"] and before and begin - before < REST_FOLLOWS)
         if done:
             finished_at[title_key, part] = begin
-        _add_to_title(titles.setdefault(title_key, {"rank": (False, False)}), play, scope)
+        _add_to_title(titles.setdefault(title_key, {"rank": (False, False)}), play, scope, current_ids)
         day = begin.date().isoformat()
         entry = entries.setdefault((day, title_key), {
             "title_key": title_key, "day": day, "seconds": 0, "last_begin": begin, "parts": {},
@@ -165,12 +167,14 @@ def _title_and_part(play: aiosqlite.Row) -> tuple[TitleKey, object]:
     return TitleKey("Series", play["series_name"]), play["played_id"] if None in numbers else numbers
 
 
-def _add_to_title(title: dict, play: aiosqlite.Row, scope: PlayScope) -> None:
-    """The name is that of the latest play. The ID too, but rather one they may open, and rather of the series than of an episode."""
+def _add_to_title(title: dict, play: aiosqlite.Row, scope: PlayScope, current_ids: dict[SeriesPk, str]) -> None:
+    """The name is that of the latest play. The ID too, but rather one they may open, and rather of the series than of an
+    episode. *current_ids* has the IDs of series that were added to Emby again."""
     is_movie = play["item_type"] == "Movie"
     title["name"] = play["series_name"] or play["item_name"]
     title["year"] = play["year"] if is_movie else None
-    item_id = play["played_id"] if is_movie else play["series_id"] or play["played_id"]
+    series_id = current_ids.get((play["series_id"], play["series_name"]), play["series_id"])
+    item_id = play["played_id"] if is_movie else series_id or play["played_id"]
     rank = scope.may_see(item_id), is_movie or play["series_id"] is not None
     if rank >= title["rank"]:
         title.update(rank=rank, id=item_id, play=dict(play))
