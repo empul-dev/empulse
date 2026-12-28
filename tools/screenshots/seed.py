@@ -85,11 +85,11 @@ async def main() -> None:
                 continue
             hour = random.choices(range(24), HOURS)[0] if day else 9 + user % 4  # today, before the picture is taken
             start = date.replace(hour=hour, minute=random.randrange(60))
-            if random.random() < 0.2:
+            if random.random() < 0.3:
                 sitting = [random.choice(MOVIES)]
             else:
                 favourites = [SERIES[(user + i) % len(SERIES)] for i in range(len(SERIES))]
-                sitting = random.choices(favourites, [8, 5, 3, 2, 1, 1]) * random.choice([1, 1, 2, 2, 3])
+                sitting = random.choices(favourites, [8, 5, 3, 2, *[1] * (len(SERIES) - 4)]) * random.choice([1, 1, 2, 2, 3])
             for key in sitting:
                 episodes[user, key] = episodes.get((user, key), -1) + 1
                 row, start = play(user, start, key, episodes[user, key] % 40)

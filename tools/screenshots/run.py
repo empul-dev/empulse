@@ -61,6 +61,21 @@ def take_history(page: Page, base_url: str) -> None:
                     clip={"x": 0, "y": 0, "width": 1440, "height": details["y"] + 100})
 
 
+def take_diary(page: Page, base_url: str) -> None:
+    """The diary of someone at a finished movie with a good poster, with entries on both sides of it."""
+    page.goto(f"{base_url}/users/u0/diary", wait_until="networkidle")
+    page.click("[data-type=Movie]")
+    page.keyboard.press("ArrowLeft")
+    while (page.inner_text(".diary-stage h2") not in ("Desert Gold", "Neon Rain", "Paper Lanterns", "Wolf Moon")
+           or page.locator(".diary-stage .diary-stopped").count()):
+        page.keyboard.press("ArrowLeft")
+    page.click("[data-type='']")
+    page.mouse.move(0, 0)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)  # the strip glides, the colours follow
+    page.screenshot(path=PICTURES / "diary.png")
+
+
 def take_cleanup(page: Page, base_url: str) -> None:
     """The largest titles that nobody has used for a year."""
     page.goto(f"{base_url}/cleanup", wait_until="networkidle")
@@ -121,6 +136,7 @@ def main() -> None:
         take(page, base_url, "/graphs", "graphs", scroll_to="Platform Stream Decisions")
         take(page, base_url, "/transcoding", "transcoding")
         take_history(page, base_url)
+        take_diary(page, base_url)
         take_cleanup(page, base_url)
         take_review(page, base_url)
 
