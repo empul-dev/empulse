@@ -2,7 +2,11 @@
 (function() {
     var root = document.getElementById("diary");
     var display = window.EMPULSE_DISPLAY || {};
-    var titles, entries, current;
+    var stage = root.querySelector(".diary-stage"), titles, resting;
+    var diary = [];  // all entries, oldest first
+    var entries = [];  // those that match the search and the filter
+    var current;  // position of the shown one in entries, null if nothing matches
+    var at;  // the entry shown last, which stays the place in time while nothing matches
 
     function element(tag, className) {
         var made = document.createElement(tag);
@@ -11,9 +15,11 @@
         return made;
     }
 
-    function dateText(day) {
-        return new Date(day + "T12:00:00").toLocaleDateString(display.date_format === "MM/DD/YYYY" ? "en-US" : "en-GB", {
-            weekday: "long", day: "numeric", month: "long", year: "numeric"
+    function noon(day) { return new Date(day + "T12:00:00"); }
+
+    function dateText(day, length) {
+        return noon(day).toLocaleDateString(display.date_format === "MM/DD/YYYY" ? "en-US" : "en-GB", {
+            weekday: length, day: "numeric", month: length, year: "numeric"
         });
     }
 
@@ -49,21 +55,37 @@
         return made;
     }
 
+    // Small at first, which the browser mostly has from the strip already. loadLarge() follows once the stage rests
     function poster(title) {
         var missing = element("div", "diary-poster diary-no-poster", element("b", "", title.name), element("span", "", title.year && String(title.year)));
-        if (!title.id) return missing;
-        var made = image(title, 600);
+        if (!title.id || title.hasNoPoster) return missing;
+        var made = image(title, 150);
         made.className = "diary-poster";
-        made.addEventListener("error", function() { made.replaceWith(missing); });
+        made.addEventListener("error", function() {
+            title.hasNoPoster = true;
+            made.replaceWith(missing);
+        });
         return made;
     }
 
-    function backdrop(title) {
-        if (!title.id) return null;
+    function loadLarge(title) {
+        var small = stage.querySelector("img.diary-poster");
+        if (!small) return;
+        var large = image(title, 600);
+        large.className = "diary-poster";
+        large.addEventListener("load", function() { if (small.isConnected) small.replaceWith(large); });
+    }
+
+    function showBackdrop(title) {
+        var old = root.querySelector(".diary-backdrop");
+        if (old && old.dataset.title === String(titles.indexOf(title))) return;
+        if (old) old.remove();
+        if (!title.id || title.hasNoPoster) return;
         var made = image(title, 150);
         made.className = "diary-backdrop";
+        made.dataset.title = titles.indexOf(title);
         made.addEventListener("error", function() { made.remove(); });
-        return made;
+        root.prepend(made);
     }
 
     function episodeRow(episode) {
@@ -78,39 +100,355 @@
         return link;
     }
 
+    function dateLine(day) {
+        return element("p", "diary-date", element("span", "diary-wide", dateText(day, "long")), element("span", "diary-narrow", dateText(day, "short")));
+    }
+
     function show(position) {
         current = position;
-        var entry = entries[position], title = titles[entry.title], isSeries = title.type === "Series", stopped = stoppedText(entry);
+        var entry = at = entries[position], title = titles[entry.title], isSeries = title.type === "Series", stopped = stoppedText(entry);
         // The episodes have their own times
         var about = [title.year, !isSeries && timeText(entry), lengthText(entry.seconds)].filter(Boolean).join(" · ");
-        var stage = element("div", "diary-stage", poster(title), element("div", "diary-text",
-            element("p", "diary-date", dateText(entry.day)),
+        stage.replaceChildren(poster(title), element("div", "diary-text",
+            dateLine(entry.day),
             element("h2", "", title.name),
             element("p", "", about, stopped && element("span", "diary-stopped", " · " + stopped)),
             isSeries && element("ol", "", ...entry.episodes.map(episodeRow)),
             title.id && detailsLink(title)));
-        root.querySelectorAll(".diary-stage, .diary-backdrop").forEach(function(old) { old.remove(); });
-        root.append.apply(root, [backdrop(title), stage].filter(Boolean));
+        point();
+        clearTimeout(resting);
+        resting = setTimeout(function() {
+            loadLarge(title);
+            showBackdrop(title);
+        }, 120);
     }
 
+    // --- The film strip. Only the frames near its visible part exist
+    var FRAME = 72, NEXT_FRAME = 5, NEXT_DAY = 14, NEXT_MONTH = 40;
+    var strip = root.querySelector(".diary-strip"), film = strip.querySelector(".diary-film");
+    var middles;  // of the frames, from the middle of the first one. An entry is in the middle when the strip is scrolled by this
+    var frames = new Map();
+    var target = null;  // where the strip is on its way to, while the stage already shows it
+    var isTouched = false, settling;
+
+    function layOut() {
+        var x = 0;
+        middles = entries.map(function(entry, position) {
+            var before = entries[position - 1];
+            if (before) x += FRAME + (before.day === entry.day ? NEXT_FRAME : isSameMonth(before, entry) ? NEXT_DAY : NEXT_MONTH);
+            return x;
+        });
+        film.style.width = x + "px";
+        frames.forEach(function(made) { made.remove(); });
+        frames.clear();
+    }
+
+    function isSameMonth(one, other) { return one.day.slice(0, 7) === other.day.slice(0, 7); }
+
+    // S2 E3–E5, or how many if there are gaps
+    function episodesText(entry) {
+        var names = Array.from(new Set(entry.episodes.map(numberText)));
+        if (names.length === 1) return names[0];
+        var numbers = entry.episodes.map(function(episode) { return episode.number; });
+        var first = Math.min.apply(null, numbers), last = Math.max.apply(null, numbers), season = entry.episodes[0].season;
+        var isRange = !numbers.includes(null) && last - first === names.length - 1 && entry.episodes.every(function(episode) { return episode.season === season; });
+        return isRange ? numberText({ season: season, number: first }) + "–E" + last : entry.episodes.length + " episodes";
+    }
+
+    function frame(position) {
+        var entry = entries[position], before = entries[position - 1], title = titles[entry.title];
+        var episodes = title.type === "Series" && episodesText(entry), isNewMonth = !before || !isSameMonth(before, entry);
+        var made = element("button", "diary-frame", poster(title), episodes && element("i", "", episodes),
+            (isNewMonth || before.day !== entry.day) && element("span", "",
+                isNewMonth && element("b", "", noon(entry.day).toLocaleDateString("en-GB", { month: "short" }) + " "),
+                noon(entry.day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })));
+        made.type = "button";
+        made.tabIndex = -1;  // the arrow keys lead here
+        made.setAttribute("aria-label", title.name + (episodes ? ", " + episodes : ""));
+        made.classList.toggle("is-stopped", !entry.finished);
+        made.style.left = middles[position] - FRAME / 2 + "px";
+        made.addEventListener("click", function() { goTo(position, true); });
+        return made;
+    }
+
+    // The first position whose middle is not before x
+    function positionFrom(x) {
+        var low = 0, high = middles.length;
+        while (low < high) {
+            var between = (low + high) >> 1;
+            if (middles[between] < x) low = between + 1; else high = between;
+        }
+        return low;
+    }
+
+    function nearest(x) {
+        var after = Math.min(positionFrom(x), middles.length - 1);
+        return after && x - middles[after - 1] < middles[after] - x ? after - 1 : after;
+    }
+
+    function drawStrip() {
+        var x = strip.scrollLeft, reach = strip.clientWidth;  // half a width more than visible on both sides
+        var from = positionFrom(x - reach), to = positionFrom(x + reach);
+        frames.forEach(function(made, position) {
+            if (position >= from && position < to) return;
+            var img = made.querySelector("img");
+            if (img) img.removeAttribute("src");  // otherwise the visible ones wait for it
+            made.remove();
+            frames.delete(position);
+        });
+        for (var position = from; position < to; position++) {
+            if (!frames.has(position)) {
+                frames.set(position, frame(position));
+                film.append(frames.get(position));
+            }
+            if (position === current) frames.get(position).setAttribute("aria-current", "true");
+            else frames.get(position).removeAttribute("aria-current");
+        }
+    }
+
+    function goTo(position, isNear) {
+        var isMoving = isNear && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target = position;
+        if (position !== current) {
+            show(position);
+            keepInAddress();
+        }
+        strip.scrollTo({ left: middles[position], behavior: isMoving ? "smooth" : "instant" });
+        drawStrip();
+        settleSoon();
+    }
+
+    // At rest, the entry of the stage is exactly in the middle
+    function settleSoon() {
+        clearTimeout(settling);
+        settling = setTimeout(function() {
+            target = null;
+            if (current !== null && !isTouched && Math.abs(strip.scrollLeft - middles[current]) > 1) goTo(current, true);
+        }, 180);
+    }
+
+    strip.addEventListener("scroll", function() {
+        if (current === null) return;
+        var position = nearest(strip.scrollLeft);
+        if (target === null && position !== current) {
+            show(position);
+            keepInAddress();
+        }
+        drawStrip();
+        settleSoon();
+    });
+
+    strip.addEventListener("wheel", function(e) {
+        target = null;
+        if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        e.preventDefault();
+        strip.scrollLeft += e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 30 : 1);
+    }, { passive: false });
+
+    strip.addEventListener("touchstart", function(e) {
+        target = null;
+        isTouched = true;
+        // On the frame itself: it can be gone from the strip when the finger leaves it
+        ["touchend", "touchcancel"].forEach(function(end) {
+            e.target.addEventListener(end, function() {
+                isTouched = false;
+                settleSoon();
+            }, { once: true });
+        });
+    }, { passive: true });
+
+    strip.addEventListener("pointerdown", function(e) {
+        if (e.pointerType !== "mouse" || e.button) return;
+        var startX = e.clientX, startLeft = strip.scrollLeft, isDragged = false;
+        function move(e) {
+            if (!isDragged && Math.abs(e.clientX - startX) < 5) return;
+            isDragged = isTouched = true;
+            target = null;
+            strip.scrollLeft = startLeft - (e.clientX - startX);
+        }
+        function end() {
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", end);
+            window.removeEventListener("pointercancel", end);
+            if (!isDragged) return;
+            isTouched = false;
+            settleSoon();
+            // The click that follows is not meant for a frame
+            window.addEventListener("click", stop, true);
+            setTimeout(function() { window.removeEventListener("click", stop, true); });
+        }
+        function stop(e) { e.stopPropagation(); }
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", end);
+        window.addEventListener("pointercancel", end);
+    });
+
+    new ResizeObserver(function() {
+        if (!diary.length) return;
+        drawStrip();
+        nameMonths();
+    }).observe(strip);
+
     document.addEventListener("keydown", function(e) {
-        if (!entries || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input, textarea, select")) return;
+        if (current === null || !entries.length || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input, textarea, select")) return;
         var next = current + ({ ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0);
         if (next !== current && entries[next]) {
             e.preventDefault();
-            show(next);
+            goTo(next, true);
         }
     });
 
-    function say(text) { root.append(element("p", "empty-state", text)); }
+    // --- The bar of weeks, always over the whole diary
+    var DAY = 864e5, bar = root.querySelector(".diary-weeks"), marks = bar.querySelector(".diary-marks"), pointer = bar.querySelector(".diary-pointer");
+    var firstDay, dayCount;
+
+    function dayNumber(day) { return Date.parse(day) / DAY; }
+
+    function drawWeeks() {
+        var first = dayNumber(diary[0].day), startOfWeek = display.week_start === "sunday" ? 0 : 1;
+        firstDay = first - (new Date(first * DAY).getUTCDay() - startOfWeek + 7) % 7;
+        var weeks = [];
+        diary.forEach(function(entry) {
+            var week = Math.floor((dayNumber(entry.day) - firstDay) / 7);
+            weeks[week] = (weeks[week] || 0) + entry.seconds;
+        });
+        dayCount = weeks.length * 7;
+        var most = weeks.reduce(function(most, seconds) { return Math.max(most, seconds); }, 1);
+        var path = "";
+        weeks.forEach(function(seconds, week) {
+            var height = Math.max(6, seconds / most * 100);
+            path += "M" + (week + 0.1) + " 100v-" + height.toFixed(1) + "h.8v" + height.toFixed(1) + "z";
+        });
+        bar.querySelector("svg").setAttribute("viewBox", "0 0 " + weeks.length + " 100");
+        bar.querySelector("path").setAttribute("d", path);
+        nameMonths();
+    }
+
+    // Every month, quarter or year, whatever has room
+    function nameMonths() {
+        var width = bar.clientWidth, monthWidth = width / dayCount * 30.4, room = 36;
+        var step = [1, 3, 12, 24, 60, 120].find(function(months) { return months * monthWidth >= room; }) || 240;
+        var day = new Date(firstDay * DAY), month = day.getUTCFullYear() * 12 + day.getUTCMonth() + 1, names = [];
+        for (month += (step - month % step) % step;; month += step) {
+            var start = Date.UTC(2000, month - 2000 * 12), left = (start / DAY - firstDay) / dayCount * width;
+            if (left > width - room) break;
+            var isYear = month % 12 === 0;
+            var name = element("span", isYear ? "is-year" : "", isYear ? String(month / 12) : new Date(start).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }));
+            name.style.left = left + "px";
+            names.push(name);
+        }
+        marks.replaceChildren.apply(marks, names);
+    }
+
+    function point() {
+        var part = (dayNumber(at.day) + 0.5 - firstDay) / dayCount, name = pointer.firstElementChild;
+        name.textContent = noon(at.day).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+        pointer.style.left = part * 100 + "%";
+        name.style.translate = -part * 100 + "%";  // within the bar at both ends
+        bar.setAttribute("aria-valuenow", Math.round(part * 100));
+        bar.setAttribute("aria-valuetext", name.textContent);
+    }
+
+    // To the closest entry, the last one of its day
+    function seek(e) {
+        if (current === null) return;
+        var box = bar.getBoundingClientRect(), part = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+        var day = Math.floor(firstDay + part * dayCount), after = entries.findIndex(function(entry) { return dayNumber(entry.day) > day; });
+        var before = after < 0 ? entries.length - 1 : after - 1;
+        goTo(before < 0 || (after > 0 && dayNumber(entries[after].day) - day < day - dayNumber(entries[before].day)) ? after : before);
+    }
+
+    bar.addEventListener("pointerdown", function(e) {
+        if (e.button) return;
+        bar.setPointerCapture(e.pointerId);
+        seek(e);
+    });
+    bar.addEventListener("pointermove", function(e) { if (bar.hasPointerCapture(e.pointerId)) seek(e); });
+
+    // --- The address: the day and which entry of it, such as 2026-03-01.2
+    var written = 0, writing;
+
+    function address() {
+        var position = diary.indexOf(at), first = position;
+        while (first && diary[first - 1].day === at.day) first--;
+        return at.day + "." + (position - first + 1);
+    }
+
+    // Browsers refuse more than about 100 changes in 30 seconds
+    function keepInAddress() {
+        clearTimeout(writing);
+        writing = setTimeout(function() {
+            written = Date.now();
+            var url = new URL(location.href);
+            url.searchParams.set("entry", address());
+            history.replaceState(history.state, "", url);
+        }, Math.max(0, written + 400 - Date.now()));
+    }
+
+    // Where the address leads, or to the last entry before it if this one is gone
+    function positionInAddress() {
+        var asked = (new URL(location.href).searchParams.get("entry") || "").split("."), day = asked[0];
+        if (!day) return diary.length - 1;
+        var first = diary.findIndex(function(entry) { return entry.day >= day; });
+        if (first < 0) return diary.length - 1;
+        if (diary[first].day !== day) return Math.max(first - 1, 0);
+        var position = first;
+        while (position - first + 1 < +asked[1] && diary[position + 1] && diary[position + 1].day === day) position++;
+        return position;
+    }
+
+    // --- Search and filter
+    var controls = root.querySelector(".diary-controls"), search = controls.querySelector("input"), type = "";
+
+    function plain(text) { return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); }
+
+    function filter() {
+        var words = plain(search.value.trim());
+        var matches = titles.map(function(title) {
+            return (!type || (title.type === "Movie") === (type === "Movie")) && plain(title.name).includes(words);
+        });
+        entries = diary.filter(function(entry) { return matches[entry.title]; });
+        layOut();
+        if (!entries.length) {
+            current = null;
+            clearTimeout(resting);
+            stage.replaceChildren();
+            say("Nothing found.");
+            return;
+        }
+        // Stay, or go to the closest earlier one
+        var place = diary.indexOf(at), later = new Set(diary.slice(place + 1));
+        var after = entries.findIndex(function(entry) { return later.has(entry); });
+        var position = after < 0 ? entries.length - 1 : Math.max(after - 1, 0);
+        if (entries[position] !== at) keepInAddress();
+        show(position);
+        goTo(position);
+    }
+
+    search.addEventListener("input", filter);
+    controls.addEventListener("click", function(e) {
+        var chosen = e.target.closest(".filter-btn");
+        if (!chosen) return;
+        type = chosen.dataset.type;
+        controls.querySelectorAll(".filter-btn").forEach(function(button) {
+            button.classList.toggle("active", button === chosen);
+            button.setAttribute("aria-pressed", String(button === chosen));
+        });
+        filter();
+    });
+
+    function say(text) { stage.append(element("p", "empty-state", text)); }
 
     fetch("/api/users/" + encodeURIComponent(root.dataset.user) + "/diary").then(function(answer) {
         if (!answer.ok) throw new Error(answer.status);
         return answer.json();
-    }).then(function(diary) {
-        titles = diary.titles;
-        entries = diary.entries;
-        if (entries.length) show(entries.length - 1);
-        else say("Nothing watched yet.");
+    }).then(function(answer) {
+        titles = answer.titles;
+        diary = answer.entries;
+        if (!diary.length) return say("Nothing watched yet.");
+        root.classList.add("is-open");
+        drawWeeks();
+        at = diary[positionInAddress()];
+        filter();
     }).catch(function() { say("The diary could not be loaded."); });
 })();

@@ -4,7 +4,24 @@
 {% block content %}
 {% if user_id %}
 <div class="diary" id="diary" data-user="{{ user_id }}">
-    <h1>Diary</h1>
+    <header class="diary-head">
+        <h1>Diary</h1>
+        <div class="diary-controls">
+            <div class="filter-buttons">
+                <button type="button" class="filter-btn active" data-type="" aria-pressed="true">All</button>
+                <button type="button" class="filter-btn" data-type="Movie" aria-pressed="false">Movies</button>
+                <button type="button" class="filter-btn" data-type="Series" aria-pressed="false">Series</button>
+            </div>
+            <input type="search" class="search-input" placeholder="Find a title" aria-label="Find a title" autocomplete="off">
+        </div>
+    </header>
+    <div class="diary-stage"></div>
+    <div class="diary-strip"><div class="diary-reel"><div class="diary-film"></div></div></div>
+    <div class="diary-weeks" role="slider" tabindex="0" aria-label="Weeks" aria-valuemin="0" aria-valuemax="100">
+        <svg preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+        <div class="diary-marks" aria-hidden="true"></div>
+        <div class="diary-pointer"><span></span></div>
+    </div>
 </div>
 {% else %}
 <h1 class="diary-heading">Diary</h1>

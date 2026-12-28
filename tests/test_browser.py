@@ -4,7 +4,8 @@
 """
 
 import sys
-from datetime import date
+import time
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,6 +29,7 @@ def site(tmp_path_factory):
 def page(site):
     context, base_url = site
     page = context.new_page()
+    page.set_default_timeout(10_000)
     errors = []
     page.on("pageerror", lambda error: errors.append(error))
     page.base = base_url
@@ -114,8 +116,8 @@ def test_diary_says_so_if_nothing_was_watched(page):
 def test_diary_draws_a_placeholder_for_a_missing_poster(page, item_id):
     answer_with(page, [{"id": item_id, "name": "Heat", "year": 1995, "type": "Movie"}], [
         {"title": 0, "day": "2026-03-01", "time": "20:15", "time_is_end": True, "seconds": 6000, "finished": False, "stopped_at": 58.3, "episodes": []}])
-    page.wait_for_selector(".diary-no-poster")
-    assert page.inner_text(".diary-no-poster").split() == ["Heat", "1995"]
+    page.wait_for_selector(".diary-stage .diary-no-poster")
+    assert page.inner_text(".diary-stage .diary-no-poster").split() == ["Heat", "1995"]
     assert page.locator(".diary img").count() == 0
     assert page.locator(".diary a").count() == (item_id is not None)
     assert "until 20:15" in page.inner_text(".diary-text")
@@ -154,3 +156,225 @@ def test_diary_links_to_the_page_of_the_title(page, kind, link):
     answer_with(page, [{"id": "7", "name": "Lost", "year": None, "type": kind}], [
         {"title": 0, "day": "2026-03-01", "time": "20:15", "time_is_end": True, "seconds": 6000, "finished": True, "stopped_at": None, "episodes": []}])
     assert page.get_attribute(".diary a", "href") == link
+
+
+MOVIES = [{"id": None, "name": name, "year": 1990, "type": "Movie"} for name in ("Alien", "Brazil", "Casino", "Dune")]
+SERIES = {"id": None, "name": "Lost", "year": None, "type": "Series"}
+
+
+def movie_entry(title: int, day: str) -> dict:
+    return {"title": title, "day": day, "time": "20:15", "time_is_end": False, "seconds": 6000, "finished": True, "stopped_at": None, "episodes": []}
+
+
+def series_entry(title: int, day: str, numbers) -> dict:
+    episodes = [{"season": season, "number": number, "name": f"Part {number}", "time": "20:15", "time_is_end": False, "finished": True, "stopped_at": None}
+                for season, number in numbers]
+    return movie_entry(title, day) | {"seconds": 2400 * len(episodes), "episodes": episodes}
+
+
+def many_entries(count: int) -> list[dict]:
+    """Two a day, the last ones on 30 June 2026."""
+    return [movie_entry(n % 4, (date(2026, 6, 30) - timedelta(days=(count - 1 - n) // 2)).isoformat()) for n in range(count)]
+
+
+def middle_of(box) -> tuple[float, float]:
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def wait_until(page, expression: str, arg=None) -> None:
+    """wait_until(page, ) needs eval, which the pages forbid."""
+    end = time.monotonic() + 5
+    while not page.evaluate(expression, arg):
+        assert time.monotonic() < end, f"Still not: {expression}"
+        page.wait_for_timeout(30)
+
+
+def wait_for_day(page, text: str) -> None:
+    wait_until(page, "text => document.querySelector('.diary-date').innerText === text", text)
+
+
+def wait_until_middle(page) -> None:
+    """The strip has come to rest with the entry of the stage in its middle."""
+    wait_until(page, """() => {
+        const at = document.querySelector('.diary-strip [aria-current]')?.getBoundingClientRect();
+        return at && Math.abs(at.x + at.width / 2 - document.documentElement.clientWidth / 2) < 2;
+    }""")
+
+
+def test_strip_moves_with_mouse_wheel_click_and_keys(page):
+    answer_with(page, MOVIES, [movie_entry(n, f"2026-0{n + 1}-11") for n in range(4)])
+    assert stage(page) == ("Saturday, 11 April 2026", "Dune")  # the newest
+    wait_until_middle(page)
+    assert "Apr" in page.inner_text(".diary-strip [aria-current]")
+
+    x, y = middle_of(page.locator(".diary-strip").bounding_box())
+    apart = x - middle_of(page.get_by_role("button", name="Casino").bounding_box())[0]
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + apart / 2, y)
+    page.mouse.move(x + apart, y)
+    page.mouse.up()
+    assert stage(page) == ("Wednesday, 11 March 2026", "Casino")
+    page.mouse.wheel(0, -apart)
+    wait_for_day(page, "Wednesday, 11 February 2026")
+    wait_until_middle(page)
+    page.get_by_role("button", name="Alien").click()
+    assert stage(page) == ("Sunday, 11 January 2026", "Alien")
+    wait_until_middle(page)
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    wait_until_middle(page)
+    assert stage(page) == ("Wednesday, 11 March 2026", "Casino")
+
+
+def test_strip_moves_with_a_finger(site):
+    context = site[0].browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    sign_in(context, site[1])
+    page = context.new_page()
+    page.base = site[1]
+    answer_with(page, MOVIES, many_entries(40))
+    before = stage(page)
+    x, y = middle_of(page.locator(".diary-strip").bounding_box())
+    page.context.new_cdp_session(page).send("Input.synthesizeScrollGesture", {"x": x - 60, "y": y, "xDistance": 200, "yDistance": 0, "gestureSourceType": "touch"})
+    wait_until_middle(page)
+    assert stage(page)[0] != before[0]
+    context.close()
+
+
+def test_strip_names_the_episodes_of_a_day(page):
+    answer_with(page, [SERIES], [
+        series_entry(0, "2026-03-01", [(2, 3), (2, 4), (2, 5)]), series_entry(0, "2026-03-02", [(1, 10), (2, 1)]),
+        series_entry(0, "2026-03-03", [(2, 7), (2, 7)]), series_entry(0, "2026-03-04", [(2, 2), (2, 8)]), series_entry(0, "2026-03-05", [(None, None)])])
+    names = page.locator(".diary-strip button").evaluate_all("all => all.map(x => x.getAttribute('aria-label'))")
+    assert names == ["Lost, S2 E3–E5", "Lost, 2 episodes", "Lost, S2 E7", "Lost, 2 episodes", "Lost"]
+
+
+def test_strip_stays_small_with_a_large_diary(page):
+    answer_with(page, MOVIES, many_entries(10_000))
+    assert page.locator(".diary-strip button").count() < 100
+    for _ in range(20):
+        page.keyboard.press("ArrowLeft")
+    assert stage(page)[0] == "Saturday, 20 June 2026"
+    page.locator(".diary-strip").hover()
+    page.mouse.wheel(0, -200_000)
+    wait_until(page, "!document.querySelector('.diary-date').innerText.endsWith('2026')")
+    wait_until_middle(page)
+    assert page.locator(".diary-strip button").count() < 100
+
+
+def test_poster_and_title_on_the_stage_keep_their_place(page):
+    for size in ((1440, 900), (1280, 640), (390, 844), (320, 568)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        answer_with(page, [*MOVIES, SERIES, {"id": None, "name": "The very long title of a movie that nobody can remember " * 2, "year": 1990, "type": "Movie"}], [
+            movie_entry(0, "2026-05-01"), series_entry(4, "2026-09-23", [(1, n) for n in range(1, 40)]), movie_entry(5, "2026-09-30"), movie_entry(1, "2026-10-01")])
+        places = set()
+        for _ in range(4):
+            places.add(page.evaluate("""() => {
+                const at = part => document.querySelector(part).getBoundingClientRect(), poster = at('.diary-stage .diary-poster'), title = at('.diary h2');
+                return [poster.x, poster.y, poster.width, poster.height, title.x, title.y, at('.diary-strip').y].map(Math.round).join(' ');
+            }"""))
+            assert page.locator(".diary-stage .diary-poster").bounding_box()["height"] > 150
+            assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+            page.keyboard.press("ArrowLeft")
+        assert len(places) == 1, places
+
+
+def test_address_keeps_the_entry_but_not_the_way_to_it(page):
+    page.goto(f"{page.base}/history")
+    answer_with(page, MOVIES, many_entries(60))
+    steps = page.evaluate("history.length")
+    for _ in range(9):
+        page.keyboard.press("ArrowLeft")
+    here = stage(page)
+    wait_until(page, "location.search.includes('2026-06-26')")
+    page.reload(wait_until="networkidle")
+    assert stage(page) == here
+    wait_until_middle(page)
+    assert page.evaluate("history.length") == steps
+    page.goto(f"{page.base}/users/u0/diary?entry=2026-06-20.9", wait_until="networkidle")  # is not there any more
+    assert stage(page)[0] == "Saturday, 20 June 2026"
+    page.go_back()
+    page.go_back()
+    assert urlsplit(page.url).path == "/history"
+
+
+def test_bar_of_weeks_leads_to_any_month(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, MOVIES, many_entries(1460))  # 1 July 2024 to 30 June 2026
+    bar = page.get_by_role("slider", name="Weeks")
+    assert bar.get_attribute("aria-valuetext") == "Jun 2026"
+    box = bar.bounding_box()
+    y = middle_of(box)[1]
+
+    page.mouse.click(box["x"] + box["width"] / 2, y)
+    assert stage(page)[0].split()[2:] in (["June", "2025"], ["July", "2025"])
+    wait_until_middle(page)
+    page.mouse.move(box["x"] + box["width"] / 2, y)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 4, y, steps=5)
+    assert stage(page)[0].split()[2:] in (["December", "2024"], ["January", "2025"])
+    assert bar.get_attribute("aria-valuetext") in ("Dec 2024", "Jan 2025") and bar.get_attribute("aria-valuetext") in bar.inner_text()
+    page.mouse.move(box["x"] - 100, y - 200)  # still held
+    assert stage(page)[0] == "Monday, 1 July 2024"
+    page.mouse.move(box["x"] + box["width"] + 100, y)
+    page.mouse.up()
+    assert stage(page) == ("Tuesday, 30 June 2026", "Dune")
+    page.mouse.move(box["x"], y)
+    assert stage(page)[0] == "Tuesday, 30 June 2026"
+
+
+@pytest.mark.parametrize("entries", [1, 700, 10_000])  # a day, a year and almost 14 years
+def test_names_in_the_bar_of_weeks_do_not_overlap(page, entries):
+    for width in (1440, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        answer_with(page, MOVIES, many_entries(entries))
+        names = page.locator(".diary-marks span").evaluate_all("all => all.map(x => x.getBoundingClientRect().toJSON())")
+        assert all(left["right"] < right["left"] for left, right in zip(names, names[1:]))
+        assert all(name["right"] <= width for name in names)
+        assert names or entries == 1
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+
+
+def test_filter_and_search_keep_the_place_in_time(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, [*MOVIES, SERIES], [
+        movie_entry(0, "2026-01-05"), series_entry(4, "2026-02-05", [(1, 1)]), movie_entry(1, "2026-03-05"),
+        series_entry(4, "2026-04-05", [(1, 2)]), movie_entry(2, "2026-05-05")])
+    weeks = page.locator(".diary-weeks path").get_attribute("d")
+    marks = page.locator(".diary-marks").inner_text()
+
+    def in_strip():
+        return page.locator(".diary-strip button").evaluate_all("all => all.map(x => x.getAttribute('aria-label'))")
+
+    page.keyboard.press("ArrowLeft")
+    page.get_by_role("button", name="Series", exact=True).click()
+    assert stage(page) == ("Sunday, 5 April 2026", "Lost")  # matches, so it stays
+    assert in_strip() == ["Lost, S1 E1", "Lost, S1 E2"]
+    page.get_by_role("button", name="Movies", exact=True).click()
+    assert stage(page) == ("Thursday, 5 March 2026", "Brazil")  # the closest earlier one
+    wait_until_middle(page)
+    page.keyboard.press("ArrowRight")
+    assert stage(page)[1] == "Casino"
+
+    search = page.get_by_role("searchbox", name="Find a title")
+    search.fill("aLI")
+    assert stage(page) == ("Monday, 5 January 2026", "Alien")
+    search.press("ArrowLeft")  # moves in the text
+    search.fill("lost")
+    assert page.inner_text(".diary .empty-state") == "Nothing found."
+    assert in_strip() == [] and page.locator(".diary-stage .diary-poster").count() == 0
+    page.keyboard.press("ArrowLeft")
+    box = page.locator(".diary-weeks").bounding_box()
+    page.mouse.click(*middle_of(box))
+    page.get_by_role("button", name="All", exact=True).click()
+    assert stage(page) == ("Thursday, 5 February 2026", "Lost")  # there is nothing earlier than Alien, so the closest later one
+    search.fill("")
+    assert stage(page) == ("Thursday, 5 February 2026", "Lost") and len(in_strip()) == 5
+    assert (page.locator(".diary-weeks path").get_attribute("d"), page.locator(".diary-marks").inner_text()) == (weeks, marks)
+    assert page.locator(".diary-weeks").bounding_box() == box
+
+
+def test_search_ignores_accents(page):
+    answer_with(page, [{"id": None, "name": "Amélie", "year": 2001, "type": "Movie"}, *MOVIES], [movie_entry(0, "2026-01-05"), movie_entry(1, "2026-02-05")])
+    page.fill(".diary input", " amelie ")
+    assert stage(page)[1] == "Amélie"
