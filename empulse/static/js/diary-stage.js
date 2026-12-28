@@ -14,12 +14,9 @@
         return link;
     }
 
-    function dateLine(day) {
-        return element("p", "diary-date", element("span", "diary-wide", dateText(day, "long")), element("span", "diary-narrow", dateText(day, "short")));
-    }
-
-    window.createDiaryStage = function(root, place) {
-        var stage = root.querySelector(".diary-stage"), restTimer;
+    // openCalendar() is called when the date is clicked
+    window.createDiaryStage = function(root, place, openCalendar) {
+        var stage = root.querySelector(".diary-stage"), isOpen = false, restTimer;
         var large;  // the poster that the small one waits for
 
         function clear() {
@@ -30,12 +27,20 @@
             stage.replaceChildren();
         }
 
+        function dateLine(day) {
+            var button = element("button", "", element("span", "diary-wide", dateText(day, "long")), element("span", "diary-narrow", dateText(day, "short")));
+            button.type = "button";
+            button.title = "Show in the calendar";
+            button.addEventListener("click", openCalendar);
+            return element("p", "diary-date", button);
+        }
+
         function loadLarge() {
             var small = stage.querySelector("img.diary-poster");
             if (!small) return;
             large = diaryParts.image(place.title(), 600);
-            large.className = "diary-poster";
-            large.addEventListener("load", function() { small.replaceWith(large); });
+            // Shown by the small one, which can be on its flight from the calendar
+            large.addEventListener("load", function() { small.src = this.src; });
         }
 
         function show() {
@@ -53,7 +58,24 @@
             restTimer = setTimeout(loadLarge, 120);
         }
 
-        place.onMove(function(how, isOtherEntry) { if (isOtherEntry || how === "filter") show(); });
-        show();
+        place.onMove(function(how, isOtherEntry) { if (isOpen && (isOtherEntry || how === "filter")) show(); });
+
+        return {
+            open: function() {
+                isOpen = true;
+                stage.hidden = false;
+                show();
+            },
+            close: function() {
+                isOpen = false;
+                stage.hidden = true;
+                clear();
+            },
+            focus: function() {
+                var date = stage.querySelector(".diary-date button");
+                if (date) date.focus({ preventScroll: true });
+            },
+            posters: function() { return place.position === null ? [] : [[place.entry, stage.querySelector(".diary-poster")]]; }
+        };
     };
 })();

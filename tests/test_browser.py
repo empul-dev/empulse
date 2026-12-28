@@ -165,7 +165,7 @@ def test_menu_does_not_overlap_the_name(page, path):
 def test_diary_fits_on_a_phone(page):
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
-    assert page.locator(".diary h2").is_visible()
+    assert page.locator(".diary-stage h2").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
 
 
@@ -480,3 +480,237 @@ def test_large_posters_are_not_loaded_any_more_after_moving_on(page):
     page.fill(".diary input", "nothing")
     page.wait_for_timeout(100)
     assert [url for url in cancelled if "w=600" in url] == waiting
+
+
+def choose_view(page, name: str) -> None:
+    page.get_by_role("button", name=name, exact=True).click()
+    page.get_by_role("button", name=name, exact=True, pressed=True).wait_for()
+
+
+def month_shown(page) -> str:
+    return page.inner_text(".diary-calendar h2")
+
+
+def posters_by_day(page) -> dict[str, list[str]]:
+    """The titles on the days of the calendar."""
+    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.diary-day')].map(day =>
+        [day.querySelector('time').innerText, [...day.querySelectorAll('button')].map(poster => poster.title)]).filter(day => day[1].length))""")
+
+
+def test_calendar_shows_the_month_with_its_sums(page):
+    """Finished movies and episodes only, but the hours of everything."""
+    alone = {"id": None, "name": "Pilot", "year": None, "type": "Episode"}
+    unfinished = {"finished": False, "stopped_at": 40}
+    evening = series_entry(4, "2026-03-05", [(1, 1), (1, 2), (1, 3)])
+    evening["episodes"][2] |= unfinished
+    answer_with(page, [*MOVIES, SERIES, alone], [
+        movie_entry(0, "2026-02-28"), movie_entry(0, "2026-03-01"), evening, movie_entry(1, "2026-03-05") | unfinished,
+        movie_entry(2, "2026-03-06"), movie_entry(2, "2026-03-07"), movie_entry(5, "2026-03-31")])
+    choose_view(page, "Calendar")
+    assert month_shown(page) == "March 2026"
+    assert posters_by_day(page) == {
+        "1": ["Alien, 20:15"], "5": ["Lost, S1 E1–E3, 20:15", "Brazil, 20:15"], "6": ["Casino, 20:15"], "7": ["Casino, 20:15"], "31": ["Pilot, 20:15"]}
+    assert page.locator(".diary-day").count() == 31
+    # 5 times 100 minutes and 3 times 40
+    assert page.inner_text(".diary-sums") == "3 movies · 3 episodes · 10 h"
+    choose_view(page, "Movies")
+    assert page.inner_text(".diary-sums") == "3 movies · 7 h"
+    page.fill(".diary input", "Alien")
+    assert page.inner_text(".diary-sums") == "1 movie · 2 h"
+    page.fill(".diary input", "nothing")
+    assert page.inner_text(".diary-calendar .empty-state") == "Nothing found."
+
+
+def test_calendar_skips_empty_months_and_follows_the_bar_of_weeks(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, MOVIES, [movie_entry(0, "2025-01-05"), movie_entry(1, "2025-06-05"), movie_entry(2, "2025-06-20"), movie_entry(3, "2025-12-31")])
+    choose_view(page, "Calendar")
+    before, after = page.get_by_role("button", name="Previous month"), page.get_by_role("button", name="Next month")
+    assert month_shown(page) == "December 2025" and after.is_disabled()
+    before.click()
+    assert month_shown(page) == "June 2025"
+    before.click()
+    assert month_shown(page) == "January 2025" and before.is_disabled()
+    after.click()
+    assert month_shown(page) == "June 2025" and after.is_enabled()
+    box = page.get_by_role("slider", name="Weeks").bounding_box()
+    page.mouse.move(box["x"] + box["width"] - 2, middle_of(box)[1])
+    page.mouse.down()
+    assert month_shown(page) == "December 2025"
+    page.mouse.move(box["x"] + 2, middle_of(box)[1])
+    page.mouse.up()
+    assert month_shown(page) == "January 2025"
+    page.keyboard.press("ArrowRight")
+    assert month_shown(page) == "June 2025"
+    assert page.get_attribute(".diary-day [aria-current]", "title") == "Brazil, 20:15"
+
+
+@pytest.mark.parametrize("week_start, first, column", [("monday", "Mon", 6), ("sunday", "Sun", 0)])
+def test_calendar_follows_the_display_settings(page, week_start, first, column):
+    page.add_init_script(f"""Object.defineProperty(window, 'EMPULSE_DISPLAY', {{ set() {{}}, get: () => (
+        {{ week_start: '{week_start}', time_format: '12h', date_format: 'MM/DD/YYYY' }}) }})""")
+    answer_with(page, MOVIES, [movie_entry(0, "2026-03-01")])  # a Sunday
+    choose_view(page, "Calendar")
+    names = page.locator(".diary-weekdays span")
+    assert names.first.inner_text() == first
+    day = page.locator(".diary-day").first.bounding_box()
+    assert day["x"] == pytest.approx(names.nth(column).bounding_box()["x"], abs=1)
+    assert page.get_by_role("button", name="Sunday, March 1, 2026: Alien, 8:15 PM").is_visible()
+
+
+def test_view_changes_keep_the_entry(page):
+    answer_with(page, MOVIES, many_entries(200))
+    for _ in range(3):
+        page.keyboard.press("ArrowLeft")
+    page.locator(".diary-strip").hover()
+    page.mouse.wheel(0, -1500)
+    page.wait_for_timeout(50)  # and while the strip still moves
+    choose_view(page, "Calendar")
+    page.wait_for_timeout(300)
+    kept = page.get_attribute(".diary-day [aria-current]", "title").split(",")[0]
+    day = page.inner_text(".diary-day:has([aria-current]) time")
+    choose_view(page, "Timeline")
+    wait_until_middle(page)
+    assert stage(page)[0].split()[1] == day and stage(page)[1] == kept
+
+    page.click(".diary-date button")
+    assert page.inner_text(".diary-day:has([aria-current]) time") == day
+    page.locator(".diary-day", has=page.get_by_text("10", exact=True)).get_by_role("button").first.click()
+    wait_until_middle(page)
+    assert stage(page)[0].split()[1] == "10"
+    assert page.locator(".diary-calendar").is_hidden()
+
+
+def test_view_is_a_step_in_the_browser_history(page):
+    page.goto(f"{page.base}/history")
+    answer_with(page, MOVIES, many_entries(200))
+    steps = page.evaluate("history.length")
+    page.keyboard.press("ArrowLeft")
+    first = stage(page)
+    choose_view(page, "Calendar")
+    page.get_by_role("button", name="Previous month").click()
+    page.get_by_role("button", name="Previous month").click()
+    assert month_shown(page) == "April 2026"
+    assert page.evaluate("history.length") == steps + 1
+    wait_until(page, "location.search.includes('2026-04-30')")
+    page.reload(wait_until="networkidle")
+    assert month_shown(page) == "April 2026" and page.locator(".diary-stage").is_hidden()
+    assert page.get_by_role("button", name="Calendar", exact=True).get_attribute("aria-pressed") == "true"
+    choose_view(page, "Calendar")  # it is there already
+    assert page.evaluate("history.length") == steps + 1
+    page.go_back()
+    page.locator(".diary-stage").wait_for()
+    assert stage(page) == first
+    wait_until_middle(page)
+    page.go_forward()
+    page.locator(".diary-calendar").wait_for()
+    assert month_shown(page) == "April 2026"
+    page.go_back()
+    page.locator(".diary-stage").wait_for()
+    page.go_back()
+    page.wait_for_url("**/history")
+
+
+def flights(page) -> dict[str, list[float]]:
+    """The pictures that are flying at this moment, with their widths at the start and the end."""
+    return page.evaluate("""() => Object.fromEntries(document.getAnimations().filter(a => a.effect.pseudoElement?.startsWith('::view-transition-group(diary-')).map(a => {
+        const timing = a.effect.getComputedTiming(), widths = [0, timing.duration - 0.01].map(time => { a.pause(); a.currentTime = time; return parseFloat(getComputedStyle(document.documentElement, a.effect.pseudoElement).width); });
+        a.play();
+        return [a.effect.pseudoElement, widths];
+    }))""")
+
+
+def test_posters_fly_between_the_views(page):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    answer_with(page, MOVIES, many_entries(200))
+    page.keyboard.press("ArrowLeft")
+    wait_until_middle(page)
+    large = page.locator(".diary-stage .diary-poster").bounding_box()["width"]
+    page.click(".diary-date button")
+    wait_until(page, "document.getAnimations().some(a => a.effect.pseudoElement?.includes('group(diary-'))")
+    there = flights(page)
+    small = page.locator(".diary-day [aria-current] .diary-poster").bounding_box()["width"]
+    assert [pytest.approx(large, abs=2), pytest.approx(small, abs=2)] in there.values()  # that of the entry
+    assert len(there) > 10  # and those of the strip
+    wait_until(page, "!document.getAnimations().some(a => a.effect.pseudoElement)")
+    page.locator(".diary-day [aria-current]").click()
+    wait_until(page, "document.getAnimations().some(a => a.effect.pseudoElement?.includes('group(diary-'))")
+    assert [pytest.approx(small, abs=2), pytest.approx(large, abs=2)] in flights(page).values()
+
+
+@pytest.mark.parametrize("reason", ["unsupported", "reduced motion"])
+def test_view_changes_at_once_without_animation(page, reason):
+    if reason == "unsupported":
+        page.add_init_script("delete Document.prototype.startViewTransition")
+    else:
+        page.emulate_media(reduced_motion="reduce")
+    answer_with(page, MOVIES, many_entries(40))
+    seen = page.evaluate("""() => ['.diary-date button', '.diary-day [aria-current]'].map(way => {
+        document.querySelector(way).click();
+        return [document.querySelector('.diary-calendar').offsetHeight > 0, document.querySelector('.diary-stage').offsetHeight > 0];
+    })""")
+    assert seen == [[True, False], [False, True]]
+
+
+def test_frame_of_the_page_is_the_same_in_every_view(page):
+    for size in ((1440, 900), (1280, 640), (900, 700), (390, 844), (320, 568), (844, 390)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        answer_with(page, MOVIES, many_entries(200))
+        places = []
+        for view in ("Timeline", "Calendar"):
+            choose_view(page, view)
+            page.locator(".diary-stage" if view == "Timeline" else ".diary-calendar").wait_for()
+            places.append(page.evaluate("""() => ['.diary h1', '.diary-controls', '.diary-controls input', '.diary-weeks', '.diary-pointer'].map(part =>
+                JSON.stringify(document.querySelector(part).getBoundingClientRect()))"""))
+            assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+        assert places[0] == places[1]
+        last = page.locator(".diary-day").last.bounding_box()
+        assert last["height"] > 30 and last["y"] + last["height"] <= page.locator(".diary-weeks").bounding_box()["y"]
+
+
+def boxes_of_day(page, day: int) -> tuple[dict, list[dict]]:
+    cell = page.locator(".diary-day").nth(day - 1)
+    return cell.bounding_box(), cell.locator(".diary-poster").evaluate_all("all => all.map(x => x.getBoundingClientRect().toJSON())")
+
+
+@pytest.mark.parametrize("size", [(1920, 1080), (1440, 900), (1280, 640), (900, 1200), (900, 700)])
+def test_posters_are_whole_and_overlap_from_three_on(page, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    answer_with(page, MOVIES, [movie_entry(n % 4, f"2026-03-{day:02}") for day, count in enumerate((1, 2, 3, 4, 12), 1) for n in range(count)])
+    choose_view(page, "Calendar")
+    for day, count in enumerate((1, 2, 3, 4, 12), 1):
+        cell, posters = boxes_of_day(page, day)
+        assert len(posters) == count
+        for poster in posters:
+            assert poster["width"] / poster["height"] == pytest.approx(2 / 3, abs=0.02) and poster["width"] > 25
+            assert poster["left"] >= cell["x"] and poster["right"] <= cell["x"] + cell["width"]
+            assert poster["top"] >= cell["y"] and poster["bottom"] <= cell["y"] + cell["height"]
+        apart = [right["left"] - left["right"] for left, right in zip(posters, posters[1:])]
+        assert all(gap < 0 for gap in apart) if count > 2 else all(gap > 0 for gap in apart)
+
+
+def test_posters_fill_the_day_on_a_phone(phone):
+    answer_with(phone, MOVIES, [movie_entry(0, "2026-03-01"), *(movie_entry(n, "2026-03-02") for n in range(3))])
+    choose_view(phone, "Calendar")
+    for day in (1, 2):
+        cell, posters = boxes_of_day(phone, day)
+        assert sum(poster["width"] for poster in posters) == pytest.approx(cell["width"], abs=4)
+        assert all(poster["height"] == pytest.approx(cell["height"], abs=1) for poster in posters)
+    phone.locator(".diary-day").first.get_by_role("button").tap()
+    phone.locator(".diary-stage").wait_for()
+    assert phone.inner_text(".diary h2") == "Alien"
+
+
+def test_calendar_can_be_used_with_the_keyboard(page):
+    answer_with(page, MOVIES, many_entries(200))
+    page.locator(".diary-date button").focus()
+    page.keyboard.press("Enter")
+    wait_until(page, "document.activeElement.closest('.diary-day')")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    chosen = page.evaluate("document.activeElement.title")
+    assert page.get_attribute(".diary-day [aria-current]", "title") == chosen
+    assert page.locator(".diary-day button[tabindex='0']").count() == 1
+    page.keyboard.press("Enter")
+    page.locator(".diary-stage").wait_for()
+    assert stage(page) == ("Monday, 29 June 2026", chosen.split(",")[0])

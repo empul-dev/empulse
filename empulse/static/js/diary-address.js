@@ -1,37 +1,56 @@
-/* The diary: the entry in the address, as the day and which entry of it, such as 2026-03-01.2 */
+/* The diary: view and entry in the address. The entry is the day and which entry of it, such as 2026-03-01.2 */
 (function() {
-    window.diaryAddress = {
-        // Where the address leads, or to the last entry before it if this one is gone
-        read: function(diary) {
-            var asked = (new URL(location.href).searchParams.get("entry") || "").split("."), day = asked[0], last = diary.length - 1;
-            if (!day) return diary[last];
-            var first = diary.findIndex(function(entry) { return entry.day >= day; });
-            if (first < 0) return diary[last];
-            if (diary[first].day !== day) return diary[Math.max(first - 1, 0)];
-            var position = first;
-            while (position - first + 1 < +asked[1] && diary[position + 1] && diary[position + 1].day === day) position++;
-            return diary[position];
-        },
+    // The entry the address leads to, or the last one before it if this one is gone
+    function readEntry(diary) {
+        var asked = (new URL(location.href).searchParams.get("entry") || "").split("."), day = asked[0], last = diary.length - 1;
+        if (!day) return diary[last];
+        var first = diary.findIndex(function(entry) { return entry.day >= day; });
+        if (first < 0) return diary[last];
+        if (diary[first].day !== day) return diary[Math.max(first - 1, 0)];
+        var position = first;
+        while (position - first + 1 < +asked[1] && diary[position + 1] && diary[position + 1].day === day) position++;
+        return diary[position];
+    }
 
-        follow: function(place) {
-            var writtenAt = 0, writeTimer;
+    window.createDiaryAddress = function(diary) {
+        var writtenAt = 0, writeTimer;
 
-            function url() {
-                var url = new URL(location.href), day = place.entry.day;
-                var ofDay = place.diary.filter(function(entry) { return entry.day === day; });
-                url.searchParams.set("entry", day + "." + (ofDay.indexOf(place.entry) + 1));
-                return url;
-            }
-
-            // Browsers refuse more than about 100 changes in 30 seconds
-            place.onMove(function(how, isOtherEntry) {
-                if (!isOtherEntry) return;
-                clearTimeout(writeTimer);
-                writeTimer = setTimeout(function() {
-                    writtenAt = Date.now();
-                    history.replaceState(history.state, "", url());
-                }, Math.max(0, writtenAt + 400 - Date.now()));
-            });
+        function url(view, entry) {
+            var url = new URL(location.href), ofDay = diary.filter(function(other) { return other.day === entry.day; });
+            url.searchParams.set("entry", entry.day + "." + (ofDay.indexOf(entry) + 1));
+            if (view === "timeline") url.searchParams.delete("view"); else url.searchParams.set("view", view);
+            return url;
         }
+
+        function replace(view, entry) {
+            clearTimeout(writeTimer);
+            writtenAt = Date.now();
+            history.replaceState(history.state, "", url(view, entry));
+        }
+
+        return {
+            entry: function() { return readEntry(diary); },
+            view: function() { return new URL(location.href).searchParams.get("view") === "calendar" ? "calendar" : "timeline"; },
+
+            // Moving along is no step in the browser history. Browsers refuse more than about 100 changes in 30 seconds
+            replaceSoon: function(view, entry) {
+                clearTimeout(writeTimer);
+                writeTimer = setTimeout(replace, Math.max(0, writtenAt + 400 - Date.now()), view, entry);
+            },
+
+            // From one view to another. Back leads to the entry both share
+            step: function(from, to, entry) {
+                replace(from, entry);
+                history.pushState(null, "", url(to, entry));
+            },
+
+            // open() after back and forward. What was about to be written belonged to the page they left
+            onStep: function(open) {
+                window.addEventListener("popstate", function(e) {
+                    clearTimeout(writeTimer);
+                    open(e);
+                });
+            }
+        };
     };
 })();

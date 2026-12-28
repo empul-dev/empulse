@@ -8,6 +8,10 @@
         <h1>Diary</h1>
         <div class="diary-controls">
             <div class="filter-buttons">
+                <button type="button" class="filter-btn active" data-view="timeline" aria-pressed="true">Timeline</button>
+                <button type="button" class="filter-btn" data-view="calendar" aria-pressed="false">Calendar</button>
+            </div>
+            <div class="filter-buttons">
                 <button type="button" class="filter-btn active" data-type="" aria-pressed="true">All</button>
                 <button type="button" class="filter-btn" data-type="Movie" aria-pressed="false">Movies</button>
                 <button type="button" class="filter-btn" data-type="Series" aria-pressed="false">Series</button>
@@ -17,6 +21,16 @@
     </header>
     <div class="diary-stage"></div>
     <div class="diary-strip" tabindex="-1"><div class="diary-reel"><div class="diary-film"></div></div></div>
+    <section class="diary-calendar" aria-label="Calendar" hidden>
+        <header>
+            <h2></h2>
+            <p class="diary-sums"></p>
+            <button type="button" data-step="-1" aria-label="Previous month">‹</button>
+            <button type="button" data-step="1" aria-label="Next month">›</button>
+        </header>
+        <div class="diary-weekdays" aria-hidden="true"></div>
+        <div class="diary-days"></div>
+    </section>
     <div class="diary-weeks" role="slider" tabindex="0" aria-label="Weeks" aria-valuemin="0" aria-valuemax="100">
         <svg preserveAspectRatio="none" aria-hidden="true"><path/></svg>
         <div class="diary-marks" aria-hidden="true"></div>
@@ -31,7 +45,7 @@
 
 {% block scripts %}
 {% if user_id %}
-{% for name in ["parts", "place", "address", "stage", "strip", "weeks"] %}
+{% for name in ["parts", "place", "address", "stage", "strip", "weeks", "calendar", "flight"] %}
 <script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary-' ~ name ~ '.js') }}"></script>
 {% endfor %}
 <script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary.js') }}"></script>

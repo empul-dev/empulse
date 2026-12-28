@@ -40,6 +40,8 @@
                 set(closest(place.entry), "filter");
             },
 
+            goTo: function(entry) { set(closest(entry), "jump"); },
+
             // The position of the closest entry in an earlier (-1) or later (1) month, -1 if there is none
             inOtherMonth: function(step) {
                 var month = monthOf(place.entry);

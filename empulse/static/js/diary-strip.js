@@ -9,8 +9,16 @@
         var middles;  // of the frames, from the middle of the first one. An entry is in the middle when the strip is scrolled by this
         var frames = new Map();
         var target = null;  // where the strip is on its way to, while the stage already shows it
-        var isHeld = false, settleTimer;
+        var isOpen = false, isHeld = false, settleTimer;
         var wheel = null;  // which way it turns and the entry it started from, until the strip rests
+
+        function clear() {
+            frames.forEach(function(made) {
+                diaryParts.cancelImage(made.querySelector("img"));
+                made.remove();
+            });
+            frames.clear();
+        }
 
         function layOut() {
             var x = 0;
@@ -20,8 +28,7 @@
                 return x;
             });
             film.style.width = x + "px";
-            frames.forEach(function(made) { made.remove(); });
-            frames.clear();
+            clear();
         }
 
         function frame(position) {
@@ -98,7 +105,7 @@
         }
 
         strip.addEventListener("scroll", function() {
-            if (place.position === null) return;
+            if (!isOpen || place.position === null) return;
             var position = nearest(strip.scrollLeft);
             if (target === null && position !== place.position) place.moveTo(position, "scroll");
             drawStrip();
@@ -160,14 +167,35 @@
             window.addEventListener("pointercancel", end);
         });
 
-        new ResizeObserver(drawStrip).observe(strip);
+        new ResizeObserver(function() { if (isOpen) drawStrip(); }).observe(strip);
 
         place.onMove(function(how) {
+            if (!isOpen) return;
             if (how === "filter") layOut();
             if (how === "scroll" || place.position === null) return drawStrip();
             scrollToEntry(how === "glide");
         });
-        layOut();
-        scrollToEntry(false);
+
+        return {
+            open: function() {
+                isOpen = true;
+                strip.hidden = false;
+                layOut();
+                if (place.position !== null) scrollToEntry(false);
+            },
+            close: function() {
+                isOpen = isHeld = false;
+                clearTimeout(settleTimer);
+                target = wheel = null;
+                strip.hidden = true;
+                clear();
+            },
+            // Pairs of an entry and its poster. That of the entry it is at belongs to the stage
+            posters: function() {
+                return Array.from(frames).filter(function(pair) { return pair[0] !== place.position; }).map(function(pair) {
+                    return [place.entries[pair[0]], pair[1].querySelector(".diary-poster")];
+                });
+            }
+        };
     };
 })();
