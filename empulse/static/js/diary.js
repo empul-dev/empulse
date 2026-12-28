@@ -1,6 +1,7 @@
 /* The page of the diary, see web/diary.py. The rules about entries are in db/diary.py, when a title is finished in finished.py. */
 (function() {
     var root = document.getElementById("diary"), controls = root.querySelector(".diary-controls"), search = controls.querySelector("input");
+    var SEEN_TRIES = 6;  // of 10 seconds each, see SEEN_WAIT_SECONDS in web/diary.py
     var isFiltered = false;  // since the titles were open
     var weeks = root.querySelector(".diary-weeks");
     var place, address, type = "", restTimer;
@@ -34,7 +35,7 @@
         if (openView !== "titles") isFiltered = true;
         stopWaiting();
         place.filter(matches);
-        if (view === "title") changeView("titles");  // it is about other titles than the open one
+        if (view === "dates") changeView("titles");  // it is about other titles than the open one
     }
 
     function matchAll() {
@@ -55,7 +56,7 @@
     });
 
     function here() {
-        return awaited ? { view: "title", entry: place.entry, seen: { id: awaited } } : { view: view, entry: place.entry, seen: seen };
+        return awaited ? { view: "dates", entry: place.entry, seen: { id: awaited } } : { view: view, entry: place.entry, seen: seen };
     }
 
     // The list stays, which has been shown in the meantime
@@ -71,7 +72,7 @@
     function fly(change, entry, seenBefore) {
         var flying = seenBefore || seen, title = flying ? place.titles.indexOf(flying) : entry.title;
         flyDiaryPosters(function() { change(title); }, function(entry) {
-            if (flying && openView !== "titles" && openView !== "title") return [];
+            if (flying && openView !== "titles" && openView !== "dates") return [];
             return views[openView].flatMap(function(part) { return part.posters(entry, title); });
         }, entry);
     }
@@ -82,12 +83,12 @@
         if (isOther) Object.keys(views).forEach(function(name) {
             if (name !== view) views[name].forEach(function(part) { part.close(); });
         });
-        place.goTo(entry, view === "title" ? (seen ? place.titles.indexOf(seen) : entry.title) : null);
+        place.goTo(entry, view === "dates" ? (seen ? place.titles.indexOf(seen) : entry.title) : null);
         if (!isOther) return;
         openView = view;
         views[view].forEach(function(part) { part.open(isBack ? "back" : isFiltered ? "filtered" : "", title); });
-        if (view === "titles" || view === "title") isFiltered = false;
-        diaryParts.choose(controls.querySelector('[data-view="' + (view === "title" ? "titles" : view) + '"]'));
+        if (view === "titles" || view === "dates") isFiltered = false;
+        diaryParts.choose(controls.querySelector('[data-view="' + (view === "dates" ? "titles" : view) + '"]'));
         if (focused) views[view][0].focus();
     }
 
@@ -104,24 +105,24 @@
 
     // At the entry it is at, or the last one of the title
     function openTitle(number) {
-        if (place.titles[number].isSeen) return changeView("title", place.titles[number]);
+        if (place.titles[number].isSeen) return changeView("dates", place.titles[number]);
         var entry = place.entry.title === number ? place.entry : place.entriesOf(number).at(-1);
         place.moveTo(place.entries.indexOf(entry), "jump");
-        changeView("title");
+        changeView("dates");
     }
 
     function readAddress() {
         var id = address.seenId();
         view = address.view();
-        seen = view === "title" && id && place.titles.find(function(title) { return title.isSeen && title.id === id; }) || null;
-        awaited = view === "title" && !seen && id || null;
+        seen = view === "dates" && id && place.titles.find(function(title) { return title.isSeen && title.id === id; }) || null;
+        awaited = view === "dates" && !seen && id || null;
         if (awaited) view = "titles";
     }
 
     // What the address leads to
     function showAsked(entry, title) {
         showView(entry, title, true);
-        if (view === "title" && !matches(place.title())) matchAll();  // once the list is closed, which has other cards then
+        if (view === "dates" && !matches(place.title())) matchAll();  // once the list is closed, which has other cards then
     }
 
     function followHistory(e) {
@@ -136,21 +137,30 @@
         else fly(change, entry, seenBefore);
     }
 
-    // Loaded after the diary, which does not wait for Emby
-    function loadSeen() {
+    // Loaded after the diary, which does not wait for Emby. Calls add(titles, isLast) again while a server is late, about a minute long
+    function loadSeen(add, tries, known) {
         return fetch(diaryUrl + "/seen").then(function(answer) { return answer.ok ? answer.json() : { titles: [] }; }).catch(function() {
             return { titles: [] };
-        }).then(function(answer) { return answer.titles; });
+        }).then(function(answer) {
+            var isLast = !answer.is_late || tries === 1;
+            // Not by the ID: with the answer of another server, that can be the one the title has there
+            var added = answer.titles.filter(function(title) { return !known.has(nameOf(title)); });
+            added.forEach(function(title) { known.add(nameOf(title)); });
+            add(added, isLast);
+            if (!isLast) loadSeen(add, tries - 1, known);
+        });
     }
 
-    function addSeen(titles) {
+    function nameOf(title) { return JSON.stringify([title.type, title.name, title.year]); }
+
+    function addSeen(titles, isLast) {
         place.addSeen(titles, matches);
         titlesPart.showAdded();
         if (!awaited) return;
         seen = titles.find(function(title) { return title.id === awaited; }) || null;
-        if (!seen) return stopWaiting();  // it is gone, or in the diary by now
+        if (!seen) return isLast && stopWaiting();  // it is gone, or in the diary by now
         awaited = null;
-        view = "title";
+        view = "dates";
         fly(function(title) { showAsked(place.entry, title); }, place.entry, null);
     }
 
@@ -180,7 +190,7 @@
             timeline: [createDiaryStage(root, place, function() { changeView("calendar"); }, openTitle), createDiaryStrip(root, place)],
             calendar: [createDiaryCalendar(root, place, function() { changeView("timeline"); })],
             titles: [titlesPart],
-            title: [createDiaryTitle(root, place, light, function() { changeView("titles"); }, function() { changeView("timeline"); })]
+            dates: [createDiaryDates(root, place, light, function() { changeView("titles"); }, function() { changeView("timeline"); })]
         };
         place.onMove(function(how, isOtherEntry) {
             if (isOtherEntry) address.replaceSoon(here());
@@ -199,15 +209,15 @@
     }).then(function(answer) {
         if (answer.entries.length) {
             open(answer);
-            loadSeen().then(addSeen);
+            loadSeen(addSeen, SEEN_TRIES, new Set());
             return;
         }
         say(diaryParts.NOTHING_WATCHED);
-        loadSeen().then(function(titles) {
-            if (!titles.length) return;
-            open(answer);
-            addSeen(titles);
-        });
+        loadSeen(function(titles, isLast) {
+            if (!place && !titles.length) return;
+            if (!place) open(answer);
+            addSeen(titles, isLast);
+        }, SEEN_TRIES, new Set());
     }).catch(function(error) {
         say("The diary could not be loaded.");
         console.error("Diary:", error);

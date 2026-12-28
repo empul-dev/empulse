@@ -1,12 +1,13 @@
 import json
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from empulse.activity.session_state import SessionStateTracker, set_history_id
 from empulse.emby.models import EmbySessionInfo
 from empulse.db import history as history_db, users as users_db
+from empulse.finished import WATCHED_PERCENT
 from empulse.stream_kind import stream_kind
 
 logger = logging.getLogger("empulse.processor")
@@ -16,7 +17,6 @@ logger = logging.getLogger("empulse.processor")
 # TvChannel; ignore them entirely so they never reach history.
 LIVE_TV_ITEM_TYPES = {"TvChannel", "LiveTvChannel", "Program", "Recording"}
 
-WATCHED_PERCENT = 80
 MAX_RUNTIMES = 1.5  # longest play time of one play
 
 
@@ -38,6 +38,10 @@ def _use_last_transcoding(session: dict) -> None:
             if "subtitle" in now:
                 then["subtitle"] = now["subtitle"]
             session["stream_info"] = json.dumps(then)
+
+
+def _time_between(earlier: str, later: str) -> timedelta:
+    return datetime.fromisoformat(later) - datetime.fromisoformat(earlier)
 
 
 def _is_other_conversion(method: str | None, earlier: str | None) -> bool:
@@ -378,6 +382,10 @@ class ActivityProcessor:
                     f"{session.get('item_name')}"
                 )
                 existing = None
+
+        # Otherwise the credits on the next evening would move a play to that evening, although it was over before
+        if existing and existing["watched"] and _time_between(existing["stopped_at"], session["started_at"]) >= history_db.LONG_BREAK:
+            existing = None
 
         if existing:
             history_id = existing["id"]

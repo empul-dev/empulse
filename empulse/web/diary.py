@@ -37,7 +37,7 @@ async def own_diary_page(request: Request):
     """The local admin has none, and chooses among those of all others."""
     if request.state.user.user_id != LOCAL_ADMIN:
         return _page(request, request.state.user.user_id)
-    persons = await diary_db.get_persons_with_diary(get_db(), _running_plays(request))
+    persons = await diary_db.get_persons_with_diary(get_db(), tuple(sorted(_running_plays(request))))
     return templates.TemplateResponse(request, "diaries.html", {"active": "diary", "persons": persons})
 
 
@@ -80,8 +80,9 @@ async def _running_plays_of(request: Request, user_id: str) -> set[int]:
     return _running_plays(request, await persons_db.get_user_ids(get_db(), user_id))
 
 
-async def _marked_as_played(request: Request, user_id: str) -> list[EmbyUsedItem]:
-    """The movies this user has seen according to Emby, and one episode of each series. Empty if Emby does not answer."""
+async def _marked_as_played(request: Request, user_id: str) -> list[EmbyUsedItem] | None:
+    """The movies this user has seen according to Emby, and one episode of each series. Empty if Emby does not answer,
+    None if it takes long and still can."""
     client = client_for(request, user_id)
     if not client:
         return []
@@ -94,6 +95,8 @@ async def _marked_as_played(request: Request, user_id: str) -> list[EmbyUsedItem
         # After that, the answer is still waited for and kept, so that it is there the next time
         async with asyncio.timeout(SEEN_WAIT_SECONDS):
             return await emby_cache.remember_for(client, ("seen", user_id), SEEN_SECONDS, load)
+    except TimeoutError:
+        return None
     except Exception as error:
         logger.warning("Seen according to Emby is left out: %s", type(error).__name__)
         return []
@@ -101,12 +104,13 @@ async def _marked_as_played(request: Request, user_id: str) -> list[EmbyUsedItem
 
 @router.get("/api/users/{user_id}/diary/seen")
 async def seen_according_to_emby(request: Request, user_id: str, scope: PlayScope = Depends(get_full_scope)):
-    """Apart from the diary, which does not wait for Emby."""
+    """Apart from the diary, which does not wait for Emby. "is_late" if a server may have more titles soon."""
     if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     person = await persons_db.get_person_scope(get_db(), user_id)
     # Not those who are gone, because their server is closed to this person
     answers = await asyncio.gather(*(_marked_as_played(request, own_id) for own_id in person.present_ids))
-    items = [item for answer in answers for item in answer]
+    items = [item for answer in answers for item in answer or []]
     running = await _running_plays_of(request, user_id)
-    return JSONResponse({"titles": await diary_db.get_seen_according_to_emby(get_db(), scope, user_id, items, running)})
+    titles = await diary_db.get_seen_according_to_emby(get_db(), scope, user_id, items, running)
+    return JSONResponse({"titles": titles, "is_late": None in answers})

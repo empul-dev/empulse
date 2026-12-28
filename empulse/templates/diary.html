@@ -53,7 +53,7 @@
 {% endblock %}
 
 {% block scripts %}
-{% for name in ["parts", "place", "address", "stage", "strip", "weeks", "calendar", "titles", "title", "flight"] %}
+{% for name in ["parts", "place", "address", "stage", "strip", "weeks", "calendar", "titles", "dates", "flight"] %}
 <script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary-' ~ name ~ '.js') }}"></script>
 {% endfor %}
 <script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary.js') }}"></script>

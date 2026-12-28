@@ -120,7 +120,7 @@ _Avoid_: user filter (a choice of admins in the history, which can only narrow t
 ## Diary
 
 **Diary**:
-What one person watched and when: movies and series, no music, by the local day on which they started. A play that was continued after a break of hours, such as on the next evening, is a single one and belongs to the day of its last sitting. It holds the plays Empulse recorded or imported, also of titles that are no longer in Emby. It ignores the chosen server and leaves out what is still playing.
+What one person watched and when: movies and series, no music, by the local day on which they started. A play that was continued after a break of hours, such as on the next evening, is a single one and belongs to the day of its last sitting. But once it got to 80 %, it stays on that day, also if the credits follow after such a break. It holds the plays Empulse recorded or imported, also of titles that are no longer in Emby. It ignores the chosen server and leaves out what is still playing.
 _Avoid_: history (every single play, with device and stream), watched list (it has unfinished titles too)
 
 **Diary entry**:

@@ -1,6 +1,7 @@
 """The diary over HTTP: what counts as an entry, and whose it is."""
 
 import asyncio
+import json
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -137,6 +138,29 @@ async def test_a_long_pause_is_a_break_too(lisa):
     assert await days_and_times(lisa) == [("2026-03-02", "21:00", True)]
 
 
+def pauses(*times):
+    """The pauses of a play, each with its start, its end and the minute it was at."""
+    return json.dumps([{"start": f"{began}:00+00:00", "end": f"{ended}:00+00:00", "position_ticks": minute * 600_000_000}
+                       for began, ended, minute in times])
+
+
+@pytest.mark.parametrize("until, minutes, events, entry", [
+    # Left paused until the next morning: during the credits, in the middle, and after a break for dinner
+    ("2026-03-02T08:50", 110, [("2026-03-01T21:50", "2026-03-02T08:50", 110)], ("2026-03-01", "20:00", False)),
+    ("2026-03-02T08:50", 50, [("2026-03-01T20:50", "2026-03-02T08:50", 50)], ("2026-03-01", "20:00", False)),
+    ("2026-03-02T00:50", 110, [("2026-03-01T20:30", "2026-03-01T22:30", 30), ("2026-03-01T23:50", "2026-03-02T00:50", 110)],
+     ("2026-03-01", "20:00", False)),
+    # The credits followed the next evening, or the second half did
+    ("2026-03-02T20:10", 120, [("2026-03-01T21:50", "2026-03-02T20:00", 110)], ("2026-03-01", "20:00", False)),
+    ("2026-03-02T21:00", 120, [("2026-03-01T21:00", "2026-03-02T20:00", 60)], ("2026-03-02", "21:00", True)),
+    # Continued the next evening, and then left paused
+    ("2026-03-03T08:00", 120, [("2026-03-02T21:00", "2026-03-03T08:00", 119)], ("2026-03-02", "21:00", True)),
+])
+async def test_a_pause_after_the_end_does_not_move_a_movie(lisa, until, minutes, events, entry):
+    await continued(lisa, "2026-03-01T20:00", until, minutes, pause_events=pauses(*events))
+    assert await days_and_times(lisa) == [entry]
+
+
 async def test_continued_plays_are_in_the_order_of_their_last_evening(lisa):
     await continued(lisa, "2026-03-01T20:00", "2026-03-02T23:00")
     await play(lisa, "2026-03-01T22:00", item="dune", name="Dune")
@@ -152,7 +176,12 @@ async def test_episodes_are_in_the_order_they_were_watched_that_day(lisa):
     assert (entry["time"], entry["time_is_end"]) == ("18:00", False)
 
 
-async def test_the_recorder_and_the_diary_agree_on_the_second_evening(lisa, sample_emby_session_data):
+@pytest.mark.parametrize("stopped_at, hours, evening, plays", [
+    (60, 22, "second", 1),
+    (110, 22, "first", 2),  # only the credits were left
+    (110, 3, "first", 1),
+])
+async def test_the_recorder_and_the_diary_agree_on_the_evening(lisa, sample_emby_session_data, stopped_at, hours, evening, plays):
     db, tracker, minute = lisa._test_db, SessionStateTracker(), 600_000_000
     processor = ActivityProcessor(tracker, lambda: db)
     session = sample_emby_session_data
@@ -163,16 +192,19 @@ async def test_the_recorder_and_the_diary_agree_on_the_second_evening(lisa, samp
         session["PlayState"]["PositionTicks"] = position * minute
         await processor.process_sessions([EmbySessionInfo(**session)])
 
-    await watch_until(60)
+    await watch_until(stopped_at)
     await processor.process_sessions([])
     now = datetime.now(timezone.utc)
-    await db.execute("UPDATE history SET started_at = ?, stopped_at = ?, duration_seconds = 3600",
-                     [(now - timedelta(hours=23)).isoformat(), (now - timedelta(hours=22)).isoformat()])
-    await watch_until(60)
+    await db.execute("UPDATE history SET started_at = ?, stopped_at = ?, duration_seconds = ?",
+                     [(now - timedelta(hours=hours + 1)).isoformat(), (now - timedelta(hours=hours)).isoformat(), stopped_at * 60])
+    await watch_until(stopped_at)
     await watch_until(119)
     await processor.process_sessions([])
     [entry] = (await diary(lisa))["entries"]
-    assert (entry["day"], entry["finished"], entry["time_is_end"]) == ((now - timedelta(hours=1)).date().isoformat(), True, True)
+    is_second = evening == "second"
+    day = (now - timedelta(hours=1 if is_second else hours + 1)).date().isoformat()
+    assert (entry["day"], entry["finished"], entry["time_is_end"]) == (day, True, is_second)
+    assert (await db.execute_fetchall("SELECT COUNT(*) FROM history"))[0][0] == plays
 
 
 async def test_skipping_to_the_end_later_is_marked_too(lisa):
@@ -357,14 +389,18 @@ async def test_the_local_admin_chooses_among_everyone_with_a_diary(client):  # n
     await play(client, "2026-03-02T20:00", user="ben")
     await play(client, "2026-03-01T20:00", user="lisa", watched=0)
     await play(client, "2026-03-01T20:00", 6, item="short", of=7, user="zoe")
+    # Short plays that finish a title only together
+    await add_user(client, "eva", "Eva")
+    await play(client, "2026-03-01T20:00", 5, item="short", of=9, watched=0, user="eva")
+    await play(client, "2026-03-01T21:00", 4, item="short", of=9, user="eva")
     # Neither a wrong click nor its end nor music makes a diary
     await play(client, "2026-03-01T20:00", 3, watched=0, user="tom")
     await play(client, "2026-03-02T20:00", 3, user="tom")
     await play(client, "2026-03-01T20:00", item_type="Audio", user="mia")
     page = (await client.get("/diary")).text
-    assert CHOICE.findall(page) == ["ben", "lisa", "zoe"]
+    assert CHOICE.findall(page) == ["ben", "eva", "lisa", "zoe"]
     assert all(name in page for name in ("Ben", "lisa", "Zoe"))
-    for user_id in ("ben", "lisa", "zoe"):
+    for user_id in ("ben", "eva", "lisa", "zoe"):
         assert (await diary(client, user_id))["entries"]
 
 
@@ -572,7 +608,8 @@ async def test_the_diary_is_there_while_every_emby_is_down(embys, two):  # noqa:
     async with two() as (_, ben):
         await add_play("s2-43", "s2-ben", 1)
         embys["North"].is_down = embys["South"].is_down = True
-        assert await seen(ben, "s2-ben") == []
+        # Not late, or the page would ask again and again
+        assert (await ben.get("/api/users/s2-ben/diary/seen")).json() == {"titles": [], "is_late": False}
         assert len(await entries_of(ben, "s2-ben")) == 1
 
 
@@ -593,6 +630,7 @@ async def test_a_slow_emby_holds_nothing_up(embys, two, monkeypatch):  # noqa: F
         monkeypatch.setattr(north, "get_items_marked_as_played", slowly)
         monkeypatch.setattr(diary_web, "SEEN_WAIT_SECONDS", 0.05)
         assert await seen(ben, "s2-ben") == [("s2-50", "Only South", "Movie")]
+        assert (await ben.get("/api/users/s2-ben/diary/seen")).json()["is_late"]
         assert len(await entries_of(ben, "s2-ben")) == 1
         # The late answer is there for the next time
         answers.set()
@@ -600,6 +638,7 @@ async def test_a_slow_emby_holds_nothing_up(embys, two, monkeypatch):  # noqa: F
         async def both_are_there():
             return len(await seen(ben, "s2-ben")) == 2
         await until(both_are_there)
+        assert not (await ben.get("/api/users/s2-ben/diary/seen")).json()["is_late"]
 
 
 async def test_the_answer_of_emby_is_kept_for_a_short_time(embys, two):  # noqa: F811

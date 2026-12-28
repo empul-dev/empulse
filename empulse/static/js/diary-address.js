@@ -29,7 +29,7 @@
         function url(at) {
             var entry = at.entry, address = new URL(location.href), ofDay = diary.filter(function(other) { return other.day === entry.day; });
             set(address, "entry", entry.day && entry.day + "." + (ofDay.indexOf(entry) + 1));
-            set(address, "title", at.view === "title" && !at.seen && titles[entry.title].name);
+            set(address, "title", at.view === "dates" && !at.seen && titles[entry.title].name);
             set(address, "seen", at.seen && at.seen.id);
             set(address, "view", at.view !== firstView && at.view);
             return address;
@@ -52,8 +52,8 @@
             seenId: seenId,
             view: function() {
                 var asked = new URL(location.href).searchParams.get("view");
-                if (asked === "title" && !diary.length && !seenId()) return firstView;  // that title had entries
-                return ["timeline", "calendar", "titles", "title"].includes(asked) ? asked : firstView;
+                if (asked === "dates" && !diary.length && !seenId()) return firstView;  // that title had entries
+                return ["timeline", "calendar", "titles", "dates"].includes(asked) ? asked : firstView;
             },
 
             // Moving along is no step in the browser history. Browsers refuse more than about 100 changes in 30 seconds

@@ -2,6 +2,9 @@
 
 from collections.abc import Hashable
 
+# How far a play has to get to count as watched
+WATCHED_PERCENT = 80
+
 
 class Finished:
     """Told all plays of a person in the order of their start, it says which of them finished the title."""

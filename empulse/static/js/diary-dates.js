@@ -9,7 +9,7 @@
     }
 
     // openTitles() is called to go back to all of them, openTimeline() once a date has been chosen
-    window.createDiaryTitle = function(root, place, light, openTitles, openTimeline) {
+    window.createDiaryDates = function(root, place, light, openTitles, openTimeline) {
         var stage = root.querySelector(".diary-title"), poster = diaryParts.largePoster();
         var isOpen = false, dates;
         var rows = new Map();  // by the position of their entry. An entry of a series has one for each episode

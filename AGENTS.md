@@ -25,7 +25,7 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 - `GLOSSARY.md` defines the terms, `docs/adr/` the decisions behind the data model.
 - After changing queries, caching or middleware, compare with `origin/main` under load: `tools/bench/README.md`. Pass the changed endpoints. The test suite has missed a deadlock that this found.
 - After changing how a page looks, look at it with `tools/screenshots/look.py`: it starts a demo and takes pictures in both themes, on desktop and phone.
-- After changing scripts or filters of a page, run `tests/test_browser.py` with Playwright (command in the file). `make test` skips it.
+- After changing scripts or filters of a page, run `tests/test_browser.py` and `tests/test_browser_diary.py` with Playwright (command in the first). `make test` skips it.
 - To publish a version, follow `docs/releasing.md`.
 
 ## Architecture

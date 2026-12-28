@@ -69,7 +69,7 @@ jobs:
         run: uv run --locked --extra dev --with playwright==1.60.0 playwright install --with-deps chromium
 
       - name: Run the browser tests
-        run: uv run --locked --extra dev --with playwright==1.60.0 pytest tests/test_browser.py -q
+        run: uv run --locked --extra dev --with playwright==1.60.0 pytest tests/test_browser.py tests/test_browser_diary.py -q
 
   # The release workflow only builds on tags, so build and start the image here first.
   docker:

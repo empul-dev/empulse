@@ -1,24 +1,25 @@
 """The diary: what one person watched and when. See GLOSSARY.md for diary, diary entry and finished."""
 
-from collections.abc import Collection, Container, Iterable, Iterator
+import json
+from collections.abc import Container, Iterable, Iterator
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
 import aiosqlite
 
 from empulse.database import MIN_PLAY_SECONDS, NAMED_PLAYS
+from empulse.db.cached import cached
+from empulse.db.history import LONG_BREAK
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
 from empulse.db.series import CurrentSeries, get_current_ids
 from empulse.db.users import get_all_users
 from empulse.emby.models import EmbyUsedItem
-from empulse.finished import Finished
+from empulse.finished import WATCHED_PERCENT, Finished
 from empulse.period import _local, _zone
 from empulse.play_scope import EVERYONE, PlayScope
 
 
-# Between start and end without playback, paused or not. More than an evening has for dinner, less than a night
-BREAK = timedelta(hours=4)
 # How long after a title was finished its rest can follow. Later on, playing its end means that someone skipped there
 REST_FOLLOWS = timedelta(days=7)
 
@@ -28,6 +29,23 @@ class TitleKey(NamedTuple):
 
     type: str  # Movie, Series, or Episode for one that was played without a series
     key: str  # the movie key, the current name of the series or the item ID
+
+
+class ShownPlay(NamedTuple):
+    """A play that is in the diary."""
+
+    play: aiosqlite.Row
+    title_key: TitleKey
+    part: object  # what identifies the episode in a series, see _title_and_part()
+    done: bool  # whether it finished that
+
+
+class Sitting(NamedTuple):
+    """When a play is shown."""
+
+    begin: datetime  # in the display timezone
+    time: str
+    time_is_end: bool  # whether the time is the end, because the begin is not known
 
 
 async def get_diary(
@@ -43,7 +61,8 @@ async def get_diary(
     titles: dict[TitleKey, dict] = {}
     entries: dict[tuple[str, TitleKey], dict] = {}
     for play, title_key, part, done in _shown(await _get_plays(db, user_id, ", link_id"), running):
-        begin, shown_time, time_is_end = _sitting(play, tz)
+        sitting = _sitting(play, tz)
+        begin = sitting.begin
         # The credits on the next evening run to the end, but were not stopped anywhere
         before = finished_at.get((title_key, part))
         is_rest = bool(play["watched"] and before and begin - before < REST_FOLLOWS)
@@ -56,9 +75,9 @@ async def get_diary(
         })
         entry["seconds"] += play["seconds"]
         entry["last_begin"] = max(entry["last_begin"], begin)
-        shown = entry["parts"].setdefault(part, {"begin": begin, "time": shown_time, "time_is_end": time_is_end})
-        if begin < shown["begin"]:
-            shown.update(begin=begin, time=shown_time, time_is_end=time_is_end)
+        shown = entry["parts"].setdefault(part, {"sitting": sitting})
+        if begin < shown["sitting"].begin:
+            shown["sitting"] = sitting
         _add_to_part(shown, play, done, was_stopped=not done and not is_rest)
 
     movies = [{"title_key": key, **title["play"]} for key, title in titles.items() if key.type == "Movie"]
@@ -80,19 +99,18 @@ async def get_diary(
     }
 
 
-async def get_persons_with_diary(db: aiosqlite.Connection, running: Collection[int] = ()) -> list[dict]:
-    """For admins only. Everyone whose diary has an entry, by name and as in get_all_users(). *running* is that of get_diary().
-
-    Asks only whether a single play makes an entry, so it misses someone who has never played more than a
-    title shorter than 10 minutes, and that in several parts."""
-    # A watched play finishes its title if it was at least half as long as that, see finished.py
+@cached
+async def get_persons_with_diary(db: aiosqlite.Connection, running: tuple[int, ...] = ()) -> list[dict]:
+    """For admins only. Everyone whose diary has an entry, by name and as in get_all_users(). *running* is that of get_diary()."""
     rows = await db.execute_fetchall(
-        f"""SELECT DISTINCT COALESCE(person_id, user_id) FROM history
+        f"""SELECT COALESCE(person_id, user_id), MAX(duration_seconds) >= ? AS has_entry FROM history
             WHERE item_type IN ('Movie', 'Episode') AND id NOT IN ({", ".join("?" * len(running))})
-                AND (duration_seconds >= ? OR watched AND duration_seconds >= COALESCE(runtime_ticks, 0) / 10000000.0 / 2)""",
-        [*running, MIN_PLAY_SECONDS],
+            GROUP BY 1 HAVING has_entry OR MAX(watched)""",
+        [MIN_PLAY_SECONDS, *running],
     )
-    with_diary = {person_id for person_id, in rows}
+    # Few have only short plays. Whether these finished a title depends on all of them
+    with_diary = {person_id for person_id, has_entry in rows
+                  if has_entry or any(_shown(await _get_plays(db, person_id), running))}
     return [person for person in await get_all_users(db, EVERYONE, "user", "asc") if person["emby_user_id"] in with_diary]
 
 
@@ -102,7 +120,7 @@ async def get_seen_according_to_emby(
     """The titles that are not in the diary of this person, by name. *items* are what Emby has marked as played for them.
 
     *scope* and *running* are those of get_diary()."""
-    in_diary = {title_key for _, title_key, *_ in _shown(await _get_plays(db, user_id), running)}
+    in_diary = {shown.title_key for shown in _shown(await _get_plays(db, user_id), running)}
     movie_keys = dict(await db.execute_fetchall("SELECT item_id, movie_key FROM movie_identity WHERE current = 1"))
     found: dict[TitleKey, dict] = {}
     for item in items:
@@ -123,7 +141,7 @@ async def _get_plays(db: aiosqlite.Connection, user_id: str, more_columns: str =
     person_scope = await get_person_scope(db, user_id)
     return await db.execute_fetchall(
         f"""SELECT id, item_type, movie_key, item_id AS played_id, item_name, year, NULLIF(series_name, '') AS series_name,
-                   NULLIF(series_id, '') AS series_id, season_number, episode_number, started_at, stopped_at,
+                   NULLIF(series_id, '') AS series_id, season_number, episode_number, started_at, stopped_at, pause_events,
                    COALESCE(duration_seconds, 0) AS seconds, watched, percent_complete,
                    COALESCE(runtime_ticks, 0) / 10000000 AS runtime{more_columns}
             FROM ({NAMED_PLAYS}) WHERE item_type IN ('Movie', 'Episode'){person_scope.sql} ORDER BY started_at, id""",
@@ -131,8 +149,7 @@ async def _get_plays(db: aiosqlite.Connection, user_id: str, more_columns: str =
     )
 
 
-def _shown(plays: list[aiosqlite.Row], running: Container[int]) -> Iterator[tuple[aiosqlite.Row, TitleKey, object, bool]]:
-    """The plays that are in the diary, each with its title, its part of it and whether it finished that."""
+def _shown(plays: list[aiosqlite.Row], running: Container[int]) -> Iterator[ShownPlay]:
     finished = Finished()
     for play in plays:
         if play["id"] in running:
@@ -140,21 +157,31 @@ def _shown(plays: list[aiosqlite.Row], running: Container[int]) -> Iterator[tupl
         title_key, part = _title_and_part(play)
         done = finished.add((title_key, part), play["seconds"], bool(play["watched"]), play["runtime"])
         if done or play["seconds"] >= MIN_PLAY_SECONDS:
-            yield play, title_key, part, done
+            yield ShownPlay(play, title_key, part, done)
 
 
-def _sitting(play: aiosqlite.Row, tz: str) -> tuple[datetime, str, bool]:
-    """When the play began, in *tz*, the time to show for it, and whether that is the end instead.
-
-    A play that was continued within a day is a single row of the history, with the first start. After a break
+def _sitting(play: aiosqlite.Row, tz: str) -> Sitting:
+    """A play that was continued within a day is a single row of the history, with the first start. After a break
     it belongs to the last sitting, of which only the end is known, and that it was no longer than the whole play."""
     start, end = _local(play["started_at"], "UTC"), _local(play["stopped_at"], "UTC")
     played = timedelta(seconds=play["seconds"])
     zone = _zone(tz)
-    if end and end - start - played >= BREAK:
-        return (end - played).astimezone(zone), end.astimezone(zone).strftime("%H:%M"), True
+    if end and end - start - played >= LONG_BREAK:
+        end = _end_of_watching(play, end)
+    if end and end - start - played >= LONG_BREAK:
+        return Sitting((end - played).astimezone(zone), end.astimezone(zone).strftime("%H:%M"), True)
     start = start.astimezone(zone)
-    return start, start.strftime("%H:%M"), False
+    return Sitting(start, start.strftime("%H:%M"), False)
+
+
+def _end_of_watching(play: aiosqlite.Row, end: datetime) -> datetime:
+    """Before a pause that lasted until *end*, or a long one after the title was watched, such as during the credits."""
+    for pause in json.loads(play["pause_events"] or "[]"):
+        began, ended = _local(pause["start"], "UTC"), _local(pause["end"], "UTC")
+        is_watched = play["runtime"] and pause["position_ticks"] / 10_000_000 >= play["runtime"] * WATCHED_PERCENT / 100
+        if ended >= end or (is_watched and ended - began >= LONG_BREAK):
+            return began
+    return end
 
 
 def _title_and_part(play: aiosqlite.Row) -> tuple[TitleKey, object]:
@@ -190,11 +217,11 @@ def _add_to_part(part: dict, play: aiosqlite.Row, done: bool, was_stopped: bool)
 def _entry(entry: dict, position: int) -> dict:
     parts = [
         {
-            "season": part["season"], "number": part["number"], "name": part["name"], "time": part["time"],
-            "time_is_end": part["time_is_end"], "finished": part["finished"],
+            "season": part["season"], "number": part["number"], "name": part["name"], "time": part["sitting"].time,
+            "time_is_end": part["sitting"].time_is_end, "finished": part["finished"],
             "stopped_at": part["percent"] if part["was_stopped"] else None,
         }
-        for part in sorted(entry["parts"].values(), key=lambda part: part["begin"])
+        for part in sorted(entry["parts"].values(), key=lambda part: part["sitting"].begin)
     ]
     is_series = entry["title_key"].type == "Series"
     return {

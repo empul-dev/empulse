@@ -9,6 +9,8 @@ from empulse.stream_kind import cost_sql, stream_kind as kind_of
 
 # Playback of the same item by the same user is one play while the breaks are shorter
 SAME_PLAY = timedelta(hours=24)
+# Without playback, paused or not. More than an evening has for dinner, less than a night
+LONG_BREAK = timedelta(hours=4)
 # Neither Empulse nor Playback Reporting is older. An earlier date comes from a clock that was wrong.
 FIRST_YEAR = 2018
 # Condition for the plays Empulse recorded itself, at a possible time. They set the import boundary.
