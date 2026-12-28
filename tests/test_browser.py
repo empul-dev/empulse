@@ -895,8 +895,8 @@ def test_titles_are_cards_with_last_date_number_and_hours(page):
     answer_with(page, *titles_of_every_kind())
     choose_view(page, "Titles")
     assert cards(page) == [
-        ["Pilot", "4 Apr 2026", "Watched once · 25 min"], ["alien", "3 Apr 2026", "Stopped at 40% · 1 h 40 min"],
-        ["Dark", "S1 Part None · 2 Apr 2026", "Not finished · 40 min"], ["Brazil", "21 Mar 2026", "Watched twice · 3 h 20 min"],
+        ["Pilot", "4 Apr 2026", "Finished once · 25 min"], ["alien", "3 Apr 2026", "Stopped at 40% · 1 h 40 min"],
+        ["Dark", "S1 Part None · 2 Apr 2026", "Not finished · 40 min"], ["Brazil", "21 Mar 2026", "Finished twice · 3 h 20 min"],
         ["Lost", "S2 E1 · 20 Mar 2026", "3 episodes · 2 h 40 min"]]
     assert page.inner_text(".diary-titles h2") == "5 titles"
     assert page.inner_text(".diary-titles .diary-sums") == "2 movies · 4 episodes · 9 h"
@@ -1003,7 +1003,7 @@ def test_open_movie_shows_every_time_it_was_watched(page):
     titles, entries = titles_of_every_kind()
     answer_with(page, titles, [*entries, movie_entry(1, "2026-05-01") | UNFINISHED])
     open_title(page, "Brazil")
-    assert "1990 · Watched twice · 5 h" in page.inner_text(".diary-title .diary-text")
+    assert "1990 · Finished twice · 5 h" in page.inner_text(".diary-title .diary-text")
     assert dates(page) == ["May 2026", "Fri 1 | 1 h 40 min · Stopped at 40% | 20:15", "March 2026", "Sat 21 | 1 h 40 min | 20:15", "January 2026", "Thu 1 | 1 h 40 min | 20:15"]
 
 
@@ -1155,7 +1155,7 @@ def test_poster_flies_between_card_and_stage(page):
 
 
 def test_title_has_the_same_stage_as_the_timeline(page):
-    for size in ((1440, 900), (1280, 640), (900, 700), (390, 844), (320, 568), (844, 390)):
+    for size in ((1440, 900), (1280, 640), (1024, 1366), (900, 700), (870, 1100), (390, 844), (320, 568), (844, 390)):
         page.set_viewport_size({"width": size[0], "height": size[1]})
         answer_with(page, [SERIES], [series_entry(0, (date(2026, 1, 1) + timedelta(days=n)).isoformat(), [(1, n + 1)]) for n in range(90)])
         places = []
@@ -1173,6 +1173,82 @@ def test_title_has_the_same_stage_as_the_timeline(page):
         assert rows["y"] + rows["height"] <= bar["y"] and rows["height"] > 90
         if size[0] <= 860:
             assert rows["y"] >= max(poster["y"] + poster["height"], text["y"] + text["height"])
-        else:
-            assert rows["x"] >= text["x"] + text["width"]
+        else:  # beside the text, or below it if there is no room
+            assert rows["x"] >= poster["x"] + poster["width"]
+            assert rows["x"] >= text["x"] + text["width"] or rows["y"] >= text["y"] + text["height"]
+            assert text["width"] > 240
         assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+
+
+def scrolled_cards(page) -> float:
+    page.locator(".diary-titles").wait_for()
+    wait_for_landing(page)
+    return page.evaluate("document.querySelector('.diary-cards').scrollTop")
+
+
+def test_list_begins_at_the_top_after_a_search_in_another_view(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, *many_titles(300))
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    page.evaluate("document.querySelector('.diary-cards').scrollTop = 3000")
+    page.locator(".diary-cards button").nth(120).click()
+    page.locator(".diary-title").wait_for()
+    wait_for_landing(page)
+    page.locator(".diary input").press_sequentially("movie")
+    assert scrolled_cards(page) == 0 and len(cards(page)) == 300
+
+
+def test_back_from_the_calendar_leads_to_the_same_place_in_the_list(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, *many_titles(300))
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    page.evaluate("document.querySelector('.diary-cards').scrollTop = 1500")
+    page.mouse.click(*middle_of(page.get_by_role("slider", name="Weeks").bounding_box()))
+    page.locator(".diary-calendar").wait_for()
+    wait_for_landing(page)
+    page.go_back()
+    assert scrolled_cards(page) == 1500
+
+
+def test_order_of_the_titles_stays_after_a_reload(page):
+    answer_with(page, *titles_of_every_kind())
+    choose_view(page, "Titles")
+    choose_view(page, "Name")
+    page.reload(wait_until="networkidle")
+    assert [lines[0] for lines in cards(page)] == ["alien", "Brazil", "Dark", "Lost", "Pilot"]
+    assert page.get_by_role("button", name="Name", exact=True).get_attribute("aria-pressed") == "true"
+    page.evaluate("sessionStorage.clear()")
+
+
+def test_cards_are_a_single_stop_of_the_tab_key(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, *many_titles(60))
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    page.get_by_role("button", name="Name", exact=True).focus()
+
+    def focused():
+        return page.evaluate("document.activeElement.title")
+
+    page.keyboard.press("Tab")
+    assert focused() == "Movie 59"
+    page.keyboard.press("ArrowRight")
+    assert focused() == "Movie 58"
+    page.keyboard.press("ArrowDown")  # the window has room for four in a row
+    assert focused() == "Movie 54"
+    page.keyboard.press("ArrowUp")
+    assert focused() == "Movie 58"
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.ariaLabel") == "Weeks"
+    page.keyboard.press("Shift+Tab")
+    assert focused() == "Movie 58"
+
+
+def test_chosen_filter_does_not_close_an_open_title(page):
+    answer_with(page, *titles_of_every_kind())
+    open_title(page, "Lost")
+    choose_view(page, "All")
+    page.wait_for_timeout(300)
+    assert page.locator(".diary-title").is_visible()

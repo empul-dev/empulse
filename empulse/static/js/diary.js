@@ -3,7 +3,7 @@
     var root = document.getElementById("diary"), controls = root.querySelector(".diary-controls"), search = controls.querySelector("input");
     var weeks = root.querySelector(".diary-weeks");
     var place, address, type = "", restTimer;
-    var views;  // the parts of each view
+    var views, titlesPart;  // the parts of each view, and the one of them with the cards
     var view, openView;  // the chosen one, and the one that is shown until the browser is ready for its flight
 
     function showBackdrop() {
@@ -43,6 +43,7 @@
         var chosen = e.target.closest(".filter-btn");
         if (!chosen) return;
         if (chosen.dataset.view) return changeView(chosen.dataset.view);
+        if (chosen.dataset.type === type) return;
         type = chosen.dataset.type;
         diaryParts.choose(chosen);
         filter();
@@ -50,8 +51,8 @@
 
     function posters(entry) { return views[openView].flatMap(function(part) { return part.posters(entry); }); }
 
-    // Opens the chosen view at an entry
-    function showView(entry) {
+    // Opens the chosen view at an entry. isBack if it was open before, and the browser history leads there again
+    function showView(entry, isBack) {
         var isOther = view !== openView, focused = document.activeElement.closest(".diary-stage, .diary-calendar, .diary-titles, .diary-title");
         if (isOther) Object.keys(views).forEach(function(name) {
             if (name !== view) views[name].forEach(function(part) { part.close(); });
@@ -59,7 +60,7 @@
         if (view === "title") place.goToWithinTitle(entry); else place.goTo(entry);
         if (!isOther) return;
         openView = view;
-        views[view].forEach(function(part) { part.open(); });
+        views[view].forEach(function(part) { part.open(isBack); });
         diaryParts.choose(controls.querySelector('[data-view="' + (view === "title" ? "titles" : view) + '"]'));
         if (focused) views[view][0].focus();
     }
@@ -82,7 +83,7 @@
         var entry = address.entry();
         function change() {
             if (view === "title" && !matches(place.titles[entry.title])) matchAll();
-            showView(entry);
+            showView(entry, true);
             if (place.entry !== entry) address.replaceSoon(view, place.entry);  // the filter leaves it out
         }
         view = address.view();
@@ -97,9 +98,9 @@
 
     document.addEventListener("keydown", function(e) {
         var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-        if (!step || !place || place.position === null || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input, textarea, select")) return;
+        if (!step || !place || place.position === null || diaryParts.hasModifier(e) || e.target.closest("input, textarea, select")) return;
         e.preventDefault();
-        if (openView === "titles" && e.target !== weeks) views.titles[0].step(step); else place.moveTo(place.position + step, "glide");
+        if (openView === "titles" && e.target !== weeks) titlesPart.step(step); else place.moveTo(place.position + step, "glide");
     });
 
     function say(text) { root.querySelector(".diary-stage").append(diaryParts.emptyState(text)); }
@@ -113,10 +114,11 @@
         place = createDiaryPlace(answer.titles, answer.entries, address.entry());
         root.classList.add("is-open");
         var light = createDiaryWeeks(root, place).light;
+        titlesPart = createDiaryTitles(root, place, light, openTitle);
         views = {
             timeline: [createDiaryStage(root, place, function() { changeView("calendar"); }, openTitle), createDiaryStrip(root, place)],
             calendar: [createDiaryCalendar(root, place, function() { changeView("timeline"); })],
-            titles: [createDiaryTitles(root, place, light, openTitle)],
+            titles: [titlesPart],
             title: [createDiaryTitle(root, place, light, function() { changeView("titles"); }, function() { changeView("timeline"); })]
         };
         place.onMove(function(how, isOtherEntry) {

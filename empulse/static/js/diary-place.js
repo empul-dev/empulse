@@ -24,17 +24,17 @@
 
         // The entries that match, or all of a single title. entry is where to be then
         function choose(entry, how) {
-            place.entries = single === null ? diary.filter(function(other) { return !matching || matching[other.title]; }) : byTitle[single];
-            goTo(entry, how);
+            place.entries = onlyTitle === null ? diary.filter(function(other) { return !matching || matching[other.title]; }) : byTitle[onlyTitle];
+            goToClosest(entry, how);
         }
 
-        function goTo(entry, how) {
+        function goToClosest(entry, how) {
             var position = closest(entry);
             if (position === null) place.entry = entry;
             set(position, how);
         }
 
-        var single = null;  // the number of the only title
+        var onlyTitle = null;  // its number, while there is only one
         var matching;  // for each title whether it matches
 
         var place = {
@@ -50,29 +50,29 @@
             entriesOf: function(title) { return byTitle[title]; },
 
             // Calls listener(how, isOtherEntry) after every move. how is "glide", "jump", "scroll" if the strip
-            // has been scrolled there, "filter" if the entries are others, or "title" if they are those of another title
+            // has been scrolled there, "filter" if the entries are others, or "title" if they are now those of one title, or of all again
             onMove: function(listener) { listeners.push(listener); },
 
             // Does nothing at the ends, so that callers can ask for the entry after the last one
             moveTo: function(position, how) { if (place.entries[position]) set(position, how); },
 
-            // A single title keeps its entries, and what matches is only used afterwards
+            // A single title keeps its entries, and what matches is used once it is left
             filter: function(matches) {
                 matching = titles.map(matches);  // once per title, there are many more entries
-                if (single === null) choose(place.entry, "filter");
+                if (onlyTitle === null) choose(place.entry, "filter"); else set(place.position, "filter");
             },
 
             // Among all titles that match
             goTo: function(entry) {
-                if (single === null) return goTo(entry, "jump");
-                single = null;
-                choose(entry, "filter");
+                if (onlyTitle === null) return goToClosest(entry, "jump");
+                onlyTitle = null;
+                choose(entry, "title");
             },
 
             // Only among the entries of its title
             goToWithinTitle: function(entry) {
-                if (single === entry.title) return goTo(entry, "jump");
-                single = entry.title;
+                if (onlyTitle === entry.title) return goToClosest(entry, "jump");
+                onlyTitle = entry.title;
                 choose(entry, "title");
             },
 

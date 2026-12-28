@@ -64,7 +64,7 @@
 
         // The keys of a slider, besides left and right, which work everywhere on the page
         bar.addEventListener("keydown", function(e) {
-            if (place.position === null || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            if (place.position === null || diaryParts.hasModifier(e)) return;
             var position = {
                 ArrowDown: place.position - 1, ArrowUp: place.position + 1, Home: 0, End: place.entries.length - 1,
                 PageDown: place.inOtherMonth(-1), PageUp: place.inOtherMonth(1)

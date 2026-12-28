@@ -99,7 +99,7 @@
     function titleSumsText(entries, titles) {
         var sum = sums(entries, titles), count = sum.movies + sum.episodes, last = entries[entries.length - 1], text;
         if (titles[last.title].type === "Series") text = count ? countText(count, "episode") : "Not finished";
-        else text = count ? "Watched " + (["once", "twice"][count - 1] || count + " times") : stoppedText(last) || "Not finished";
+        else text = count ? "Finished " + (["once", "twice"][count - 1] || count + " times") : stoppedText(last) || "Not finished";
         return text + " · " + lengthText(sum.seconds);
     }
 
@@ -190,12 +190,14 @@
         });
     }
 
+    function hasModifier(e) { return e.altKey || e.ctrlKey || e.metaKey || e.shiftKey; }
+
     window.diaryParts = {
         REST_DELAY: REST_DELAY,
         element: element, emptyState: emptyState, dateText: dateText, dayText: dayText, shortDate: shortDate, daysInMonth: daysInMonth,
         dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
         stoppedText: stoppedText, numberText: numberText, episodeText: episodeText, episodesText: episodesText,
-        countText: countText, sumsText: sumsText, titleSumsText: titleSumsText,
-        image: image, poster: poster, blurredPoster: blurredPoster, cancelImage: cancelImage, largePoster: largePoster, detailsLink: detailsLink, choose: choose
+        countText: countText, sums: sums, sumsText: sumsText, titleSumsText: titleSumsText,
+        image: image, poster: poster, blurredPoster: blurredPoster, cancelImage: cancelImage, largePoster: largePoster, detailsLink: detailsLink, choose: choose, hasModifier: hasModifier
     };
 })();

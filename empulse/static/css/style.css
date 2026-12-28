@@ -4103,6 +4103,12 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
 .is-diary-flight::view-transition-old(root) { animation: fadeOut 0.35s both; mix-blend-mode: plus-lighter; }
 .is-diary-flight::view-transition-new(root) { animation: fadeIn 0.35s both; mix-blend-mode: plus-lighter; z-index: auto; }
 @keyframes fadeOut { to { opacity: 0; } }
+/* A tall window has a wide poster, which leaves no room for both beside each other */
+@media (min-width: 861px) and (max-aspect-ratio: 7/5) {
+    .diary-title { display: grid; grid-template: fit-content(60%) minmax(0, 1fr) / auto minmax(0, 1fr); gap: 1.4rem 3.2rem; }
+    .diary-title .diary-poster { grid-row: 1 / 3; }
+    .diary-dates { width: 100%; }
+}
 .diary:not(.is-open) :is(.diary-controls, .diary-strip, .diary-calendar, .diary-titles, .diary-weeks) { visibility: hidden; }
 @media (max-width: 860px) {
     .diary-wide { display: none; }

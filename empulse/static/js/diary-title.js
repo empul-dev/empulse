@@ -51,7 +51,7 @@
             }
             dates.addEventListener("keydown", function(e) {
                 var step = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-                if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                if (!step || diaryParts.hasModifier(e)) return;
                 e.preventDefault();
                 place.moveTo(place.position + step, "jump");
             });
@@ -76,10 +76,10 @@
         // Only this one can be reached with the tab key, the arrow keys lead to the others
         function markEntry() {
             rows.forEach(function(ofEntry, position) {
-                ofEntry.forEach(function(row, number) {
+                ofEntry.forEach(function(button, number) {
                     var isCurrent = position === place.position;
-                    if (isCurrent) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
-                    row.tabIndex = isCurrent && !number ? 0 : -1;
+                    if (isCurrent) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+                    button.tabIndex = isCurrent && !number ? 0 : -1;
                 });
             });
             var first = rows.get(place.position)[0], top = first.offsetTop;
