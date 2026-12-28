@@ -5,6 +5,7 @@
 
 import sys
 import time
+from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -25,17 +26,34 @@ def site(tmp_path_factory):
         yield context, base_url
 
 
-@pytest.fixture
-def page(site):
-    context, base_url = site
+@contextmanager
+def open_page(context, base_url: str):
+    """A page that must not have script errors."""
     page = context.new_page()
     page.set_default_timeout(10_000)
     errors = []
     page.on("pageerror", lambda error: errors.append(error))
     page.base = base_url
-    yield page
-    page.close()
+    try:
+        yield page
+    finally:
+        page.close()
     assert not errors
+
+
+@pytest.fixture
+def page(site):
+    with open_page(*site) as page:
+        yield page
+
+
+@pytest.fixture
+def phone(site):
+    context = site[0].browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    sign_in(context, site[1])
+    with open_page(context, site[1]) as page:
+        yield page
+    context.close()
 
 
 def asked(page, path: str, action) -> dict[str, str]:
@@ -227,18 +245,13 @@ def test_strip_moves_with_mouse_wheel_click_and_keys(page):
     assert stage(page) == ("Wednesday, 11 March 2026", "Casino")
 
 
-def test_strip_moves_with_a_finger(site):
-    context = site[0].browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
-    sign_in(context, site[1])
-    page = context.new_page()
-    page.base = site[1]
-    answer_with(page, MOVIES, many_entries(40))
-    before = stage(page)
-    x, y = middle_of(page.locator(".diary-strip").bounding_box())
-    page.context.new_cdp_session(page).send("Input.synthesizeScrollGesture", {"x": x - 60, "y": y, "xDistance": 200, "yDistance": 0, "gestureSourceType": "touch"})
-    wait_until_middle(page)
-    assert stage(page)[0] != before[0]
-    context.close()
+def test_strip_moves_with_a_finger(phone):
+    answer_with(phone, MOVIES, many_entries(40))
+    before = stage(phone)
+    x, y = middle_of(phone.locator(".diary-strip").bounding_box())
+    phone.context.new_cdp_session(phone).send("Input.synthesizeScrollGesture", {"x": x - 60, "y": y, "xDistance": 200, "yDistance": 0, "gestureSourceType": "touch"})
+    wait_until_middle(phone)
+    assert stage(phone)[0] != before[0]
 
 
 def test_strip_names_the_episodes_of_a_day(page):
@@ -304,7 +317,7 @@ def test_bar_of_weeks_leads_to_any_month(page):
     page.set_viewport_size({"width": 1200, "height": 800})
     answer_with(page, MOVIES, many_entries(1460))  # 1 July 2024 to 30 June 2026
     bar = page.get_by_role("slider", name="Weeks")
-    assert bar.get_attribute("aria-valuetext") == "Jun 2026"
+    assert bar.get_attribute("aria-valuetext") == "Tuesday, 30 June 2026, Dune"
     box = bar.bounding_box()
     y = middle_of(box)[1]
 
@@ -315,7 +328,7 @@ def test_bar_of_weeks_leads_to_any_month(page):
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] / 4, y, steps=5)
     assert stage(page)[0].split()[2:] in (["December", "2024"], ["January", "2025"])
-    assert bar.get_attribute("aria-valuetext") in ("Dec 2024", "Jan 2025") and bar.get_attribute("aria-valuetext") in bar.inner_text()
+    assert any(month in bar.inner_text() for month in ("Dec 2024", "Jan 2025"))
     page.mouse.move(box["x"] - 100, y - 200)  # still held
     assert stage(page)[0] == "Monday, 1 July 2024"
     page.mouse.move(box["x"] + box["width"] + 100, y)
@@ -398,3 +411,72 @@ def test_search_ignores_accents(page):
     answer_with(page, [{"id": None, "name": "Amélie", "year": 2001, "type": "Movie"}, *MOVIES], [movie_entry(0, "2026-01-05"), movie_entry(1, "2026-02-05")])
     page.fill(".diary input", " amelie ")
     assert stage(page)[1] == "Amélie"
+
+
+def test_bar_of_weeks_follows_the_keys_of_a_slider(page):
+    answer_with(page, MOVIES, [movie_entry(n % 4, day) for n, day in enumerate(
+        ("2026-01-05", "2026-01-20", "2026-03-02", "2026-03-09", "2026-03-30", "2026-04-01"))])
+    page.get_by_role("slider", name="Weeks").focus()
+    seen = []
+    for key in ("PageDown", "PageDown", "PageDown", "PageUp", "Home", "ArrowUp", "ArrowDown", "End"):
+        page.keyboard.press(key)
+        seen.append(page.get_by_role("slider").get_attribute("aria-valuetext").split(", ")[1])
+    assert seen == ["30 March 2026", "20 January 2026", "20 January 2026", "2 March 2026",
+                    "5 January 2026", "20 January 2026", "5 January 2026", "1 April 2026"]
+
+
+def test_strip_can_be_grabbed_while_it_glides(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, MOVIES, many_entries(60))
+    x, y = middle_of(page.locator(".diary-strip").bounding_box())
+    page.mouse.click(x - 500, y)
+    page.wait_for_timeout(60)
+    page.mouse.down()
+    page.wait_for_timeout(80)
+    held = page.evaluate("document.querySelector('.diary-strip').scrollLeft")
+    page.wait_for_timeout(250)
+    assert page.evaluate("document.querySelector('.diary-strip').scrollLeft") == pytest.approx(held, abs=1)
+    page.mouse.move(x - 492, y)
+    assert abs(page.evaluate("document.querySelector('.diary-strip').scrollLeft") - held) < 10
+    page.mouse.up()
+    wait_until_middle(page)
+
+
+def test_wheel_there_and_back_ends_where_it_began(page):
+    answer_with(page, MOVIES, many_entries(40))
+    for _ in range(5):
+        page.keyboard.press("ArrowLeft")
+    wait_until_middle(page)
+    before = stage(page)
+    page.locator(".diary-strip").hover()
+    page.mouse.wheel(0, -200)
+    page.wait_for_timeout(60)
+    page.mouse.wheel(0, 200)
+    page.wait_for_timeout(400)
+    wait_until_middle(page)
+    assert stage(page) == before
+
+
+def test_large_posters_are_not_loaded_any_more_after_moving_on(page):
+    waiting, cancelled = [], []
+    page.on("requestfailed", lambda request: cancelled.append(request.url))
+
+    def answer_image(route):
+        if "w=600" in route.request.url:
+            waiting.append(route.request.url)  # and never answer
+        else:
+            route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>')
+
+    page.route("**/api/img/**", answer_image)
+    titles = [title | {"id": f"10{n}"} for n, title in enumerate(MOVIES)]
+    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": titles, "entries": many_entries(4)}))
+    page.goto(f"{page.base}/users/u0/diary")
+    for _ in range(3):
+        page.wait_for_timeout(300)
+        page.keyboard.press("ArrowLeft")
+    page.wait_for_timeout(300)
+    assert len(waiting) == 4
+    assert [url for url in cancelled if "w=600" in url] == waiting[:3]
+    page.fill(".diary input", "nothing")
+    page.wait_for_timeout(100)
+    assert [url for url in cancelled if "w=600" in url] == waiting

@@ -3,6 +3,7 @@
     var root = document.getElementById("diary");
     var display = window.EMPULSE_DISPLAY || {};
     var stage = root.querySelector(".diary-stage"), titles, resting;
+    var large;  // the poster of the stage that small ones wait for
     var diary = [];  // all entries, oldest first
     var entries = [];  // those that match the search and the filter
     var current;  // position of the shown one in entries, null if nothing matches
@@ -68,18 +69,25 @@
         return made;
     }
 
-    // Before it is removed. Otherwise the visible ones wait for it
-    function cancelImage(parent) {
-        var made = parent.querySelector("img");
+    // Of what is about to be removed. Otherwise the visible ones wait for it
+    function cancelImage(made) {
         if (made) made.removeAttribute("src");
+    }
+
+    function clearStage() {
+        clearTimeout(resting);
+        cancelImage(stage.querySelector("img"));
+        cancelImage(large);
+        large = null;
+        stage.replaceChildren();
     }
 
     function loadLarge(title) {
         var small = stage.querySelector("img.diary-poster");
         if (!small) return;
-        var large = image(title, 600);
+        large = image(title, 600);
         large.className = "diary-poster";
-        large.addEventListener("load", function() { if (small.isConnected) small.replaceWith(large); });
+        large.addEventListener("load", function() { small.replaceWith(large); });
     }
 
     function showBackdrop(title) {
@@ -116,15 +124,14 @@
         var entry = at = entries[position], title = titles[entry.title], isSeries = title.type === "Series", stopped = stoppedText(entry);
         // The episodes have their own times
         var about = [title.year, !isSeries && timeText(entry), lengthText(entry.seconds)].filter(Boolean).join(" · ");
-        cancelImage(stage);
-        stage.replaceChildren(poster(title), element("div", "diary-text",
+        clearStage();
+        stage.append(poster(title), element("div", "diary-text",
             dateLine(entry.day),
             element("h2", "", title.name),
             element("p", "", about, stopped && element("span", "diary-stopped", " · " + stopped)),
             isSeries && element("ol", "", ...entry.episodes.map(episodeRow)),
             title.id && detailsLink(title)));
         point();
-        clearTimeout(resting);
         resting = setTimeout(function() {
             loadLarge(title);
             showBackdrop(title);
@@ -132,8 +139,9 @@
     }
 
     // --- The film strip. Only the frames near its visible part exist
-    var FRAME = 72, NEXT_FRAME = 5, NEXT_DAY = 14, NEXT_MONTH = 40;
+    var NEXT_FRAME = 5, NEXT_DAY = 14, NEXT_MONTH = 40;
     var strip = root.querySelector(".diary-strip"), film = strip.querySelector(".diary-film");
+    var FRAME = parseFloat(getComputedStyle(strip).getPropertyValue("--frame"));
     var middles;  // of the frames, from the middle of the first one. An entry is in the middle when the strip is scrolled by this
     var frames = new Map();
     var target = null;  // where the strip is on its way to, while the stage already shows it
@@ -199,7 +207,7 @@
         var from = positionFrom(x - reach), to = positionFrom(x + reach);
         frames.forEach(function(made, position) {
             if (position >= from && position < to) return;
-            cancelImage(made);
+            cancelImage(made.querySelector("img"));
             made.remove();
             frames.delete(position);
         });
@@ -216,6 +224,7 @@
     function goTo(position, isSmooth) {
         var isMoving = isSmooth && !matchMedia("(prefers-reduced-motion: reduce)").matches;
         target = position;
+        wheel = null;
         if (position !== current) show(position);
         strip.scrollTo({ left: middles[position], behavior: isMoving ? "smooth" : "instant" });
         drawStrip();
@@ -228,9 +237,11 @@
         settling = setTimeout(function() {
             var turned = wheel;
             target = wheel = null;
-            // A slow turn does not get halfway to the next entry, but still means it
-            if (turned && current !== null && entries[current] === turned.from && entries[current + turned.step]) goTo(current + turned.step, true);
-            else if (current !== null && !isHeld && Math.abs(strip.scrollLeft - middles[current]) > 1) goTo(current, true);
+            if (current === null) return;
+            // A slow turn does not get halfway to the next entry, but still means it. Not one there and back
+            var isSlow = turned && entries[current] === turned.from && (strip.scrollLeft - middles[current]) * turned.step > 1;
+            if (isSlow && entries[current + turned.step]) goTo(current + turned.step, true);
+            else if (!isHeld && Math.abs(strip.scrollLeft - middles[current]) > 1) goTo(current, true);
         }, 180);
     }
 
@@ -254,7 +265,7 @@
     }, { passive: false });
 
     strip.addEventListener("touchstart", function(e) {
-        target = null;
+        target = wheel = null;
         isHeld = true;
         // On the frame itself: it can be gone from the strip when the finger leaves it
         ["touchend", "touchcancel"].forEach(function(end) {
@@ -267,10 +278,16 @@
 
     strip.addEventListener("pointerdown", function(e) {
         if (e.pointerType !== "mouse" || e.button) return;
-        var startX = e.clientX, startLeft = strip.scrollLeft, isDragged = false;
+        strip.scrollTo({ left: strip.scrollLeft, behavior: "instant" });  // it can still be on its way
+        var startX = e.clientX, startLeft, isDragged = false;
+        isHeld = true;
+        wheel = null;
         function move(e) {
             if (!isDragged && Math.abs(e.clientX - startX) < 5) return;
-            isDragged = isHeld = true;
+            if (!isDragged) {
+                isDragged = true;
+                startLeft = strip.scrollLeft;  // only now, a stopped glide can report its place late
+            }
             target = null;
             strip.scrollLeft = startLeft - (e.clientX - startX);
         }
@@ -278,9 +295,9 @@
             window.removeEventListener("pointermove", move);
             window.removeEventListener("pointerup", end);
             window.removeEventListener("pointercancel", end);
-            if (!isDragged) return;
             isHeld = false;
             settleSoon();
+            if (!isDragged) return;
             // The click that follows is not meant for a frame
             window.addEventListener("click", stop, true);
             setTimeout(function() { window.removeEventListener("click", stop, true); });
@@ -299,11 +316,11 @@
 
     document.addEventListener("keydown", function(e) {
         if (current === null || !entries.length || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input, textarea, select")) return;
-        var next = current + ({ ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0);
-        if (next !== current && entries[next]) {
-            e.preventDefault();
-            goTo(next, true);
-        }
+        var steps = { ArrowLeft: current - 1, ArrowRight: current + 1 }, next = steps[e.key];
+        if (e.target === bar && next === undefined) next = positionOfBarKey(e.key);
+        if (next === undefined) return;
+        e.preventDefault();
+        if (next !== current && entries[next]) goTo(next, true);
     });
 
     // --- The bar of weeks, always over the whole diary
@@ -354,7 +371,18 @@
         pointer.style.left = part * 100 + "%";
         name.style.translate = -part * 100 + "%";  // within the bar at both ends
         bar.setAttribute("aria-valuenow", Math.round(part * 100));
-        bar.setAttribute("aria-valuetext", name.textContent);
+        bar.setAttribute("aria-valuetext", dateText(at.day, "long") + ", " + titles[at.title].name);
+    }
+
+    // What the keys of a slider lead to: the next entry, the next month with entries, or an end
+    function positionOfBarKey(key) {
+        var month = at.day.slice(0, 7);
+        if (key === "ArrowDown") return current - 1;
+        if (key === "ArrowUp") return current + 1;
+        if (key === "PageDown") return entries.findLastIndex(function(entry) { return entry.day.slice(0, 7) < month; });
+        if (key === "PageUp") return entries.findIndex(function(entry) { return entry.day.slice(0, 7) > month; });
+        if (key === "Home") return 0;
+        if (key === "End") return entries.length - 1;
     }
 
     // To the closest entry, the last one of its day
@@ -419,8 +447,7 @@
         layOut();
         if (!entries.length) {
             current = null;
-            clearTimeout(resting);
-            stage.replaceChildren();
+            clearStage();
             say("Nothing found.");
             return;
         }
@@ -428,7 +455,7 @@
         var place = diary.indexOf(at), later = new Set(diary.slice(place + 1));
         var after = entries.findIndex(function(entry) { return later.has(entry); });
         var position = after < 0 ? entries.length - 1 : Math.max(after - 1, 0);
-        show(position);
+        show(position);  // also if the position is the same, which can be another entry now
         goTo(position);
     }
 
