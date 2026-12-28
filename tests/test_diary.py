@@ -1,0 +1,301 @@
+"""The diary over HTTP: what counts as an entry, and whose it is."""
+
+import re
+
+import pytest
+
+from empulse.activity.session_state import SessionStateTracker
+from empulse.db import diary as diary_db
+from empulse.web.auth import COOKIE_NAME
+from tests.test_access_per_server import two  # noqa: F401
+from tests.test_choose_server import SELECTOR, choose
+from tests.test_linked_users_access import assign_plays, link, remove
+from tests.test_login_per_server import embys  # noqa: F401
+from tests.test_same_title import add_play, identified
+from tests.test_server_outages import cinemas, start  # noqa: F401
+from tests.test_web import _create_viewer_session, client  # noqa: F401
+
+
+@pytest.fixture
+async def lisa(client):  # noqa: F811
+    """The app with Lisa signed in, who is no admin."""
+    client.cookies.set(COOKIE_NAME, await _create_viewer_session(client._test_db, "lisa", "Lisa"))
+    return client
+
+
+async def play(client, at, minutes=100, item="heat", name="Heat", of=120, watched=1, user="lisa", **fields):  # noqa: F811
+    """A play of a movie that started *at* and ran for *minutes* of its runtime."""
+    row = {
+        "session_key": f"{item} {at}", "user_id": user, "item_id": item, "item_name": name, "item_type": "Movie", "year": 1995,
+        "runtime_ticks": of and of * 600_000_000, "started_at": f"{at}:00+00:00", "stopped_at": f"{at}:00+00:00",
+        "duration_seconds": minutes * 60, "percent_complete": of and min(100, 100 * minutes / of), "watched": watched, **fields,
+    }
+    await client._test_db.execute(
+        f"INSERT INTO history ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+    await client._test_db.commit()
+
+
+async def diary(client, user="lisa"):  # noqa: F811
+    answer = await client.get(f"/api/users/{user}/diary")
+    assert answer.status_code == 200
+    return answer.json()
+
+
+async def entries(client):  # noqa: F811
+    """Day, title and whether it was finished, oldest first."""
+    found = await diary(client)
+    return [(e["day"], found["titles"][e["title"]]["name"], e["finished"]) for e in found["entries"]]
+
+
+async def test_a_movie_is_an_entry_with_its_day_time_and_length(lisa):
+    await play(lisa, "2026-03-01T20:15")
+    assert await diary(lisa) == {
+        "titles": [{"id": "heat", "name": "Heat", "year": 1995, "is_series": False}],
+        "entries": [{"title": 0, "day": "2026-03-01", "time": "20:15", "seconds": 6000, "finished": True,
+                     "stopped_at": None, "episodes": []}],
+    }
+
+
+async def test_several_plays_of_a_day_are_one_entry(lisa):
+    await play(lisa, "2026-03-01T18:00", 50, watched=0)
+    await play(lisa, "2026-03-01T21:00", 60)
+    [entry] = (await diary(lisa))["entries"]
+    assert (entry["time"], entry["seconds"], entry["finished"], entry["stopped_at"]) == ("18:00", 110 * 60, True, None)
+
+
+async def test_days_begin_at_midnight_in_the_display_timezone(lisa):
+    await play(lisa, "2026-03-01T22:30")
+    await play(lisa, "2026-03-01T23:30", item="dune", name="Dune")
+    lisa._test_app.state.display_settings = {"timezone": "Europe/Berlin"}
+    assert [(e["day"], e["time"]) for e in (await diary(lisa))["entries"]] == [("2026-03-01", "23:30"), ("2026-03-02", "00:30")]
+    lisa._test_app.state.display_settings = {"timezone": "America/New_York"}
+    assert [(e["day"], e["time"]) for e in (await diary(lisa))["entries"]] == [("2026-03-01", "17:30"), ("2026-03-01", "18:30")]
+
+
+async def test_the_title_watched_last_is_the_last_entry_of_a_day(lisa):
+    await episode(lisa, "2026-03-01T17:00", 1)
+    await play(lisa, "2026-03-01T18:00")
+    await episode(lisa, "2026-03-01T21:00", 2)
+    assert [name for _, name, _ in await entries(lisa)] == ["Heat", "Lost"]
+
+
+async def test_short_plays_are_left_out_unless_they_finished_the_title(lisa):
+    await play(lisa, "2026-03-01T20:00", 9, watched=0)
+    await play(lisa, "2026-03-02T20:00", 10, watched=0)
+    await play(lisa, "2026-03-03T20:00", 6, item="short", name="Bao", of=7)
+    assert await entries(lisa) == [("2026-03-02", "Heat", False), ("2026-03-03", "Bao", True)]
+
+
+async def test_without_any_entry_the_diary_is_empty(lisa):
+    await play(lisa, "2026-03-01T20:00", 2, watched=0)
+    assert await diary(lisa) == {"titles": [], "entries": []}
+
+
+async def test_a_movie_over_two_evenings_is_finished_once(lisa):
+    await play(lisa, "2026-03-01T20:00", 70, watched=0, percent_complete=58.3)
+    await play(lisa, "2026-03-02T20:00", 50, percent_complete=100)
+    assert await entries(lisa) == [("2026-03-01", "Heat", False), ("2026-03-02", "Heat", True)]
+    assert [e["stopped_at"] for e in (await diary(lisa))["entries"]] == [58.3, None]
+
+
+async def test_the_credits_on_the_next_evening_do_not_finish_it_again(lisa):
+    await play(lisa, "2026-03-01T20:00", 105, percent_complete=87.5)
+    await play(lisa, "2026-03-02T20:00", 15, percent_complete=100)
+    found = (await diary(lisa))["entries"]
+    # It was not stopped at 100 % either
+    assert [(e["finished"], e["stopped_at"]) for e in found] == [(True, None), (False, None)]
+
+
+async def test_seeing_a_movie_again_finishes_it_again(lisa):
+    await play(lisa, "2026-03-01T20:00")
+    await play(lisa, "2026-05-01T20:00")
+    assert await entries(lisa) == [("2026-03-01", "Heat", True), ("2026-05-01", "Heat", True)]
+
+
+async def test_plays_that_are_left_out_still_count_towards_finishing(lisa):
+    for day in range(1, 7):
+        await play(lisa, f"2026-03-0{day}T20:00", 9, watched=0)
+    await play(lisa, "2026-03-07T20:00", 9)
+    assert await entries(lisa) == [("2026-03-07", "Heat", True)]
+    assert (await diary(lisa))["entries"][0]["seconds"] == 9 * 60
+
+
+async def test_without_a_runtime_the_play_decides(lisa):
+    await play(lisa, "2026-03-01T20:00", 40, of=None)
+    await play(lisa, "2026-03-02T20:00", 40, of=0, watched=0, percent_complete=0)
+    found = (await diary(lisa))["entries"]
+    assert [(e["finished"], e["stopped_at"]) for e in found] == [(True, None), (False, None)]
+
+
+async def test_versions_of_a_movie_are_one_title(lisa):
+    await lisa._test_db.executemany(
+        "INSERT INTO movie_identity VALUES (?, ?, 1995, 'tmdb:949', 'heat-4k', 'emby', '', ?)",
+        [("heat", "Heat", 0), ("heat-4k", "Heat (4K)", 1)])
+    await play(lisa, "2026-03-01T20:00", 50, watched=0)
+    await play(lisa, "2026-03-02T20:00", 70, item="heat-4k", name="Heat (4K)")
+    assert (await diary(lisa))["titles"] == [{"id": "heat-4k", "name": "Heat (4K)", "year": 1995, "is_series": False}]
+    assert [done for *_, done in await entries(lisa)] == [False, True]
+
+
+async def episode(client, at, number, minutes=45, season=1, series="Lost", series_id="lost", **fields):  # noqa: F811
+    item = fields.pop("item", f"{series_id}-{season}-{number}")
+    fields = {"name": f"Part {number}", "of": 45, "year": 2004, **fields}
+    await play(client, at, minutes, item, item_type="Episode", series_name=series, series_id=series_id,
+               season_number=season, episode_number=number, **fields)
+
+
+async def test_the_episodes_of_a_day_are_one_entry(lisa):
+    await episode(lisa, "2026-03-01T20:00", 3)
+    await episode(lisa, "2026-03-01T20:50", 4)
+    await episode(lisa, "2026-03-01T21:40", 5, 20, watched=0, percent_complete=44.4)
+    await episode(lisa, "2026-03-02T20:00", 5)
+    found = await diary(lisa)
+    assert found["titles"] == [{"id": "lost", "name": "Lost", "year": None, "is_series": True}]
+    first, second = found["entries"]
+    assert (first["time"], first["seconds"], first["finished"]) == ("20:00", 110 * 60, True)
+    assert first["episodes"] == [
+        {"season": 1, "number": 3, "name": "Part 3", "time": "20:00", "finished": True, "stopped_at": None},
+        {"season": 1, "number": 4, "name": "Part 4", "time": "20:50", "finished": True, "stopped_at": None},
+        {"season": 1, "number": 5, "name": "Part 5", "time": "21:40", "finished": False, "stopped_at": 44.4},
+    ]
+    assert [e["number"] for e in second["episodes"]] == [5]
+
+
+async def test_an_episode_with_a_break_is_listed_once(lisa):
+    await episode(lisa, "2026-03-01T20:00", 1, 20, watched=0)
+    await episode(lisa, "2026-03-01T21:00", 1, 25)
+    [entry] = (await diary(lisa))["entries"]
+    assert [(e["time"], e["finished"], e["stopped_at"]) for e in entry["episodes"]] == [("20:00", True, None)]
+
+
+async def test_a_series_with_several_ids_and_names_is_one_title(lisa):
+    await lisa._test_db.execute("INSERT INTO series_identity VALUES ('lost', 'Lost', 'Lost (2004)')")
+    await episode(lisa, "2026-03-01T20:00", 1, 20, watched=0)
+    await episode(lisa, "2026-03-02T20:00", 1, 25, series="Lost (2004)", series_id="new")
+    assert [title["name"] for title in (await diary(lisa))["titles"]] == ["Lost (2004)"]
+    # The same episode, so both evenings count towards finishing it
+    assert [done for *_, done in await entries(lisa)] == [False, True]
+    assert (await diary(lisa))["titles"][0]["id"] == "new"
+
+
+async def test_episodes_without_a_number_are_told_apart_by_their_id(lisa):
+    await episode(lisa, "2026-03-01T20:00", None, 20, item="a", name="Special A")
+    await episode(lisa, "2026-03-01T21:00", None, 20, item="b", name="Special B")
+    [entry] = (await diary(lisa))["entries"]
+    assert [(e["season"], e["number"], e["name"], e["finished"]) for e in entry["episodes"]] == [
+        (1, None, "Special A", False), (1, None, "Special B", False)]
+
+
+async def test_episodes_without_a_series_are_titles_of_their_own(lisa):
+    await episode(lisa, "2026-03-01T20:00", 1, series=None, series_id=None, item="a", name="Pilot")
+    await episode(lisa, "2026-03-01T21:00", 1, series="", series_id="", item="b", name="Other pilot")
+    found = await diary(lisa)
+    assert [(t["id"], t["name"], t["is_series"]) for t in found["titles"]] == [("a", "Pilot", True), ("b", "Other pilot", True)]
+
+
+async def test_music_and_live_tv_are_not_in_it(lisa):
+    for item_type in ("Audio", "AudioBook", "TvChannel", None):
+        await play(lisa, "2026-03-01T20:00", item_type=item_type)
+    assert await entries(lisa) == []
+
+
+async def test_what_is_playing_is_not_in_it_yet(lisa):
+    await play(lisa, "2026-03-01T20:00")
+    await play(lisa, "2026-03-02T20:00", 30, watched=0)
+    lisa._test_app.state.state_tracker = tracker = SessionStateTracker()
+    tracker.update_session("tv", {"session_key": "tv", "user_id": "lisa", "item_id": "heat"})
+    tracker.get_session("tv")["history_id"] = 2
+    assert [day for day, *_ in await entries(lisa)] == ["2026-03-01"]
+    tracker.remove_session("tv")
+    assert [day for day, *_ in await entries(lisa)] == ["2026-03-01", "2026-03-02"]
+
+
+async def test_the_answer_is_remembered_until_the_database_changes(lisa, monkeypatch):
+    asked = []
+    query = diary_db.get_diary
+    monkeypatch.setattr(diary_db, "get_diary", lambda *args: asked.append(args) or query(*args))
+    await play(lisa, "2026-03-01T20:00")
+    assert await diary(lisa) == await diary(lisa) and len(asked) == 1
+    await play(lisa, "2026-03-02T20:00")
+    assert len((await diary(lisa))["entries"]) == 2
+
+
+async def test_only_the_person_and_admins_open_a_diary(client):  # noqa: F811
+    await play(client, "2026-03-01T20:00")
+    assert len((await diary(client))["entries"]) == 1  # as an admin
+    assert (await client.get("/users/lisa/diary")).status_code == 200
+    client.cookies.set(COOKIE_NAME, await _create_viewer_session(client._test_db, "ben", "Ben"))
+    for path in ("/users/lisa/diary", "/api/users/lisa/diary"):
+        assert (await client.get(path)).status_code == 403
+    assert (await diary(client, "ben"))["entries"] == []
+
+
+async def test_the_navigation_leads_to_the_own_diary(client):  # noqa: F811
+    page = await client.get("/diary")  # with the local admin password, which has none
+    assert page.status_code == 200 and "data-user=" not in page.text
+    client.cookies.set(COOKIE_NAME, await _create_viewer_session(client._test_db, "lisa", "Lisa"))
+    page = (await client.get("/diary")).text
+    assert 'data-user="lisa"' in page
+    links = re.findall(r'<li><a href="([^"]+)"', page)
+    assert links[:2] == ["/", "/diary"]
+
+
+async def test_linked_users_have_one_diary_whatever_server_is_chosen(two):  # noqa: F811
+    async with two() as (admin, ben):
+        await identified("42", "s2-43")
+        await add_play("s2-43", "s2-ben", 1, duration_seconds=1200)
+        await add_play("42", "ann", 2, duration_seconds=1800, watched=1)
+        await add_play("77", "ann", 3, item_name="Only there")
+        await assign_plays()
+        assert await entries_of(ben, "s2-ben") == [("2026-01-01", "s2-43", False)]
+        await link(admin, "ann", "s2-ben")
+        # Both evenings together are half of it
+        both = [("2026-01-01", "42", False), ("2026-01-02", "42", True), ("2026-01-03", "77", False)]
+        assert await entries_of(ben, "s2-ben") == await entries_of(admin, "ann") == both
+        await choose(ben, "Cinema South")
+        assert await entries_of(ben, "s2-ben") == both
+        assert not SELECTOR.search((await ben.get("/diary")).text)
+        # Without her user, North is closed to Ben: the titles stay, without an ID to link to
+        await remove("ann")
+        assert await entries_of(ben, "s2-ben") == [
+            ("2026-01-01", "s2-43", False), ("2026-01-02", "s2-43", True), ("2026-01-03", None, False)]
+        assert (await entries_of(admin, "ann"))[-1] == ("2026-01-03", "77", False)
+
+
+async def test_a_series_leads_to_an_id_the_person_may_open(two):  # noqa: F811
+    async with two() as (admin, ben):
+        show = {"item_type": "Episode", "item_name": "Pilot", "series_name": "Show"}
+        await add_play("s2-71", "s2-ben", 1, series_id="s2-61", **show)
+        await add_play("70", "ann", 2, series_id="60", **show)
+        await add_play("s2-71", "s2-ben", 3, series_id="", **show)
+        await assign_plays()
+        await link(admin, "ann", "s2-ben")
+        assert {item_id for _, item_id, _ in await entries_of(ben, "s2-ben")} == {"60"}
+        await remove("ann")
+        assert {item_id for _, item_id, _ in await entries_of(ben, "s2-ben")} == {"s2-61"}
+
+
+async def entries_of(browser, user):
+    """Day, ID of the title and whether it was finished."""
+    found = await diary(browser, user)
+    return [(e["day"], found["titles"][e["title"]]["id"], e["finished"]) for e in found["entries"]]
+
+
+async def test_the_diary_opens_while_emby_is_down(embys, two):  # noqa: F811
+    async with two() as (_, ben):
+        await add_play("s2-43", "s2-ben", 2)
+        embys["North"].is_down = embys["South"].is_down = True
+        assert (await ben.get("/diary")).status_code == 200
+        assert len(await entries_of(ben, "s2-ben")) == 1
+
+
+async def test_a_missing_poster_can_be_told_from_one_that_is_there(two):  # noqa: F811
+    async with two() as (admin, ben):
+        assert (await ben.get("/api/img/s2-43?placeholder=0")).status_code == 200
+        admin.app.state.connections.clients[1].get_item_image = no_image
+        assert (await ben.get("/api/img/s2-99?placeholder=0")).status_code == 404
+        assert (await ben.get("/api/img/s2-99")).status_code == 200
+
+
+async def no_image(*args, **kwargs):
+    return None

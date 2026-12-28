@@ -69,6 +69,7 @@ async def client():
             patch("empulse.web.router.get_db", return_value=db),
             patch("empulse.web.api.get_db", return_value=db),
             patch("empulse.web.review.get_db", return_value=db),
+            patch("empulse.web.diary.get_db", return_value=db),
             patch("empulse.web.playback_import.get_db", return_value=db),
             patch("empulse.database.get_db", return_value=db),
         ):

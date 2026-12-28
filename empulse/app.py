@@ -314,6 +314,7 @@ def create_app() -> FastAPI:
     from empulse.web.play_time import router as play_time_router
     from empulse.web.playback_import import router as playback_import_router
     from empulse.web.cleanup import router as cleanup_router
+    from empulse.web.diary import router as diary_router
     from empulse.web.review import router as review_router
     from empulse.web.transcoding import router as transcoding_router
     from empulse.web.websocket import router as ws_router
@@ -325,6 +326,7 @@ def create_app() -> FastAPI:
     app.include_router(linked_users_router, prefix="/api")
     app.include_router(play_time_router, prefix="/api")
     app.include_router(playback_import_router, prefix="/api")
+    app.include_router(diary_router)
     app.include_router(review_router)
     app.include_router(ws_router)
 

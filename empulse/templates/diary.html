@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Diary — Empulse{% endblock %}
+
+{% block content %}
+{% if user_id %}
+<div class="diary" id="diary" data-user="{{ user_id }}">
+    <h1>Diary</h1>
+</div>
+{% else %}
+<h1 class="diary-heading">Diary</h1>
+<p class="empty-state">The local admin has no diary. Sign in with an Emby user to see yours.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if user_id %}<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary.js') }}"></script>{% endif %}
+{% endblock %}

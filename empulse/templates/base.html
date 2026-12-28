@@ -35,6 +35,7 @@
         </ul>
         <ul>
             <li><a href="/" {% if active == 'dashboard' %}class="active"{% endif %}>Dashboard</a></li>
+            <li><a href="/diary" {% if active == 'diary' %}class="active"{% endif %}>Diary</a></li>
             <li><a href="/history" {% if active == 'history' %}class="active"{% endif %}>History</a></li>
             <li><a href="/graphs" {% if active == 'graphs' %}class="active"{% endif %}>Graphs</a></li>
             {% if not current_user or current_user.role == 'admin' %}

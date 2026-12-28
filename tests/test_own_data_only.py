@@ -89,6 +89,7 @@ QUERY_VALUES = {
     "page_size": [None, "1"],
     "limit": [None, "1"],
     "w": [None, "300"],
+    "placeholder": [None, "0"],
     "error": [None, "invalid"],
     "recent": [None, "1"],
     "server": [None, "key"],

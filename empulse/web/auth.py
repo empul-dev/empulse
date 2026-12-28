@@ -16,11 +16,12 @@ from empulse.db.users import name_key
 
 COOKIE_NAME = "empulse_session"
 SESSION_MAX_AGE = 7 * 24 * 3600  # 7 days
+LOCAL_ADMIN = "__admin__"  # signed in with AUTH_PASSWORD, so without a user of Emby
 
 
 @dataclass
 class SessionUser:
-    user_id: str      # Emby UUID or "__admin__" for fallback
+    user_id: str      # Emby UUID or LOCAL_ADMIN
     username: str      # Display name (loaded from DB)
     role: str          # "admin" or "viewer"
 
