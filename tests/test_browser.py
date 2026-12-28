@@ -182,7 +182,7 @@ def middle_of(box) -> tuple[float, float]:
 
 
 def wait_until(page, expression: str, arg=None) -> None:
-    """wait_until(page, ) needs eval, which the pages forbid."""
+    """Playwright's own wait_for_function needs eval, which the pages forbid."""
     end = time.monotonic() + 5
     while not page.evaluate(expression, arg):
         assert time.monotonic() < end, f"Still not: {expression}"
@@ -244,9 +244,9 @@ def test_strip_moves_with_a_finger(site):
 def test_strip_names_the_episodes_of_a_day(page):
     answer_with(page, [SERIES], [
         series_entry(0, "2026-03-01", [(2, 3), (2, 4), (2, 5)]), series_entry(0, "2026-03-02", [(1, 10), (2, 1)]),
-        series_entry(0, "2026-03-03", [(2, 7), (2, 7)]), series_entry(0, "2026-03-04", [(2, 2), (2, 8)]), series_entry(0, "2026-03-05", [(None, None)])])
+        series_entry(0, "2026-03-03", [(0, None), (0, None)]), series_entry(0, "2026-03-04", [(2, 2), (2, 8)]), series_entry(0, "2026-03-05", [(None, None)])])
     names = page.locator(".diary-strip button").evaluate_all("all => all.map(x => x.getAttribute('aria-label'))")
-    assert names == ["Lost, S2 E3–E5", "Lost, 2 episodes", "Lost, S2 E7", "Lost, 2 episodes", "Lost"]
+    assert names == ["Lost, S2 E3–E5", "Lost, 2 episodes", "Lost, 2 episodes", "Lost, 2 episodes", "Lost"]
 
 
 def test_strip_stays_small_with_a_large_diary(page):
@@ -263,7 +263,7 @@ def test_strip_stays_small_with_a_large_diary(page):
 
 
 def test_poster_and_title_on_the_stage_keep_their_place(page):
-    for size in ((1440, 900), (1280, 640), (390, 844), (320, 568)):
+    for size in ((1440, 900), (1280, 640), (390, 844), (320, 568), (844, 390), (700, 700)):
         page.set_viewport_size({"width": size[0], "height": size[1]})
         answer_with(page, [*MOVIES, SERIES, {"id": None, "name": "The very long title of a movie that nobody can remember " * 2, "year": 1990, "type": "Movie"}], [
             movie_entry(0, "2026-05-01"), series_entry(4, "2026-09-23", [(1, n) for n in range(1, 40)]), movie_entry(5, "2026-09-30"), movie_entry(1, "2026-10-01")])
@@ -273,7 +273,9 @@ def test_poster_and_title_on_the_stage_keep_their_place(page):
                 const at = part => document.querySelector(part).getBoundingClientRect(), poster = at('.diary-stage .diary-poster'), title = at('.diary h2');
                 return [poster.x, poster.y, poster.width, poster.height, title.x, title.y, at('.diary-strip').y].map(Math.round).join(' ');
             }"""))
-            assert page.locator(".diary-stage .diary-poster").bounding_box()["height"] > 150
+            poster = page.locator(".diary-stage .diary-poster").bounding_box()
+            assert poster["height"] > 150 and poster["width"] / poster["height"] == pytest.approx(2 / 3, abs=0.01)
+            assert poster["y"] + poster["height"] <= page.locator(".diary-strip").bounding_box()["y"]
             assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
             page.keyboard.press("ArrowLeft")
         assert len(places) == 1, places
@@ -321,6 +323,24 @@ def test_bar_of_weeks_leads_to_any_month(page):
     assert stage(page) == ("Tuesday, 30 June 2026", "Dune")
     page.mouse.move(box["x"], y)
     assert stage(page)[0] == "Tuesday, 30 June 2026"
+
+    page.mouse.click(box["x"] + 5, y)
+    page.mouse.click(box["x"] + box["width"] - 10, y)  # nothing lies over the end
+    assert stage(page)[0].endswith("June 2026")
+
+
+def test_every_turn_of_the_wheel_moves_the_strip(page):
+    """However slow. One that is far enough for the next entry does not go beyond it."""
+    answer_with(page, MOVIES, many_entries(40))
+    page.locator(".diary-strip").hover()
+    seen = [stage(page)]
+    for step in (-10, -10, -80, 10):
+        page.mouse.wheel(0, step)
+        page.wait_for_timeout(300)
+        wait_until_middle(page)
+        seen.append(stage(page))
+    days = [int(day.split()[1]) for day, _ in seen]
+    assert days == [30, 30, 29, 29, 29] and [title for _, title in seen] == ["Dune", "Casino", "Brazil", "Alien", "Brazil"]
 
 
 @pytest.mark.parametrize("entries", [1, 700, 10_000])  # a day, a year and almost 14 years

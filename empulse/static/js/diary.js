@@ -68,6 +68,12 @@
         return made;
     }
 
+    // Before it is removed. Otherwise the visible ones wait for it
+    function cancelImage(parent) {
+        var made = parent.querySelector("img");
+        if (made) made.removeAttribute("src");
+    }
+
     function loadLarge(title) {
         var small = stage.querySelector("img.diary-poster");
         if (!small) return;
@@ -106,9 +112,11 @@
 
     function show(position) {
         current = position;
+        if (entries[position] !== at) keepInAddress();
         var entry = at = entries[position], title = titles[entry.title], isSeries = title.type === "Series", stopped = stoppedText(entry);
         // The episodes have their own times
         var about = [title.year, !isSeries && timeText(entry), lengthText(entry.seconds)].filter(Boolean).join(" · ");
+        cancelImage(stage);
         stage.replaceChildren(poster(title), element("div", "diary-text",
             dateLine(entry.day),
             element("h2", "", title.name),
@@ -129,7 +137,8 @@
     var middles;  // of the frames, from the middle of the first one. An entry is in the middle when the strip is scrolled by this
     var frames = new Map();
     var target = null;  // where the strip is on its way to, while the stage already shows it
-    var isTouched = false, settling;
+    var isHeld = false, settling;
+    var wheel = null;  // which way it turns and the entry it started from, until the strip rests
 
     function layOut() {
         var x = 0;
@@ -147,11 +156,10 @@
 
     // S2 E3–E5, or how many if there are gaps
     function episodesText(entry) {
-        var names = Array.from(new Set(entry.episodes.map(numberText)));
-        if (names.length === 1) return names[0];
+        if (entry.episodes.length === 1) return numberText(entry.episodes[0]);
         var numbers = entry.episodes.map(function(episode) { return episode.number; });
         var first = Math.min.apply(null, numbers), last = Math.max.apply(null, numbers), season = entry.episodes[0].season;
-        var isRange = !numbers.includes(null) && last - first === names.length - 1 && entry.episodes.every(function(episode) { return episode.season === season; });
+        var isRange = !numbers.includes(null) && last - first === numbers.length - 1 && entry.episodes.every(function(episode) { return episode.season === season; });
         return isRange ? numberText({ season: season, number: first }) + "–E" + last : entry.episodes.length + " episodes";
     }
 
@@ -191,8 +199,7 @@
         var from = positionFrom(x - reach), to = positionFrom(x + reach);
         frames.forEach(function(made, position) {
             if (position >= from && position < to) return;
-            var img = made.querySelector("img");
-            if (img) img.removeAttribute("src");  // otherwise the visible ones wait for it
+            cancelImage(made);
             made.remove();
             frames.delete(position);
         });
@@ -206,13 +213,10 @@
         }
     }
 
-    function goTo(position, isNear) {
-        var isMoving = isNear && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function goTo(position, isSmooth) {
+        var isMoving = isSmooth && !matchMedia("(prefers-reduced-motion: reduce)").matches;
         target = position;
-        if (position !== current) {
-            show(position);
-            keepInAddress();
-        }
+        if (position !== current) show(position);
         strip.scrollTo({ left: middles[position], behavior: isMoving ? "smooth" : "instant" });
         drawStrip();
         settleSoon();
@@ -222,36 +226,40 @@
     function settleSoon() {
         clearTimeout(settling);
         settling = setTimeout(function() {
-            target = null;
-            if (current !== null && !isTouched && Math.abs(strip.scrollLeft - middles[current]) > 1) goTo(current, true);
+            var turned = wheel;
+            target = wheel = null;
+            // A slow turn does not get halfway to the next entry, but still means it
+            if (turned && current !== null && entries[current] === turned.from && entries[current + turned.step]) goTo(current + turned.step, true);
+            else if (current !== null && !isHeld && Math.abs(strip.scrollLeft - middles[current]) > 1) goTo(current, true);
         }, 180);
     }
 
     strip.addEventListener("scroll", function() {
         if (current === null) return;
         var position = nearest(strip.scrollLeft);
-        if (target === null && position !== current) {
-            show(position);
-            keepInAddress();
-        }
+        if (target === null && position !== current) show(position);
         drawStrip();
         settleSoon();
     });
 
     strip.addEventListener("wheel", function(e) {
+        if (e.ctrlKey || current === null) return;
+        var isSideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
         target = null;
-        if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        wheel = { step: Math.sign(isSideways ? e.deltaX : e.deltaY), from: wheel ? wheel.from : at };
+        settleSoon();
+        if (isSideways) return;
         e.preventDefault();
         strip.scrollLeft += e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 30 : 1);
     }, { passive: false });
 
     strip.addEventListener("touchstart", function(e) {
         target = null;
-        isTouched = true;
+        isHeld = true;
         // On the frame itself: it can be gone from the strip when the finger leaves it
         ["touchend", "touchcancel"].forEach(function(end) {
             e.target.addEventListener(end, function() {
-                isTouched = false;
+                isHeld = false;
                 settleSoon();
             }, { once: true });
         });
@@ -262,7 +270,7 @@
         var startX = e.clientX, startLeft = strip.scrollLeft, isDragged = false;
         function move(e) {
             if (!isDragged && Math.abs(e.clientX - startX) < 5) return;
-            isDragged = isTouched = true;
+            isDragged = isHeld = true;
             target = null;
             strip.scrollLeft = startLeft - (e.clientX - startX);
         }
@@ -271,7 +279,7 @@
             window.removeEventListener("pointerup", end);
             window.removeEventListener("pointercancel", end);
             if (!isDragged) return;
-            isTouched = false;
+            isHeld = false;
             settleSoon();
             // The click that follows is not meant for a frame
             window.addEventListener("click", stop, true);
@@ -420,7 +428,6 @@
         var place = diary.indexOf(at), later = new Set(diary.slice(place + 1));
         var after = entries.findIndex(function(entry) { return later.has(entry); });
         var position = after < 0 ? entries.length - 1 : Math.max(after - 1, 0);
-        if (entries[position] !== at) keepInAddress();
         show(position);
         goTo(position);
     }

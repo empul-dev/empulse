@@ -3974,7 +3974,7 @@ img[loading="lazy"] {
 /* === Diary === */
 /* The page is as high as the window, so that its parts keep their place whatever is shown */
 body:has(.diary) { display: flex; flex-direction: column; height: 100dvh; }
-body:has(.diary) footer { display: none; }
+body:has(.diary) :is(footer, .scroll-top-btn) { display: none; }
 main.container:has(> .diary) { flex: 1; min-height: 0; max-width: none; padding: 0; }
 .diary { --text-secondary: color-mix(in srgb, var(--text-primary) 70%, transparent); position: relative; isolation: isolate; display: flex; flex-direction: column; height: 100%; min-height: 620px; overflow: hidden; }
 .diary h1, .diary-heading { margin: 0; padding: 1.2rem 0; font-size: 1.9rem; letter-spacing: -0.03em; }
@@ -4032,7 +4032,8 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
     .diary-controls { width: 100%; }
     .diary-controls .search-input { flex: 1; min-width: 0; }
     .diary-stage { gap: 1.2rem; padding: 0 5vw 1rem; }
-    .diary-poster { width: 36vw; height: auto; }
+    .diary-stage { container-type: size; }
+    .diary-stage .diary-poster { height: min(54vw, 100cqh); }
     .diary-text { padding-top: 0; }
     .diary-text h2 { font-size: 1.75rem; }
 }
