@@ -233,6 +233,7 @@ def test_strip_moves_with_mouse_wheel_click_and_keys(page):
     page.mouse.move(x + apart / 2, y)
     page.mouse.move(x + apart, y)
     page.mouse.up()
+    wait_for_day(page, "Wednesday, 11 March 2026")
     assert stage(page) == ("Wednesday, 11 March 2026", "Casino")
     page.mouse.wheel(0, -apart)
     wait_for_day(page, "Wednesday, 11 February 2026")
@@ -332,7 +333,7 @@ def test_bar_of_weeks_leads_to_any_month(page):
     assert any(month in bar.inner_text() for month in ("Dec 2024", "Jan 2025"))
     page.mouse.move(box["x"] - 100, y - 200)  # still held
     assert stage(page)[0] == "Monday, 1 July 2024"
-    page.mouse.move(box["x"] + box["width"] + 100, y)
+    page.mouse.move(box["x"] + box["width"] + 30, y)
     page.mouse.up()
     assert stage(page) == ("Tuesday, 30 June 2026", "Dune")
     page.mouse.move(box["x"], y)
@@ -617,8 +618,8 @@ def wait_for_flight(page) -> None:
 
 
 def wait_for_landing(page) -> None:
-    """Nothing can be clicked before."""
-    wait_until(page, "!document.getAnimations().some(a => a.effect.pseudoElement)")
+    """Nothing can be clicked before. Without getAnimations(), which can crash Safari after a flight."""
+    wait_until(page, "!document.documentElement.matches(':active-view-transition')")
 
 
 def flights(page) -> dict[str, list[float]]:

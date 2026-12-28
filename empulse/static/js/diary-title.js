@@ -42,6 +42,7 @@
         function drawDates() {
             var month;
             dates = element("div", "diary-dates");
+            dates.tabIndex = -1;  // Firefox would make it a stop of the tab key, because it scrolls
             for (var position = place.entries.length - 1; position >= 0; position--) {
                 var entry = place.entries[position], parts = entry.episodes.length ? entry.episodes.slice().reverse() : [entry];
                 if (monthOf(entry) !== month) dates.append(element("h3", "", shortDate(entry.day, { month: "long", year: "numeric" })));

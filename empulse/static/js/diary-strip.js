@@ -84,6 +84,12 @@
             settleSoon();
         }
 
+        // Firefox goes on if it is told to scroll to where it is
+        function stopGlide() {
+            var here = strip.scrollLeft;
+            [here + 1, here].forEach(function(left) { strip.scrollTo({ left: left, behavior: "instant" }); });
+        }
+
         // At rest, the entry of the stage is exactly in the middle
         function settleSoon() {
             clearTimeout(settleTimer);
@@ -132,7 +138,7 @@
 
         strip.addEventListener("pointerdown", function(e) {
             if (e.pointerType !== "mouse" || e.button) return;
-            strip.scrollTo({ left: strip.scrollLeft, behavior: "instant" });  // it can still be on its way
+            stopGlide();
             var startX = e.clientX, startLeft, isDragged = false;
             isHeld = true;
             wheel = null;

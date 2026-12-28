@@ -16,10 +16,10 @@ from tests.test_server_outages import cinemas, start, streaming, synced, until  
 
 SELECTOR = re.compile(r'<select name="(\w+)" class="filter-select" aria-label="Server".*?</select>', re.S)
 PAGES = "/", "/history", "/graphs", "/transcoding", "/users", "/libraries", "/libraries/Movie", "/cleanup"
-SINGLE_PAGES = "/settings", "/users/ann", "/users/ann/review", "/reviews", "/item/42", "/item/60?type=series&name=Show"
+SINGLE_PAGES = "/settings", "/users/ann", "/users/ann/review", "/reviews", "/diary", "/users/ann/diary", "/item/42", "/item/60?type=series&name=Show"
 # These always tell about everything, or about the one thing in their address
 NOT_NARROWED = (
-    *PUBLIC, "/login", "/settings", "/reviews", "/users/", "/item/", "/api/img/", "/api/users/", "/api/charts/user/",
+    *PUBLIC, "/login", "/settings", "/reviews", "/diary", "/users/", "/item/", "/api/img/", "/api/users/", "/api/charts/user/",
     "/api/history-detail/", "/api/playback-import/", "/api/backup", "/api/play-time", "/api/linked-users",
 )
 
