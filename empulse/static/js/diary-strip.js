@@ -12,12 +12,10 @@
         var isOpen = false, isHeld = false, settleTimer;
         var wheel = null;  // which way it turns and the entry it started from, until the strip rests
 
-        function clear() {
-            frames.forEach(function(made) {
-                diaryParts.cancelImage(made.querySelector("img"));
-                made.remove();
-            });
-            frames.clear();
+        function removeFrame(made, position) {
+            diaryParts.cancelImage(made.querySelector("img"));
+            made.remove();
+            frames.delete(position);
         }
 
         function layOut() {
@@ -28,7 +26,7 @@
                 return x;
             });
             film.style.width = x + "px";
-            clear();
+            frames.forEach(removeFrame);
         }
 
         function frame(position) {
@@ -66,10 +64,7 @@
             var x = strip.scrollLeft, reach = strip.clientWidth;  // half a width more than visible on both sides
             var from = positionFrom(x - reach), to = positionFrom(x + reach);
             frames.forEach(function(made, position) {
-                if (position >= from && position < to) return;
-                diaryParts.cancelImage(made.querySelector("img"));
-                made.remove();
-                frames.delete(position);
+                if (position < from || position >= to) removeFrame(made, position);
             });
             for (var position = from; position < to; position++) {
                 if (!frames.has(position)) {
@@ -93,6 +88,7 @@
         // At rest, the entry of the stage is exactly in the middle
         function settleSoon() {
             clearTimeout(settleTimer);
+            if (!isOpen) return;  // it was let go after the view had changed
             settleTimer = setTimeout(function() {
                 var turned = wheel;
                 target = wheel = null;
@@ -188,13 +184,15 @@
                 clearTimeout(settleTimer);
                 target = wheel = null;
                 strip.hidden = true;
-                clear();
+                frames.forEach(removeFrame);
             },
-            // Pairs of an entry and its poster. That of the entry it is at belongs to the stage
+            // That of the entry it is at belongs to the stage
             posters: function() {
-                return Array.from(frames).filter(function(pair) { return pair[0] !== place.position; }).map(function(pair) {
-                    return [place.entries[pair[0]], pair[1].querySelector(".diary-poster")];
+                var posters = [];
+                frames.forEach(function(made, position) {
+                    if (position !== place.position) posters.push({ entry: place.entries[position], poster: made.querySelector(".diary-poster") });
                 });
+                return posters;
             }
         };
     };

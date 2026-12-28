@@ -18,8 +18,8 @@
             seconds < 3600 ? diaryParts.lengthText(seconds) : Math.round(seconds / 3600) + " h"].filter(Boolean).join(" · ");
     }
 
-    // openStage() is called once a poster has been chosen
-    window.createDiaryCalendar = function(root, place, openStage) {
+    // openTimeline() is called once a poster has been chosen
+    window.createDiaryCalendar = function(root, place, openTimeline) {
         var calendar = root.querySelector(".diary-calendar"), days = calendar.querySelector(".diary-days");
         var steps = Array.from(calendar.querySelectorAll("[data-step]"));
         var isOpen = false, month;  // the drawn one
@@ -39,23 +39,14 @@
             made.classList.toggle("is-stopped", !entry.finished);
             made.addEventListener("click", function() {
                 place.moveTo(position, "jump");
-                openStage();
+                openTimeline();
             });
             buttons.set(position, made);
             return made;
         }
 
-        // The colours of its first poster
-        function tint(title) {
-            if (!title.id || title.hasNoPoster) return null;
-            var made = diaryParts.image(title, 150);
-            made.className = "diary-tint";
-            made.addEventListener("error", function() { made.remove(); });
-            return made;
-        }
-
         function drawDay(number, positions) {
-            var made = element("div", "diary-day", positions.length && tint(place.titles[place.entries[positions[0]].title]),
+            var made = element("div", "diary-day", positions.length && diaryParts.blurredPoster(place.titles[place.entries[positions[0]].title], "diary-tint"),
                 element("div", "diary-posters", ...positions.map(posterButton)), element("time", "", String(number)));
             made.lastChild.dateTime = month + "-" + String(number).padStart(2, "0");
             made.style.setProperty("--count", positions.length);
@@ -83,7 +74,7 @@
             steps.forEach(function(button) { button.disabled = place.inOtherMonth(+button.dataset.step) < 0; });
             var count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
             for (var day = 1; day <= count; day++) days.append(drawDay(day, positions[day] || []));
-            var startOfWeek = diaryParts.display.week_start === "sunday" ? 0 : 1, before = (first.getDay() - startOfWeek + 7) % 7;
+            var before = diaryParts.dayOfWeek(month + "-01");
             days.firstChild.style.gridColumnStart = before + 1;
             days.style.setProperty("--rows", Math.ceil((before + count) / 7));
         }
@@ -102,15 +93,18 @@
         }
 
         function nameWeekdays() {
-            var sunday = "2026-03-01", names = [0, 1, 2, 3, 4, 5, 6].map(function(day) {
-                return element("span", "", shortDate(sunday.slice(0, 9) + (day + 1), { weekday: "short" }));
+            var names = [];
+            ["2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07"].forEach(function(day) {
+                names[diaryParts.dayOfWeek(day)] = element("span", "", shortDate(day, { weekday: "short" }));
             });
-            if (diaryParts.display.week_start !== "sunday") names.push(names.shift());
             calendar.querySelector(".diary-weekdays").append(...names);
         }
 
         steps.forEach(function(button) {
-            button.addEventListener("click", function() { place.moveTo(place.inOtherMonth(+button.dataset.step), "jump"); });
+            button.addEventListener("click", function() {
+                place.moveTo(place.inOtherMonth(+button.dataset.step), "jump");
+                if (button.disabled) steps.forEach(function(other) { if (!other.disabled) other.focus(); });  // it loses the focus
+            });
         });
 
         place.onMove(function(how) {
@@ -135,9 +129,10 @@
                 clear();
             },
             focus: focusEntry,
-            // Pairs of an entry and its poster
             posters: function() {
-                return Array.from(buttons, function(pair) { return [place.entries[pair[0]], pair[1].querySelector(".diary-poster")]; });
+                var posters = [];
+                buttons.forEach(function(button, position) { posters.push({ entry: place.entries[position], poster: button.querySelector(".diary-poster") }); });
+                return posters;
             }
         };
     };

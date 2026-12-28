@@ -3,40 +3,43 @@
     var latest;
 
     // Those of the month, which is what the calendar shows. That of the entry flies above the others
-    function name(posters, entry) {
-        posters.forEach(function(pair) {
-            var other = pair[0];
-            if (diaryParts.monthOf(other) !== diaryParts.monthOf(entry)) return;
-            pair[1].style.viewTransitionName = other === entry ? "diary-entry" : "diary-" + other.day + "-" + other.title;
+    function nameForFlight(posters, entry) {
+        posters.forEach(function(other) {
+            if (diaryParts.monthOf(other.entry) !== diaryParts.monthOf(entry)) return;
+            other.poster.style.viewTransitionName = other.entry === entry ? "diary-entry" : "diary-" + other.entry.day + "-" + other.entry.title;
         });
+    }
+
+    function clearNames(posters) {
+        posters.forEach(function(other) { other.poster.style.viewTransitionName = ""; });
     }
 
     // Until they can be drawn, but a slow one does not hold up the view
     function loaded(posters) {
-        var images = posters.map(function(pair) { return pair[1]; }).filter(function(poster) { return poster.matches("img"); });
+        var images = posters.map(function(other) { return other.poster; }).filter(function(poster) { return poster.matches("img"); });
         return Promise.race([
             Promise.allSettled(images.map(function(image) { return image.decode(); })),
             new Promise(function(done) { setTimeout(done, 400); })
         ]);
     }
 
-    // change() changes the view, posters() are pairs of an entry and its poster in the view that is open,
-    // entry is the one that both views show
+    // change() changes the view, which can happen a moment later. posters() are those of the view that is open,
+    // as { entry, poster }, and entry is the one that both views show
     window.flyDiaryPosters = function(change, posters, entry) {
         if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
         var html = document.documentElement, before = posters();
-        name(before, entry);
+        nameForFlight(before, entry);
         html.classList.add("is-diary-flight");
         var flight = latest = document.startViewTransition(async function() {
-            before.forEach(function(pair) { pair[1].style.viewTransitionName = ""; });
+            clearNames(before);
             change();
             await loaded(posters());
-            if (flight === latest) name(posters(), entry);  // asked again: a missing poster has been replaced
+            if (flight === latest) nameForFlight(posters(), entry);  // asked again: a missing poster has been replaced
         });
         flight.ready.catch(function() {});  // skipped, such as by the next one
         flight.finished.finally(function() {
             if (flight !== latest) return;
-            posters().forEach(function(pair) { pair[1].style.viewTransitionName = ""; });
+            clearNames(posters());
             html.classList.remove("is-diary-flight");
         });
     };

@@ -16,10 +16,10 @@
         var writtenAt = 0, writeTimer;
 
         function url(view, entry) {
-            var url = new URL(location.href), ofDay = diary.filter(function(other) { return other.day === entry.day; });
-            url.searchParams.set("entry", entry.day + "." + (ofDay.indexOf(entry) + 1));
-            if (view === "timeline") url.searchParams.delete("view"); else url.searchParams.set("view", view);
-            return url;
+            var address = new URL(location.href), ofDay = diary.filter(function(other) { return other.day === entry.day; });
+            address.searchParams.set("entry", entry.day + "." + (ofDay.indexOf(entry) + 1));
+            if (view === "timeline") address.searchParams.delete("view"); else address.searchParams.set("view", view);
+            return address;
         }
 
         function replace(view, entry) {

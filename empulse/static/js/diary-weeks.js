@@ -9,8 +9,7 @@
         var firstDay, dayCount;
 
         function drawWeeks() {
-            var first = dayNumber(place.diary[0].day), startOfWeek = diaryParts.display.week_start === "sunday" ? 0 : 1;
-            firstDay = first - (new Date(first * DAY).getUTCDay() - startOfWeek + 7) % 7;
+            firstDay = dayNumber(place.diary[0].day) - diaryParts.dayOfWeek(place.diary[0].day);
             var weeks = [];
             place.diary.forEach(function(entry) {
                 var week = Math.floor((dayNumber(entry.day) - firstDay) / 7);

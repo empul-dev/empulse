@@ -714,3 +714,77 @@ def test_calendar_can_be_used_with_the_keyboard(page):
     page.keyboard.press("Enter")
     page.locator(".diary-stage").wait_for()
     assert stage(page) == ("Monday, 29 June 2026", chosen.split(",")[0])
+
+
+def views_open(page) -> list[bool]:
+    return page.evaluate("['.diary-stage', '.diary-calendar'].map(part => document.querySelector(part).offsetHeight > 0)")
+
+
+def test_address_has_the_view_also_if_the_entry_changes_at_the_same_time(page):
+    """The view opens a moment after the click, once the browser has taken a picture of the old one."""
+    answer_with(page, MOVIES, many_entries(40))
+    page.evaluate("""() => {
+        document.querySelector('[data-view=calendar]').click();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    }""")
+    page.wait_for_timeout(1000)
+    assert "view=calendar" in page.url
+    assert views_open(page) == [False, True]
+
+
+def test_view_and_address_agree_after_quick_changes(page):
+    answer_with(page, MOVIES, many_entries(40))
+    steps = page.evaluate("history.length")
+    page.evaluate("['calendar', 'calendar'].forEach(view => document.querySelector(`[data-view=${view}]`).click())")
+    page.wait_for_timeout(700)
+    assert page.evaluate("history.length") == steps + 1 and views_open(page) == [False, True]
+    page.evaluate("['timeline', 'calendar', 'timeline'].forEach(view => document.querySelector(`[data-view=${view}]`).click())")
+    page.wait_for_timeout(700)
+    assert views_open(page) == [True, False] and "view=" not in page.url
+    page.evaluate("() => { document.querySelector('[data-view=calendar]').click(); history.back(); }")
+    page.wait_for_timeout(1000)
+    assert views_open(page) == [True, False] and "view=" not in page.url
+
+
+def test_back_leads_to_its_entry_also_while_nothing_matches(page):
+    answer_with(page, MOVIES, many_entries(200))
+    choose_view(page, "Calendar")
+    page.get_by_role("button", name="Previous month").click()
+    wait_until(page, "location.search.includes('2026-05-31')")
+    page.fill(".diary input", "nothing")
+    page.go_back()
+    page.locator(".diary-stage").wait_for()
+    page.fill(".diary input", "")
+    assert stage(page)[0] == "Tuesday, 30 June 2026"
+
+
+def test_strip_rests_while_it_is_hidden(page):
+    answer_with(page, MOVIES, many_entries(40))
+    choose_view(page, "Calendar")
+    choose_view(page, "Timeline")
+    wait_until_middle(page)
+    wait_until(page, "!document.getAnimations().some(a => a.effect.pseudoElement)")  # nothing can be clicked before
+    page.mouse.move(*middle_of(page.locator(".diary-strip").bounding_box()))
+    page.mouse.down()
+    page.go_back()
+    page.locator(".diary-calendar").wait_for()
+    page.mouse.up()
+    page.evaluate("() => { window.moves = 0; const old = Element.prototype.scrollTo; Element.prototype.scrollTo = function(...all) { window.moves++; return old.apply(this, all); }; }")
+    page.wait_for_timeout(600)
+    assert page.evaluate("window.moves") == 0
+
+
+def test_focus_stays_on_the_page(page):
+    answer_with(page, MOVIES, many_entries(200))
+    page.locator(".diary-date button").focus()
+    page.keyboard.press("Enter")
+    wait_until(page, "document.activeElement.closest('.diary-day')")
+    page.go_back()
+    wait_until(page, "document.activeElement.closest('.diary-date')")
+    choose_view(page, "Calendar")
+    before = page.get_by_role("button", name="Previous month")
+    before.focus()
+    for _ in range(3):
+        page.keyboard.press("Enter")
+    assert before.is_disabled()
+    assert page.evaluate("document.activeElement.ariaLabel") == "Next month"

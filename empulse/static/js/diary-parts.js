@@ -20,6 +20,9 @@
     // Without the year or the day, for which the display settings have no order
     function shortDate(day, shown) { return noon(day).toLocaleDateString("en-GB", shown); }
 
+    // 0 for the day a week starts with
+    function dayOfWeek(day) { return (noon(day).getDay() - (display.week_start === "sunday" ? 0 : 1) + 7) % 7; }
+
     function monthOf(entry) { return entry.day.slice(0, 7); }
 
     // Of an entry or an episode. One that was continued on a later day only has the time of its end
@@ -76,13 +79,23 @@
         return made;
     }
 
+    // The colours of a poster behind something. Null if there is none
+    function blurredPoster(title, className) {
+        if (!title.id || title.hasNoPoster) return null;
+        var made = image(title, 150);
+        made.className = className;
+        made.addEventListener("error", function() { made.remove(); });
+        return made;
+    }
+
     // Of what is about to be removed. Otherwise the visible ones wait for it
     function cancelImage(made) {
         if (made) made.removeAttribute("src");
     }
 
     window.diaryParts = {
-        display: display, element: element, dateText: dateText, shortDate: shortDate, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
-        stoppedText: stoppedText, numberText: numberText, episodesText: episodesText, image: image, poster: poster, cancelImage: cancelImage
+        element: element, dateText: dateText, shortDate: shortDate, dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
+        stoppedText: stoppedText, numberText: numberText, episodesText: episodesText,
+        image: image, poster: poster, blurredPoster: blurredPoster, cancelImage: cancelImage
     };
 })();

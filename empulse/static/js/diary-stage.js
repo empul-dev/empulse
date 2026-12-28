@@ -75,7 +75,8 @@
                 var date = stage.querySelector(".diary-date button");
                 if (date) date.focus({ preventScroll: true });
             },
-            posters: function() { return place.position === null ? [] : [[place.entry, stage.querySelector(".diary-poster")]]; }
+            // The posters that fly to the other view, with their entries
+            posters: function() { return place.position === null ? [] : [{ entry: place.entry, poster: stage.querySelector(".diary-poster") }]; }
         };
     };
 })();

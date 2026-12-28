@@ -1,18 +1,17 @@
-/* The page of the diary, see web/diary.py. The rules about what counts are in db/diary.py. */
+/* The page of the diary, see web/diary.py. The rules about entries and what is finished are in db/diary.py. */
 (function() {
     var root = document.getElementById("diary"), controls = root.querySelector(".diary-controls"), search = controls.querySelector("input");
     var place, address, type = "", restTimer;
-    var views, view;  // the parts of each view, and the name of the open one
+    var views;  // the parts of each view
+    var view, openView;  // the chosen one, and the one that is shown until the browser is ready for its flight
 
     function showBackdrop() {
         var old = root.querySelector(".diary-backdrop"), title = place.title();
         if (old && old.dataset.title === String(place.entry.title)) return;
         if (old) old.remove();
-        if (!title.id || title.hasNoPoster) return;
-        var made = diaryParts.image(title, 150);
-        made.className = "diary-backdrop";
+        var made = diaryParts.blurredPoster(title, "diary-backdrop");
+        if (!made) return;
         made.dataset.title = place.entry.title;
-        made.addEventListener("error", function() { made.remove(); });
         root.prepend(made);
     }
 
@@ -45,35 +44,36 @@
         filter();
     });
 
-    function posters() { return views[view].flatMap(function(part) { return part.posters(); }); }
+    function posters() { return views[openView].flatMap(function(part) { return part.posters(); }); }
 
-    function open(name) {
-        view = name;
-        choose(controls.querySelector('[data-view="' + name + '"]'));
-        Object.keys(views).forEach(function(other) {
-            if (other !== name) views[other].forEach(function(part) { part.close(); });
+    function showView() {
+        if (view === openView) return;
+        var focused = document.activeElement.closest(".diary-stage, .diary-calendar");
+        Object.keys(views).forEach(function(name) {
+            if (name !== view) views[name].forEach(function(part) { part.close(); });
         });
-        views[name].forEach(function(part) { part.open(); });
+        openView = view;
+        views[view].forEach(function(part) { part.open(); });
+        choose(controls.querySelector('[data-view="' + view + '"]'));
+        if (focused) views[view][0].focus();
     }
 
     function changeView(name) {
         if (name === view) return;
         address.step(view, name, place.entry);
-        var hadFocus = root.contains(document.activeElement) && !controls.contains(document.activeElement);
-        flyDiaryPosters(function() {
-            open(name);
-            if (hadFocus) views[name][0].focus();
-        }, posters, place.entry);
+        view = name;
+        flyDiaryPosters(showView, posters, place.entry);
     }
 
     function followHistory(e) {
-        var name = address.view(), entry = address.entry();
+        var entry = address.entry();
         function change() {
-            if (name !== view) open(name);
+            showView();
             place.goTo(entry);
         }
+        view = address.view();
         // Safari has already animated a swipe
-        if (name === view || e.hasUAVisualTransition) change(); else flyDiaryPosters(change, posters, entry);
+        if (view === openView || e.hasUAVisualTransition) change(); else flyDiaryPosters(change, posters, entry);
     }
 
     document.addEventListener("keydown", function(e) {
@@ -103,7 +103,8 @@
             showBackdropSoon();
         });
         address.onStep(followHistory);
-        open(address.view());
+        view = address.view();
+        showView();
         showBackdropSoon();
     }).catch(function(error) {
         say("The diary could not be loaded.");
