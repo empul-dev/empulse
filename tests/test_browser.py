@@ -868,7 +868,7 @@ def test_crowded_day_on_a_phone_has_three_posters_and_the_number_of_the_others(p
 def cards(page) -> list[list[str]]:
     """The lines of each card in Titles."""
     return [[line for line in card.split("\n") if line] for card in page.locator(".diary-cards button").evaluate_all(
-        "all => all.map(card => [...card.querySelectorAll('.diary-card-text > *')].map(line => line.innerText).join('\\n'))")]
+        "all => all.map(card => [...card.querySelectorAll('.diary-card-text > *')].map(line => line.textContent).join('\\n'))")]
 
 
 def card(page, name: str):
@@ -1070,29 +1070,26 @@ def many_titles(count: int) -> tuple[list[dict], list[dict]]:
         movie_entry(n, (date(2026, 6, 30) - timedelta(days=count - n)).isoformat()) for n in range(count)]
 
 
+def scrolled_cards(page) -> float:
+    page.locator(".diary-titles").wait_for()
+    wait_for_landing(page)
+    return page.evaluate("document.querySelector('.diary-cards').scrollTop")
+
+
 def test_way_back_leads_to_the_same_place_in_the_list(page):
     page.set_viewport_size({"width": 1200, "height": 800})
     answer_with(page, *many_titles(200))
     choose_view(page, "Titles")
     choose_view(page, "Name")
     wait_for_landing(page)
-    page.locator(".diary-cards").hover()
-    page.mouse.wheel(0, 1500)
-    page.wait_for_timeout(300)
-
-    def place():
-        page.locator(".diary-titles").wait_for()
-        wait_for_landing(page)
-        return page.evaluate("document.querySelector('.diary-cards').scrollTop"), page.locator(".diary-cards button").nth(70).bounding_box()
-
-    before, (x, y) = place(), middle_of(page.locator(".diary-cards button").nth(60).bounding_box())
-    assert before[0] > 1000
+    page.evaluate("document.querySelector('.diary-cards').scrollTop = 1500")
+    x, y = middle_of(page.locator(".diary-cards button").nth(60).bounding_box())
     for way_back in (lambda: page.get_by_role("button", name="All titles").click(), page.go_back):
         page.mouse.click(x, y)
         page.locator(".diary-title").wait_for()
         wait_for_landing(page)
         way_back()
-        assert place() == before
+        assert scrolled_cards(page) == 1500
 
 
 def test_open_title_is_in_the_address(page):
@@ -1180,31 +1177,44 @@ def test_title_has_the_same_stage_as_the_timeline(page):
         assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
 
 
-def scrolled_cards(page) -> float:
-    page.locator(".diary-titles").wait_for()
-    wait_for_landing(page)
-    return page.evaluate("document.querySelector('.diary-cards').scrollTop")
-
-
-def test_list_begins_at_the_top_after_a_search_in_another_view(page):
+def list_left_at(page, top: int) -> None:
     page.set_viewport_size({"width": 1200, "height": 800})
     answer_with(page, *many_titles(300))
     choose_view(page, "Titles")
     wait_for_landing(page)
-    page.evaluate("document.querySelector('.diary-cards').scrollTop = 3000")
+    page.evaluate("top => { document.querySelector('.diary-cards').scrollTop = top; }", top)
+
+
+@pytest.mark.parametrize("change", [lambda page: page.fill(".diary input", "movie"), lambda page: choose_view(page, "Movies")])
+def test_list_begins_at_the_top_after_a_search_or_filter_in_an_open_title(page, change):
+    list_left_at(page, 3000)
     page.locator(".diary-cards button").nth(120).click()
     page.locator(".diary-title").wait_for()
     wait_for_landing(page)
-    page.locator(".diary input").press_sequentially("movie")
+    change(page)
     assert scrolled_cards(page) == 0 and len(cards(page)) == 300
 
 
-def test_back_from_the_calendar_leads_to_the_same_place_in_the_list(page):
-    page.set_viewport_size({"width": 1200, "height": 800})
-    answer_with(page, *many_titles(300))
-    choose_view(page, "Titles")
+def test_back_to_the_list_after_a_search_shows_the_title(page):
+    list_left_at(page, 3000)
+    page.locator(".diary-cards button", has_text="Movie 179").click()
+    page.locator(".diary-title").wait_for()
     wait_for_landing(page)
-    page.evaluate("document.querySelector('.diary-cards').scrollTop = 1500")
+    page.fill(".diary input", "Movie 5")
+    scrolled_cards(page)
+    page.go_back()
+    page.locator(".diary-title").wait_for()
+    wait_for_landing(page)
+    page.go_back()
+    assert scrolled_cards(page) > 0
+    assert page.evaluate("""() => {
+        const card = document.querySelector('.diary-cards [title="Movie 179"]').getBoundingClientRect(), list = document.querySelector('.diary-cards').getBoundingClientRect();
+        return card.top >= list.top && card.bottom <= list.bottom;
+    }""")
+
+
+def test_back_from_the_calendar_leads_to_the_same_place_in_the_list(page):
+    list_left_at(page, 1500)
     page.mouse.click(*middle_of(page.get_by_role("slider", name="Weeks").bounding_box()))
     page.locator(".diary-calendar").wait_for()
     wait_for_landing(page)
@@ -1219,7 +1229,6 @@ def test_order_of_the_titles_stays_after_a_reload(page):
     page.reload(wait_until="networkidle")
     assert [lines[0] for lines in cards(page)] == ["alien", "Brazil", "Dark", "Lost", "Pilot"]
     assert page.get_by_role("button", name="Name", exact=True).get_attribute("aria-pressed") == "true"
-    page.evaluate("sessionStorage.clear()")
 
 
 def test_cards_are_a_single_stop_of_the_tab_key(page):
@@ -1252,3 +1261,92 @@ def test_chosen_filter_does_not_close_an_open_title(page):
     choose_view(page, "All")
     page.wait_for_timeout(300)
     assert page.locator(".diary-title").is_visible()
+
+
+def test_open_title_with_a_long_name_hides_nothing(page):
+    names = ("Harry Potter and the Prisoner of Azkaban", "The Lord of the Rings: The Fellowship of the Ring")
+    titles = [{"id": "7", "name": name, "year": 2001, "type": "Movie"} for name in names]
+    for size in ((1440, 900), (1280, 720), (1024, 768), (900, 1000), (862, 1100), (390, 844)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        answer_with(page, titles, [movie_entry(n % 2, f"2026-03-{n + 1:02}") for n in range(12)])
+        for name in names:
+            open_title(page, name)
+            text = page.locator(".diary-title .diary-text").evaluate("text => [text.scrollHeight - text.clientHeight, text.scrollWidth - text.clientWidth]")
+            assert max(text) <= 1, (size, name, text)
+            assert page.locator(".diary-dates").bounding_box()["height"] > 90
+
+
+def test_card_shows_the_date_beside_a_long_name_of_an_episode(page):
+    evening = series_entry(0, "2026-03-05", [(1, None)])
+    evening["episodes"][0]["name"] = "The one with a name that is far too long for any card " * 2
+    answer_with(page, [SERIES], [evening])
+    choose_view(page, "Titles")
+    card_box, day = card(page, "Lost").bounding_box(), page.get_by_text("5 Mar 2026").bounding_box()
+    assert day["width"] > 40 and day["x"] + day["width"] <= card_box["x"] + card_box["width"]
+
+
+def test_resting_mouse_leaves_the_light_to_the_keyboard(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    titles, _ = many_titles(100)
+    answer_with(page, titles, [movie_entry(n, (date(2024, 1, 1) + timedelta(weeks=n)).isoformat()) for n in range(100)])
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    page.locator(".diary-cards button").nth(5).hover()
+    page.locator(".diary-cards button").first.focus()
+    for _ in range(12):  # the list scrolls below the mouse
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(40)
+    page.wait_for_timeout(200)
+    assert scrolled_cards(page) > 0
+    assert page.evaluate("document.activeElement.title") == "Movie 51"
+    assert lit_weeks(page) == [51]
+    page.locator(".diary-cards button", has_text="Movie 58").hover()
+    assert lit_weeks(page) == [58]
+    page.locator(".diary h1").hover()
+    assert lit_weeks(page) == [51]
+
+
+def test_rest_of_a_finished_title_is_not_marked_as_stopped(page):
+    """Such as the credits on the next evening."""
+    rest = {"finished": False, "stopped_at": None}
+    episode = series_entry(1, "2026-03-04", [(1, 1)]) | rest
+    episode["episodes"][0] |= rest
+    answer_with(page, [MOVIES[0], SERIES], [movie_entry(0, "2026-03-01"), movie_entry(0, "2026-03-02") | rest, movie_entry(0, "2026-03-03") | UNFINISHED, episode])
+
+    def looks(where):
+        return page.locator(where).evaluate_all("all => all.map(poster => getComputedStyle(poster).filter !== 'none')")
+
+    assert looks(".diary-strip .diary-poster") == [False, False, True, False]
+    choose_view(page, "Calendar")
+    assert looks(".diary-calendar .diary-poster") == [False, False, True, False]
+    open_title(page, "Alien")
+    colours = page.locator(".diary-dates button > :nth-child(2)").evaluate_all("all => all.map(text => getComputedStyle(text).color)")
+    assert colours[1] == colours[2] != colours[0]
+
+
+def test_flight_leaves_no_name_behind(page):
+    answer_with(page, MOVIES, many_entries(40))
+    for view in ("Calendar", "Titles"):
+        choose_view(page, view)
+        wait_for_landing(page)
+        page.get_by_role("button", name="Timeline", exact=True).click()
+        wait_for_flight(page)
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        wait_for_landing(page)
+        page.wait_for_timeout(100)
+        assert page.locator("[style*=view-transition-name]").count() == 0
+
+
+def test_poster_of_a_covered_card_does_not_fly(page):
+    list_left_at(page, 1500)
+    page.evaluate("""() => {
+        const list = document.querySelector('.diary-cards'), card = [...list.querySelectorAll('button')].find(card => card.offsetTop + card.offsetHeight > list.scrollTop + 60);
+        list.scrollTop = card.offsetTop + card.offsetHeight - 10;
+        card.click();
+    }""")
+    wait_until(page, "document.getAnimations().some(a => a.effect.pseudoElement)")
+    page.wait_for_timeout(100)
+    widths = list(flights(page).values())
+    assert not widths or widths[0][0] == pytest.approx(widths[0][1], abs=2)  # it only appears, at its size
+    wait_for_landing(page)

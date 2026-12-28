@@ -24,7 +24,7 @@
             made.type = "button";
             made.title = [title.name, title.type === "Series" && diaryParts.episodesText(entry), diaryParts.timeText(entry)].filter(Boolean).join(", ");
             made.setAttribute("aria-label", diaryParts.dateText(entry.day, "long") + ": " + made.title);
-            made.classList.toggle("is-stopped", !entry.finished);
+            made.classList.toggle("is-stopped", diaryParts.isStopped(entry));
             made.addEventListener("click", function() {
                 place.moveTo(position, "jump");
                 openTimeline();
@@ -88,7 +88,7 @@
         function markEntry() {
             buttons.forEach(function(button, position) {
                 var isCurrent = position === place.position;
-                if (isCurrent) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+                diaryParts.markCurrent(button, isCurrent);
                 button.tabIndex = isCurrent ? 0 : -1;
             });
             // The first ones, but always the current one

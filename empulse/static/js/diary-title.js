@@ -1,4 +1,4 @@
-/* The diary: one title on the stage, with all its dates beside it. While it is open, the place only has its entries. */
+/* The diary: one title on the stage, with all its dates. While it is open, the place only has its entries. */
 (function() {
     var element = diaryParts.element, shortDate = diaryParts.shortDate, monthOf = diaryParts.monthOf;
 
@@ -29,7 +29,7 @@
                 element("span", "", number && element("b", "", number), number && " ", what, stopped && element("span", "diary-stopped", " · " + stopped)),
                 element("time", "", time));
             made.type = "button";
-            made.classList.toggle("is-stopped", !part.finished);
+            made.classList.toggle("is-stopped", diaryParts.isStopped(part));
             made.setAttribute("aria-label", diaryParts.dateText(entry.day, "long") + ": " + [[number, what].filter(Boolean).join(" "), time, stopped].filter(Boolean).join(", "));
             made.addEventListener("click", function() {
                 place.moveTo(position, "jump");
@@ -65,7 +65,7 @@
             back.addEventListener("click", openTitles);
             stage.append(poster.show(title), element("div", "diary-text",
                 element("p", "diary-date", back),
-                element("h2", "", title.name),
+                diaryParts.heading(title),
                 element("p", "", [title.year, diaryParts.titleSumsText(place.entries, place.titles)].filter(Boolean).join(" · ")),
                 datesLine(place.entries),
                 diaryParts.detailsLink(title)), drawDates());
@@ -78,7 +78,7 @@
             rows.forEach(function(ofEntry, position) {
                 ofEntry.forEach(function(button, number) {
                     var isCurrent = position === place.position;
-                    if (isCurrent) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+                    diaryParts.markCurrent(button, isCurrent);
                     button.tabIndex = isCurrent && !number ? 0 : -1;
                 });
             });

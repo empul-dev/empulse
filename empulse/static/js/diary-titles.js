@@ -9,34 +9,41 @@
     };
 
     // Kept for a reload. Browsers can refuse to store anything
+    var ORDER_KEY = "empulse-diary-order";
+
     function readOrder() {
-        try { return ORDERS[sessionStorage.getItem("empulse-diary-order")] ? sessionStorage.getItem("empulse-diary-order") : "last"; } catch (e) { return "last"; }
+        try {
+            var order = sessionStorage.getItem(ORDER_KEY);
+            return ORDERS[order] ? order : "last";
+        } catch (e) { return "last"; }
     }
 
     function keepOrder(order) {
-        try { sessionStorage.setItem("empulse-diary-order", order); } catch (e) { /* only a reload forgets it */ }
+        try { sessionStorage.setItem(ORDER_KEY, order); } catch (e) { /* only a reload forgets it */ }
+    }
+
+    function lastText(entry, title) {
+        var day = diaryParts.dayText(entry.day, "short");
+        if (title.type !== "Series") return element("span", "", day);
+        var episode = diaryParts.episodeText(entry.episodes[entry.episodes.length - 1]);
+        return element("span", "diary-card-last", element("span", "", episode), element("span", "", " · " + day));
     }
 
     // light(entries) shows in the bar when that was, light(null) nothing. openTitle(number) is called once a card has been chosen
     window.createDiaryTitles = function(root, place, light, openTitle) {
         var list = root.querySelector(".diary-titles"), wall = list.querySelector(".diary-cards"), orders = Array.from(list.querySelectorAll("[data-order]"));
         var isOpen = false, order = readOrder();
-        var scrolled = null;  // where the list was left, null if it was not open yet
+        var scrolled = null;  // where the list was left, null if it was not open yet or has other cards now
+        var focusedEntries = null;  // those of the card with the focus
+        var pointer = {};  // where the mouse was last
         var reachable;  // the only card for the tab key, the arrow keys lead to the others
         var cards = new Map();  // by the number of their title, in the order they are shown
 
         function clear() {
-            light(null);
+            light(focusedEntries = null);
             wall.querySelectorAll("img").forEach(diaryParts.cancelImage);
             wall.replaceChildren();
             cards.clear();
-        }
-
-        function lastText(entry, title) {
-            var day = element("span", "", diaryParts.dayText(entry.day, "short"));
-            if (title.type !== "Series") return element("span", "", day);
-            var episode = entry.episodes[entry.episodes.length - 1];
-            return element("span", "", element("span", "", diaryParts.episodeText(episode)), " · ", day);
         }
 
         function card(number, entries) {
@@ -48,13 +55,18 @@
             made.tabIndex = -1;
             made.title = title.name;
             made.classList.toggle("is-stopped", !entries.some(function(entry) { return entry.finished; }));
-            made.addEventListener("mouseenter", function() { light(entries); });
-            made.addEventListener("mouseleave", lightFocused);
+            made.addEventListener("mouseenter", function() { if (!focusedEntries) light(entries); });
+            made.addEventListener("mousemove", function(e) {
+                // The keyboard scrolls the list below a resting mouse, which means nothing
+                if (e.screenX !== pointer.x || e.screenY !== pointer.y) light(entries);
+                pointer = { x: e.screenX, y: e.screenY };
+            });
+            made.addEventListener("mouseleave", function() { light(focusedEntries); });
             made.addEventListener("focus", function() {
                 makeReachable(made);
-                light(entries);
+                light(focusedEntries = entries);
             });
-            made.addEventListener("blur", function() { light(null); });
+            made.addEventListener("blur", function() { light(focusedEntries = null); });
             made.addEventListener("click", function() { openTitle(number); });
             return made;
         }
@@ -63,11 +75,6 @@
             if (reachable) reachable.tabIndex = -1;
             reachable = card;
             card.tabIndex = 0;
-        }
-
-        function lightFocused() {
-            var focused = Array.from(cards.keys()).find(function(number) { return cards.get(number) === document.activeElement; });
-            light(focused === undefined ? null : place.entriesOf(focused));
         }
 
         function draw() {
@@ -90,9 +97,10 @@
             wall.scrollTop = 0;
         }
 
-        function isVisible(card) {
-            var box = card.getBoundingClientRect(), frame = wall.getBoundingClientRect();
-            return box.bottom > frame.top && box.top < frame.bottom;
+        // From 0 to 1
+        function visiblePart(shown) {
+            var box = shown.getBoundingClientRect(), frame = wall.getBoundingClientRect();
+            return Math.max(0, Math.min(box.bottom, frame.bottom) - Math.max(box.top, frame.top)) / box.height;
         }
 
         function currentCard() { return place.position === null ? null : cards.get(place.entry.title); }
@@ -122,20 +130,20 @@
 
         place.onMove(function(how) {
             if (how !== "filter") return;
-            if (isOpen) redraw(); else scrolled = 0;
+            if (isOpen) redraw(); else scrolled = null;
         });
         diaryParts.choose(list.querySelector('[data-order="' + order + '"]'));
 
         return {
-            // Where it was left, but at the current title unless they go back
-            open: function(isBack) {
+            // At the current title. Where it was left if that shows it, or if they go "back". At the top if it was "filtered"
+            open: function(how) {
                 isOpen = true;
                 list.hidden = false;
                 draw();
-                wall.scrollTop = scrolled;
-                if (isBack && scrolled !== null) return;
+                wall.scrollTop = scrolled || 0;
+                if (how === "filtered" || (how === "back" && scrolled !== null)) return;
                 var current = currentCard();
-                if (current && !isVisible(current)) current.scrollIntoView({ block: "center", behavior: "instant" });
+                if (current && !visiblePart(current)) current.scrollIntoView({ block: "center", behavior: "instant" });
             },
             close: function() {
                 if (isOpen) scrolled = wall.scrollTop;
@@ -149,8 +157,8 @@
             },
             step: step,
             posters: function(entry) {
-                var shown = cards.get(entry.title);
-                return shown && isVisible(shown) ? [{ entry: entry, poster: shown.querySelector(".diary-poster") }] : [];
+                var shown = cards.get(entry.title), poster = shown && shown.querySelector(".diary-poster");
+                return poster && visiblePart(poster) >= 0.5 ? [{ entry: entry, poster: poster }] : [];  // it would fly over what covers it
             }
         };
     };

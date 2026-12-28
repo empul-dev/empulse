@@ -1,6 +1,7 @@
 /* The page of the diary, see web/diary.py. The rules about entries and what is finished are in db/diary.py. */
 (function() {
     var root = document.getElementById("diary"), controls = root.querySelector(".diary-controls"), search = controls.querySelector("input");
+    var isFiltered = false;  // since the titles were open
     var weeks = root.querySelector(".diary-weeks");
     var place, address, type = "", restTimer;
     var views, titlesPart;  // the parts of each view, and the one of them with the cards
@@ -28,6 +29,7 @@
     }
 
     function filter() {
+        if (openView !== "titles") isFiltered = true;
         place.filter(matches);
         if (view === "title") changeView("titles");  // it is about other titles than the open one
     }
@@ -51,16 +53,17 @@
 
     function posters(entry) { return views[openView].flatMap(function(part) { return part.posters(entry); }); }
 
-    // Opens the chosen view at an entry. isBack if it was open before, and the browser history leads there again
+    // Opens the chosen view at an entry. isBack if the browser history leads there
     function showView(entry, isBack) {
         var isOther = view !== openView, focused = document.activeElement.closest(".diary-stage, .diary-calendar, .diary-titles, .diary-title");
         if (isOther) Object.keys(views).forEach(function(name) {
             if (name !== view) views[name].forEach(function(part) { part.close(); });
         });
-        if (view === "title") place.goToWithinTitle(entry); else place.goTo(entry);
+        place.goTo(entry, view === "title" ? entry.title : null);
         if (!isOther) return;
         openView = view;
-        views[view].forEach(function(part) { part.open(isBack); });
+        views[view].forEach(function(part) { part.open(isBack ? "back" : isFiltered ? "filtered" : ""); });
+        if (view === "titles" || view === "title") isFiltered = false;
         diaryParts.choose(controls.querySelector('[data-view="' + (view === "title" ? "titles" : view) + '"]'));
         if (focused) views[view][0].focus();
     }
@@ -82,8 +85,8 @@
     function followHistory(e) {
         var entry = address.entry();
         function change() {
-            if (view === "title" && !matches(place.titles[entry.title])) matchAll();
             showView(entry, true);
+            if (view === "title" && !matches(place.title())) matchAll();  // once the list is closed, which has other cards then
             if (place.entry !== entry) address.replaceSoon(view, place.entry);  // the filter leaves it out
         }
         view = address.view();

@@ -43,7 +43,7 @@
             var about = [title.year, !isSeries && timeText(entry), diaryParts.lengthText(entry.seconds)].filter(Boolean).join(" · ");
             stage.append(poster.show(title), element("div", "diary-text",
                 dateLine(entry.day),
-                element("h2", "", title.name),
+                diaryParts.heading(title),
                 element("p", "", about, stopped && element("span", "diary-stopped", " · " + stopped)),
                 isSeries && element("ol", "", ...entry.episodes.map(episodeRow)),
                 element("div", "diary-actions", daysButton(), diaryParts.detailsLink(title))));

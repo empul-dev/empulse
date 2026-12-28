@@ -1,17 +1,20 @@
 /* The diary: posters that fly from one view to the other. */
 (function() {
-    var latest;
+    var latest, named = [];  // the posters with a name for the flight
 
     // Those of the month, which is what the calendar shows. That of the entry flies above the others
     function nameForFlight(posters, entry) {
+        clearNames();
         posters.forEach(function(other) {
             if (diaryParts.monthOf(other.entry) !== diaryParts.monthOf(entry)) return;
             other.poster.style.viewTransitionName = other.entry === entry ? "diary-entry" : "diary-" + other.entry.day + "-" + other.entry.title;
+            named.push(other.poster);
         });
     }
 
-    function clearNames(posters) {
-        posters.forEach(function(other) { other.poster.style.viewTransitionName = ""; });
+    function clearNames() {
+        named.forEach(function(poster) { poster.style.viewTransitionName = ""; });
+        named = [];
     }
 
     // Until they can be drawn, but a slow one does not hold up the view
@@ -27,11 +30,11 @@
     // as { entry, poster }, and entry is the one that both views show
     window.flyDiaryPosters = function(change, posters, entry) {
         if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
-        var html = document.documentElement, before = posters(entry);
-        nameForFlight(before, entry);
+        var html = document.documentElement;
+        nameForFlight(posters(entry), entry);
         html.classList.add("is-diary-flight");
         var flight = latest = document.startViewTransition(async function() {
-            clearNames(before);
+            clearNames();
             change();
             await loaded(posters(entry));
             if (flight === latest) nameForFlight(posters(entry), entry);  // asked again: a missing poster has been replaced
@@ -39,7 +42,7 @@
         flight.ready.catch(function() {});  // skipped, such as by the next one
         flight.finished.finally(function() {
             if (flight !== latest) return;
-            clearNames(posters(entry));
+            clearNames();
             html.classList.remove("is-diary-flight");
         });
     };

@@ -39,7 +39,7 @@
             made.type = "button";
             made.tabIndex = -1;  // the arrow keys lead here
             made.setAttribute("aria-label", title.name + (episodes ? ", " + episodes : ""));
-            made.classList.toggle("is-stopped", !entry.finished);
+            made.classList.toggle("is-stopped", diaryParts.isStopped(entry));
             made.style.left = middles[position] - FRAME / 2 + "px";
             made.addEventListener("click", function() { place.moveTo(position, "glide"); });
             return made;
@@ -71,8 +71,7 @@
                     frames.set(position, frame(position));
                     film.append(frames.get(position));
                 }
-                if (position === place.position) frames.get(position).setAttribute("aria-current", "true");
-                else frames.get(position).removeAttribute("aria-current");
+                diaryParts.markCurrent(frames.get(position), position === place.position);
             }
         }
 

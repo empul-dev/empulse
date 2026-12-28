@@ -56,6 +56,12 @@
         return percent && percent < 100 ? "Stopped at " + percent + "%" : "Not finished";
     }
 
+    // Stopped before it was finished. Playing only the credits on the next day is neither
+    function isStopped(part) {
+        if (part.finished) return false;
+        return part.episodes && part.episodes.length ? part.episodes.some(isStopped) : part.stopped_at !== null;
+    }
+
     function numberText(episode) {
         return [episode.season !== null && "S" + episode.season, episode.number !== null && "E" + episode.number].filter(Boolean).join(" ");
     }
@@ -182,6 +188,13 @@
         return link;
     }
 
+    // The name of a title on the stage. A long one is smaller, so that there is room for the rest
+    function heading(title) { return element("h2", title.name.length > 24 ? "is-long" : "", title.name); }
+
+    function markCurrent(button, isCurrent) {
+        if (isCurrent) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+    }
+
     // One of several buttons beside each other
     function choose(button) {
         button.parentElement.querySelectorAll(".filter-btn").forEach(function(other) {
@@ -196,8 +209,9 @@
         REST_DELAY: REST_DELAY,
         element: element, emptyState: emptyState, dateText: dateText, dayText: dayText, shortDate: shortDate, daysInMonth: daysInMonth,
         dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
-        stoppedText: stoppedText, numberText: numberText, episodeText: episodeText, episodesText: episodesText,
+        stoppedText: stoppedText, isStopped: isStopped, numberText: numberText, episodeText: episodeText, episodesText: episodesText,
         countText: countText, sums: sums, sumsText: sumsText, titleSumsText: titleSumsText,
-        image: image, poster: poster, blurredPoster: blurredPoster, cancelImage: cancelImage, largePoster: largePoster, detailsLink: detailsLink, choose: choose, hasModifier: hasModifier
+        poster: poster, blurredPoster: blurredPoster, cancelImage: cancelImage, largePoster: largePoster, detailsLink: detailsLink, heading: heading,
+        markCurrent: markCurrent, choose: choose, hasModifier: hasModifier
     };
 })();
