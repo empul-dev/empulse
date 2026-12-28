@@ -2,6 +2,8 @@
 (function() {
     var element = diaryParts.element, shortDate = diaryParts.shortDate, monthOf = diaryParts.monthOf;
 
+    var MOST_ON_PHONE = 3;  // posters of a day, beside the number of the others
+
     function countText(count, word) { return count && count + " " + word + (count === 1 ? "" : "s"); }
 
     // Counts what was finished, but the time of everything
@@ -24,11 +26,13 @@
         var steps = Array.from(calendar.querySelectorAll("[data-step]"));
         var isOpen = false, month;  // the drawn one
         var buttons = new Map();  // the posters of the month by the position of their entry
+        var crowded = [];  // the positions of each day that has more than fit on a phone
 
         function clear() {
             days.querySelectorAll("img").forEach(diaryParts.cancelImage);
             days.replaceChildren();
             buttons.clear();
+            crowded = [];
         }
 
         function posterButton(position) {
@@ -45,10 +49,27 @@
             return made;
         }
 
+        function isExtra(position) { return buttons.get(position).classList.contains("is-extra"); }
+
+        // Only shown on a phone, where the extra posters are not
+        function moreButton(positions) {
+            var made = element("button", "diary-more", "+" + (positions.length - MOST_ON_PHONE));
+            made.type = "button";
+            made.tabIndex = -1;  // the arrow keys lead to all of them
+            made.setAttribute("aria-label", diaryParts.dateText(place.entries[positions[0]].day, "long") + ": " + (positions.length - MOST_ON_PHONE) + " more");
+            made.addEventListener("click", function() {
+                place.moveTo(positions.find(isExtra), "jump");
+                openTimeline();
+            });
+            crowded.push(positions);
+            return made;
+        }
+
         function drawDay(number, positions) {
             var made = element("div", "diary-day", positions.length && diaryParts.blurredPoster(place.titles[place.entries[positions[0]].title], "diary-tint"),
-                element("div", "diary-posters", ...positions.map(posterButton)), element("time", "", String(number)));
-            made.lastChild.dateTime = month + "-" + String(number).padStart(2, "0");
+                element("div", "diary-posters", ...positions.map(posterButton)), element("time", "", String(number)),
+                positions.length > MOST_ON_PHONE && moreButton(positions));
+            made.querySelector("time").dateTime = month + "-" + String(number).padStart(2, "0");
             made.style.setProperty("--count", positions.length);
             made.classList.toggle("is-empty", !positions.length);
             return made;
@@ -85,6 +106,13 @@
                 var isCurrent = position === place.position;
                 if (isCurrent) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
                 button.tabIndex = isCurrent ? 0 : -1;
+            });
+            // The first ones, but always the current one
+            crowded.forEach(function(positions) {
+                var last = Math.max(MOST_ON_PHONE - 1, positions.indexOf(place.position));
+                positions.forEach(function(position, number) {
+                    buttons.get(position).classList.toggle("is-extra", number >= MOST_ON_PHONE - 1 && number !== last);
+                });
             });
         }
 

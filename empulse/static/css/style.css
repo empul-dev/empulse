@@ -4055,6 +4055,7 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
 .diary-posters [aria-current] { z-index: 1; }
 .diary-posters button:is(:hover, :focus-visible) { z-index: 2; transform: scale(1.05); }
 .diary-posters .diary-poster { width: 100%; height: auto; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.diary-calendar .diary-more { display: none; }
 /* Which of several it is, also on a bright poster */
 .diary-posters button:focus-visible { outline: none; }
 .diary-posters button:focus-visible .diary-poster, .diary-posters:has(> :nth-child(2)) [aria-current] .diary-poster { outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7); }
@@ -4093,4 +4094,7 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
     .diary-posters, .diary-posters:has(> :nth-child(3)) { inset: 0; gap: 1px; }
     .diary-posters button, .diary-posters:has(> :nth-child(3)) button + button { flex: 1; width: auto; min-width: 0; margin: 0; }
     .diary-posters .diary-poster { height: 100%; aspect-ratio: auto; border-radius: 0; }
+    .diary-posters .is-extra { display: none; }
+    .diary-calendar .diary-more { position: absolute; inset: auto 0 0; display: block; height: 1.3rem; font: 600 0.8rem/1.3rem var(--font-display); text-align: center; color: var(--text-primary); }
+    .diary-day:has(.diary-more) .diary-posters { bottom: 1.3rem; }
 }

@@ -836,3 +836,27 @@ def test_current_poster_stands_out_among_those_of_its_day(page):
         looks.append(day.screenshot(animations="disabled"))
         page.keyboard.press("ArrowLeft")
     assert len(set(looks)) == 3
+
+
+def test_crowded_day_on_a_phone_has_three_posters_and_the_number_of_the_others(phone):
+    titles = [{"id": None, "name": f"Movie {n}", "year": 1990, "type": "Movie"} for n in range(12)]
+    answer_with(phone, titles, [*(movie_entry(n, "2026-03-01") for n in range(3)), *(movie_entry(n, "2026-03-02") for n in range(12)), movie_entry(0, "2026-03-03")])
+    choose_view(phone, "Calendar")
+
+    def shown():
+        return [poster.split(",")[0] for poster in phone.locator(".diary-day").nth(1).locator(".diary-posters button:visible").evaluate_all("all => all.map(x => x.title)")]
+
+    assert phone.locator(".diary-more:visible").all_inner_texts() == ["+9"]  # none for the day with three
+    assert shown() == ["Movie 0", "Movie 1", "Movie 2"]
+    cell, _ = boxes_of_day(phone, 2)
+    more = phone.locator(".diary-more").bounding_box()
+    assert more["width"] == pytest.approx(cell["width"], abs=1) and more["height"] >= 18
+    phone.keyboard.press("ArrowLeft")  # the current one is always there
+    assert shown() == ["Movie 0", "Movie 1", "Movie 11"]
+    wait_for_landing(phone)
+    phone.locator(".diary-more").tap()  # to the first one that is not shown
+    phone.locator(".diary-stage").wait_for()
+    assert stage(phone) == ("Mon, 2 Mar 2026", "Movie 2")
+    choose_view(phone, "Calendar")
+    phone.set_viewport_size({"width": 1200, "height": 800})
+    assert len(shown()) == 12 and phone.locator(".diary-more").is_hidden()
