@@ -160,8 +160,14 @@ def test_strip_moves_with_a_finger(phone):
     answer_with(phone, MOVIES, many_entries(40))
     before = stage(phone)
     x, y = middle_of(phone.locator(".diary-strip").bounding_box())
-    phone.context.new_cdp_session(phone).send("Input.synthesizeScrollGesture", {"x": x - 60, "y": y, "xDistance": 200, "yDistance": 0, "gestureSourceType": "touch"})
-    wait_until(phone, "before => document.querySelector('.diary-date').innerText !== before", before[0])  # it can begin late
+    # One by one, because Chromium's own scroll gesture sends no moves on Linux
+    touch = phone.context.new_cdp_session(phone)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x - 60, "y": y}]})
+    for moved in range(10, 201, 10):
+        touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x - 60 + moved, "y": y}]})
+        phone.wait_for_timeout(16)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    wait_until(phone, "before => document.querySelector('.diary-date').innerText !== before", before[0])
     wait_until_middle(phone)
 
 
