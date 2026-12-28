@@ -5,7 +5,7 @@
 
     // The place in time of a diary without entries: no title and no day, so in no month either
     var NO_ENTRY = { title: null, day: "" };
-    var NOTHING_WATCHED = "Nothing watched yet.";
+    var NOTHING_WATCHED = "Nothing watched yet.", NOTHING_FOUND = "Nothing found.";
 
     function element(tag, className) {
         var made = document.createElement(tag);
@@ -213,7 +213,7 @@
     function hasModifier(e) { return e.altKey || e.ctrlKey || e.metaKey || e.shiftKey; }
 
     window.diaryParts = {
-        REST_DELAY: REST_DELAY, NO_ENTRY: NO_ENTRY, NOTHING_WATCHED: NOTHING_WATCHED,
+        REST_DELAY: REST_DELAY, NO_ENTRY: NO_ENTRY, NOTHING_WATCHED: NOTHING_WATCHED, NOTHING_FOUND: NOTHING_FOUND,
         element: element, emptyState: emptyState, dateText: dateText, dayText: dayText, shortDate: shortDate, daysInMonth: daysInMonth,
         dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
         stoppedText: stoppedText, isStopped: isStopped, numberText: numberText, episodeText: episodeText, episodesText: episodesText,

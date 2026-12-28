@@ -1,19 +1,19 @@
 """The diary: what one person watched and when. See GLOSSARY.md for diary, diary entry and finished."""
 
-from collections.abc import Container, Iterable, Iterator
+from collections.abc import Collection, Container, Iterable, Iterator
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
 import aiosqlite
 
 from empulse.database import MIN_PLAY_SECONDS, NAMED_PLAYS
-from empulse.db.cached import cached
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
+from empulse.db.users import get_all_users
 from empulse.emby.models import EmbyUsedItem
 from empulse.finished import Finished
 from empulse.period import _local, _zone
-from empulse.play_scope import PlayScope
+from empulse.play_scope import EVERYONE, PlayScope
 
 
 # Between start and end without playback, paused or not. More than an evening has for dinner, less than a night
@@ -78,21 +78,20 @@ async def get_diary(
     }
 
 
-@cached
-async def get_persons_with_diary(db: aiosqlite.Connection) -> list[dict]:
-    """Everyone whose diary has an entry, by name.
+async def get_persons_with_diary(db: aiosqlite.Connection, running: Collection[int] = ()) -> list[dict]:
+    """For admins only. Everyone whose diary has an entry, by name and as in get_all_users(). *running* is that of get_diary().
 
-    Asks only whether a single play makes one, so it misses someone who has never played more than a
+    Asks only whether a single play makes an entry, so it misses someone who has never played more than a
     title shorter than 10 minutes, and that in several parts."""
+    # A watched play finishes its title if it was at least half as long as that, see finished.py
     rows = await db.execute_fetchall(
-        """SELECT p.person AS user_id, COALESCE(u.username, 'Unknown') AS username
-           FROM (SELECT DISTINCT COALESCE(person_id, user_id) AS person FROM history
-                 WHERE user_id IS NOT NULL AND item_type IN ('Movie', 'Episode')
-                     AND (duration_seconds >= ? OR watched AND duration_seconds >= COALESCE(runtime_ticks, 0) / 20000000)) p
-           LEFT JOIN users u ON u.emby_user_id = p.person ORDER BY username COLLATE NOCASE, p.person""",
-        [MIN_PLAY_SECONDS],
+        f"""SELECT DISTINCT COALESCE(person_id, user_id) FROM history
+            WHERE item_type IN ('Movie', 'Episode') AND id NOT IN ({", ".join("?" * len(running))})
+                AND (duration_seconds >= ? OR watched AND duration_seconds >= COALESCE(runtime_ticks, 0) / 10000000.0 / 2)""",
+        [*running, MIN_PLAY_SECONDS],
     )
-    return [dict(row) for row in rows]
+    with_diary = {person_id for person_id, in rows}
+    return [person for person in await get_all_users(db, EVERYONE, "user", "asc") if person["emby_user_id"] in with_diary]
 
 
 async def get_seen_according_to_emby(

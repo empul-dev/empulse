@@ -44,7 +44,7 @@
             entries: diary,  // those that match the search and the filter, or all of a single title
             position: positionInDiary.get(entry) ?? null,  // of the entry in entries, null if nothing matches
             entry: entry,  // stays the place in time while nothing matches
-            noMatchText: diary.length ? "Nothing found." : diaryParts.NOTHING_WATCHED,  // for the views of entries
+            noMatchText: diary.length ? diaryParts.NOTHING_FOUND : diaryParts.NOTHING_WATCHED,  // for the views of entries
 
             // Of the open title, which can be one without entries, or else that of the entry
             titleNumber: titleNumber,

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Container
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -36,7 +37,7 @@ async def own_diary_page(request: Request):
     """The local admin has none, and chooses among those of all others."""
     if request.state.user.user_id != LOCAL_ADMIN:
         return _page(request, request.state.user.user_id)
-    persons = await diary_db.get_persons_with_diary(get_db())
+    persons = await diary_db.get_persons_with_diary(get_db(), _running_plays(request))
     return templates.TemplateResponse(request, "diaries.html", {"active": "diary", "persons": persons})
 
 
@@ -61,19 +62,22 @@ async def diary_data(request: Request, user_id: str, scope: PlayScope = Depends(
     if (forbidden := require_self_or_admin(request, scope, user_id)) is not None:
         return forbidden
     tz = display_tz(request)
-    if running := await _running_plays(request, user_id):
+    if running := await _running_plays_of(request, user_id):
         # Not remembered, because it is outdated soon and every play would leave another answer behind
         return JSONResponse(await diary_db.get_diary(get_db(), scope, user_id, tz, running))
     return await _remembered_diary(scope, user_id, tz)
 
 
-async def _running_plays(request: Request, user_id: str) -> set[int]:
-    """Their IDs in the history, of this person only."""
+def _running_plays(request: Request, user_ids: Container[str] | None = None) -> set[int]:
+    """Their IDs in the history, of these users or everyone."""
     tracker = getattr(request.app.state, "state_tracker", None)
-    if not tracker:
-        return set()
-    person_ids = await persons_db.get_user_ids(get_db(), user_id)
-    return history_ids([s for s in tracker.get_unsaved_sessions() if s.get("user_id") in person_ids])
+    sessions = tracker.get_unsaved_sessions() if tracker else []
+    return history_ids([s for s in sessions if user_ids is None or s.get("user_id") in user_ids])
+
+
+async def _running_plays_of(request: Request, user_id: str) -> set[int]:
+    """Those of the person this user is."""
+    return _running_plays(request, await persons_db.get_user_ids(get_db(), user_id))
 
 
 async def _marked_as_played(request: Request, user_id: str) -> list[EmbyUsedItem]:
@@ -104,5 +108,5 @@ async def seen_according_to_emby(request: Request, user_id: str, scope: PlayScop
     # Not those who are gone, because their server is closed to this person
     answers = await asyncio.gather(*(_marked_as_played(request, own_id) for own_id in person.present_ids))
     items = [item for answer in answers for item in answer]
-    running = await _running_plays(request, user_id)
+    running = await _running_plays_of(request, user_id)
     return JSONResponse({"titles": await diary_db.get_seen_according_to_emby(get_db(), scope, user_id, items, running)})

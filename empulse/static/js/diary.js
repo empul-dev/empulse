@@ -1,4 +1,4 @@
-/* The page of the diary, see web/diary.py. The rules about entries and what is finished are in db/diary.py. */
+/* The page of the diary, see web/diary.py. The rules about entries are in db/diary.py, when a title is finished in finished.py. */
 (function() {
     var root = document.getElementById("diary"), controls = root.querySelector(".diary-controls"), search = controls.querySelector("input");
     var isFiltered = false;  // since the titles were open

@@ -368,6 +368,17 @@ async def test_the_local_admin_chooses_among_everyone_with_a_diary(client):  # n
         assert (await diary(client, user_id))["entries"]
 
 
+async def test_a_play_that_has_not_ended_is_no_choice_yet(client):  # noqa: F811
+    await add_user(client, "ben", "Ben")
+    await play(client, "2026-03-01T20:00", user="ben")
+    client._test_app.state.state_tracker = tracker = SessionStateTracker()
+    tracker.update_session("tv", {"session_key": "tv", "user_id": "ben", "item_id": "heat"})
+    tracker.get_session("tv")["history_id"] = 1
+    assert CHOICE.findall((await client.get("/diary")).text) == []
+    tracker.remove_session("tv")
+    assert CHOICE.findall((await client.get("/diary")).text) == ["ben"]
+
+
 async def test_without_any_diary_the_choice_says_that_nothing_was_watched(client):  # noqa: F811
     assert "Nothing watched yet." in (await client.get("/diary")).text
 
@@ -400,6 +411,16 @@ async def test_linked_users_are_one_choice_and_their_diary_is_their_own(two):  #
         assert CHOICE.findall((await admin.get("/diary")).text) == ["ann"]
         assert heading((await admin.get("/users/s2-ben/diary")).text) == "Diary of Ann"
         assert heading((await ben.get("/users/ann/diary")).text) == "Diary"
+
+
+async def test_the_choice_tells_people_of_the_same_name_apart(two):  # noqa: F811
+    async with two() as (admin, _):
+        await get_db().execute("UPDATE users SET username = 'Ben'")
+        await add_play("s2-43", "s2-ben", 1, duration_seconds=1200)
+        await add_play("42", "ann", 2, duration_seconds=1800, watched=1)
+        rows = re.findall("<tr>(.*?)</tr>", (await admin.get("/diary")).text, re.S)
+        assert [(CHOICE.findall(row), [name for name in ("Cinema North", "Cinema South") if name in row]) for row in rows[1:]] == [
+            (["ann"], ["Cinema North"]), (["s2-ben"], ["Cinema South"])]
 
 
 async def test_linked_users_have_one_diary_whatever_server_is_chosen(two):  # noqa: F811

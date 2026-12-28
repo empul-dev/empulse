@@ -2,6 +2,7 @@
 {% block title %}Users — Empulse{% endblock %}
 
 {% from "partials/play_time_macros.html" import play_count_label %}
+{% import "partials/user_cells.html" as user_cells with context %}
 
 {% macro delete_question(user) -%}
 Delete all data of {{ user.username or "Unknown" }} from Empulse?
@@ -65,11 +66,8 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
         {% for person in users %}{% set only = person.users[0] if person.users | length == 1 else none %}
         <tr>
             <td><a href="/users/{{ person.emby_user_id }}">{{ person.username or "Unknown" }}</a>
-                {%- if only and only.presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}</td>
-            {% if server_names %}<td>{% if only %}{{ server_names.get(only.server_number, "") }}{% else %}
-                {% for u in person.users %}<div class="linked-user">{{ server_names.get(u.server_number, "") }}
-                    {%- if u.username != person.username %} ({{ u.username }}){% endif %}</div>{% endfor %}
-            {% endif %}</td>{% endif %}
+                {{ user_cells.not_in_emby(person) }}</td>
+            {% if server_names %}<td>{{ user_cells.servers(person) }}</td>{% endif %}
             <td>{{ person.total_plays }}</td>
             <td>{{ person.total_duration_display }}</td>
             <td>{{ person.last_seen | fmt_last_seen(display) if person.last_seen else "Never" }}</td>

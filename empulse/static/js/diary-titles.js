@@ -82,7 +82,7 @@
             clear();
             var numbers = place.matchingTitles();
             list.classList.toggle("is-empty", !numbers.length);
-            if (!numbers.length) return wall.append(diaryParts.emptyState("Nothing found."));
+            if (!numbers.length) return wall.append(diaryParts.emptyState(diaryParts.NOTHING_FOUND));
             fill(numbers);
             makeReachable(currentCard() || cards.values().next().value);
         }
