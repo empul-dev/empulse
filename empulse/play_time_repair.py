@@ -10,6 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from empulse.activity.session_state import history_ids
 from empulse.backups import run_io
 from empulse.database import MIN_PLAY_SECONDS
 from empulse.models import HistoryRecord
@@ -112,15 +113,11 @@ def _scan(db: sqlite3.Connection, running_ids: set[int]) -> CheckResult:
     return CheckResult(plays, unusable, running)
 
 
-def _running_ids(sessions: list[dict]) -> set[int]:
-    return {s["history_id"] for s in sessions if s.get("history_id")}
-
-
 class PlayTimeRepair(SafeWriter):
     _backup_kind = "repair"
 
     async def check(self) -> CheckResult:
-        return await run_io(self._read, _scan, _running_ids(self._sessions.get_unsaved_sessions()))
+        return await run_io(self._read, _scan, history_ids(self._sessions.get_unsaved_sessions()))
 
     async def repair(self) -> RepairEntry | None:
         """Repair what a fresh check finds. None if there is nothing to repair."""
@@ -155,7 +152,7 @@ class PlayTimeRepair(SafeWriter):
 
     @staticmethod
     def _apply(db: sqlite3.Connection, sessions: list[dict]) -> RepairEntry | None:
-        found = _scan(db, _running_ids(sessions))
+        found = _scan(db, history_ids(sessions))
         if not found.plays:
             return None
         now = datetime.now(timezone.utc).isoformat()
@@ -184,7 +181,7 @@ class PlayTimeRepair(SafeWriter):
         if not db.execute("SELECT 1 FROM play_time_repairs WHERE id = ?", [repair_id]).fetchone():
             return None
         now = datetime.now(timezone.utc).isoformat()
-        running_ids = _running_ids(sessions)
+        running_ids = history_ids(sessions)
         restored = skipped = 0
         for change in db.execute(
             "SELECT history_id, old_seconds, new_seconds FROM play_time_changes "

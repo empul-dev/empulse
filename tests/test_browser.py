@@ -97,7 +97,7 @@ def test_diary_lists_every_episode_and_how_far_an_unfinished_one_got(page):
     def episode(number, finished, stopped_at):
         return {"season": 1, "number": number, "name": f"Part {number}", "time": "20:15", "finished": finished, "stopped_at": stopped_at}
 
-    answer_with(page, [{"id": "101", "name": "Lost", "year": None, "is_series": True}], [
+    answer_with(page, [{"id": "101", "name": "Lost", "year": None, "type": "Series"}], [
         {"title": 0, "day": "2026-03-01", "time": "20:15", "seconds": 5400, "finished": True, "stopped_at": None,
          "episodes": [episode(3, True, None), episode(None, False, 44.4), episode(5, False, 0)]}])
     assert [row.strip() for row in page.locator(".diary li").all_inner_texts()] == [
@@ -112,7 +112,7 @@ def test_diary_says_so_if_nothing_was_watched(page):
 
 @pytest.mark.parametrize("item_id", [None, "no-such-title"])  # on a closed server, or gone from Emby
 def test_diary_draws_a_placeholder_for_a_missing_poster(page, item_id):
-    answer_with(page, [{"id": item_id, "name": "Heat", "year": 1995, "is_series": False}], [
+    answer_with(page, [{"id": item_id, "name": "Heat", "year": 1995, "type": "Movie"}], [
         {"title": 0, "day": "2026-03-01", "time": "20:15", "seconds": 6000, "finished": False, "stopped_at": 58.3, "episodes": []}])
     page.wait_for_selector(".diary-no-poster")
     assert page.inner_text(".diary-no-poster").split() == ["Heat", "1995"]
@@ -146,3 +146,10 @@ def test_diary_fits_on_a_phone(page):
     page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
     assert page.locator(".diary h2").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+
+
+@pytest.mark.parametrize("kind, link", [("Movie", "/item/7"), ("Episode", "/item/7"), ("Series", "/item/7?type=series&name=Lost")])
+def test_diary_links_to_the_page_of_the_title(page, kind, link):
+    answer_with(page, [{"id": "7", "name": "Lost", "year": None, "type": kind}], [
+        {"title": 0, "day": "2026-03-01", "time": "20:15", "seconds": 6000, "finished": True, "stopped_at": None, "episodes": []}])
+    assert page.get_attribute(".diary a", "href") == link

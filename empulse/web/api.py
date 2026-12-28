@@ -101,7 +101,7 @@ router = APIRouter()
 
 
 def cached_response(handler: Callable) -> Callable:
-    """Remember the finished response of a chart, for each combination of arguments.
+    """Remember the finished response of a chart or of the diary, for each combination of arguments.
 
     What depends on who is asking must be one of them, like the scope."""
 

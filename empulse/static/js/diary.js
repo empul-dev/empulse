@@ -29,11 +29,12 @@
         return Math.floor(minutes / 60) + " h" + (rest ? " " + rest + " min" : "");
     }
 
-    // Empty if it was not stopped anywhere
-    function stoppedText(watched) {
-        if (watched.stopped_at === null) return "";
-        var percent = Math.round(watched.stopped_at);
-        return percent ? "Stopped at " + percent + "%" : "Not finished";
+    // Of an entry or an episode. Empty if it was not stopped anywhere
+    function stoppedText(part) {
+        if (part.stopped_at === null) return "";
+        var percent = Math.round(part.stopped_at);
+        // Someone who skipped to the end has not finished it either
+        return percent && percent < 100 ? "Stopped at " + percent + "%" : "Not finished";
     }
 
     function numberText(episode) {
@@ -72,20 +73,20 @@
 
     function detailsLink(title) {
         var link = element("a", "settings-btn settings-btn-secondary", "Details");
-        link.href = "/item/" + encodeURIComponent(title.id) + (title.is_series ? "?type=series&name=" + encodeURIComponent(title.name) : "");
+        link.href = "/item/" + encodeURIComponent(title.id) + (title.type === "Series" ? "?type=series&name=" + encodeURIComponent(title.name) : "");
         return link;
     }
 
     function show(position) {
         current = position;
-        var entry = entries[position], title = titles[entry.title], stopped = stoppedText(entry);
+        var entry = entries[position], title = titles[entry.title], isSeries = title.type === "Series", stopped = stoppedText(entry);
         // The episodes have their own times
-        var about = [title.year, !title.is_series && timeText(entry.time), lengthText(entry.seconds)].filter(Boolean).join(" · ");
+        var about = [title.year, !isSeries && timeText(entry.time), lengthText(entry.seconds)].filter(Boolean).join(" · ");
         var stage = element("div", "diary-stage", poster(title), element("div", "diary-text",
             element("p", "diary-date", dateText(entry.day)),
             element("h2", "", title.name),
             element("p", "", about, stopped && element("span", "diary-stopped", " · " + stopped)),
-            title.is_series && element("ol", "", ...entry.episodes.map(episodeRow)),
+            isSeries && element("ol", "", ...entry.episodes.map(episodeRow)),
             title.id && detailsLink(title)));
         root.querySelectorAll(".diary-stage, .diary-backdrop").forEach(function(old) { old.remove(); });
         root.append.apply(root, [backdrop(title), stage].filter(Boolean));

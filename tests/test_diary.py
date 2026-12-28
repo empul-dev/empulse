@@ -50,7 +50,7 @@ async def entries(client):  # noqa: F811
 async def test_a_movie_is_an_entry_with_its_day_time_and_length(lisa):
     await play(lisa, "2026-03-01T20:15")
     assert await diary(lisa) == {
-        "titles": [{"id": "heat", "name": "Heat", "year": 1995, "is_series": False}],
+        "titles": [{"id": "heat", "name": "Heat", "year": 1995, "type": "Movie"}],
         "entries": [{"title": 0, "day": "2026-03-01", "time": "20:15", "seconds": 6000, "finished": True,
                      "stopped_at": None, "episodes": []}],
     }
@@ -106,6 +106,12 @@ async def test_the_credits_on_the_next_evening_do_not_finish_it_again(lisa):
     assert [(e["finished"], e["stopped_at"]) for e in found] == [(True, None), (False, None)]
 
 
+async def test_skipping_to_the_end_does_not_finish_it(lisa):
+    await play(lisa, "2026-03-01T20:00", 15, percent_complete=95)
+    [entry] = (await diary(lisa))["entries"]
+    assert (entry["finished"], entry["stopped_at"]) == (False, 95)
+
+
 async def test_seeing_a_movie_again_finishes_it_again(lisa):
     await play(lisa, "2026-03-01T20:00")
     await play(lisa, "2026-05-01T20:00")
@@ -142,7 +148,7 @@ async def test_versions_of_a_movie_are_one_title(lisa):
         [("heat", "Heat", 0), ("heat-4k", "Heat (4K)", 1)])
     await play(lisa, "2026-03-01T20:00", 50, watched=0)
     await play(lisa, "2026-03-02T20:00", 70, item="heat-4k", name="Heat (4K)")
-    assert (await diary(lisa))["titles"] == [{"id": "heat-4k", "name": "Heat (4K)", "year": 1995, "is_series": False}]
+    assert (await diary(lisa))["titles"] == [{"id": "heat-4k", "name": "Heat (4K)", "year": 1995, "type": "Movie"}]
     assert [done for *_, done in await entries(lisa)] == [False, True]
 
 
@@ -159,7 +165,7 @@ async def test_the_episodes_of_a_day_are_one_entry(lisa):
     await episode(lisa, "2026-03-01T21:40", 5, 20, watched=0, percent_complete=44.4)
     await episode(lisa, "2026-03-02T20:00", 5)
     found = await diary(lisa)
-    assert found["titles"] == [{"id": "lost", "name": "Lost", "year": None, "is_series": True}]
+    assert found["titles"] == [{"id": "lost", "name": "Lost", "year": None, "type": "Series"}]
     first, second = found["entries"]
     assert (first["time"], first["seconds"], first["finished"]) == ("20:00", 110 * 60, True)
     assert first["episodes"] == [
@@ -199,7 +205,8 @@ async def test_episodes_without_a_series_are_titles_of_their_own(lisa):
     await episode(lisa, "2026-03-01T20:00", 1, series=None, series_id=None, item="a", name="Pilot")
     await episode(lisa, "2026-03-01T21:00", 1, series="", series_id="", item="b", name="Other pilot")
     found = await diary(lisa)
-    assert [(t["id"], t["name"], t["is_series"]) for t in found["titles"]] == [("a", "Pilot", True), ("b", "Other pilot", True)]
+    assert [(t["id"], t["name"], t["type"]) for t in found["titles"]] == [("a", "Pilot", "Episode"), ("b", "Other pilot", "Episode")]
+    assert [e["episodes"] for e in found["entries"]] == [[], []]
 
 
 async def test_music_and_live_tv_are_not_in_it(lisa):
@@ -224,6 +231,10 @@ async def test_the_answer_is_remembered_until_the_database_changes(lisa, monkeyp
     query = diary_db.get_diary
     monkeypatch.setattr(diary_db, "get_diary", lambda *args: asked.append(args) or query(*args))
     await play(lisa, "2026-03-01T20:00")
+    # Someone else who is watching does not matter
+    lisa._test_app.state.state_tracker = tracker = SessionStateTracker()
+    tracker.update_session("tv", {"session_key": "tv", "user_id": "ben", "item_id": "heat"})
+    tracker.get_session("tv")["history_id"] = 77
     assert await diary(lisa) == await diary(lisa) and len(asked) == 1
     await play(lisa, "2026-03-02T20:00")
     assert len((await diary(lisa))["entries"]) == 2
