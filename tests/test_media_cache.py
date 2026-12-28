@@ -145,7 +145,8 @@ async def test_placeholder_without_a_copy(
 
 
 class EmbyWithItems:
-    """Answers like Emby: 500 for the image of an item it does not have, 404 if only the image is missing."""
+    """Answers like Emby 4.10: 500 for the poster of an item it does not have, 404 for its backdrop
+    and if only the image is missing."""
 
     def __init__(self):
         self.posters = {}  # by the IDs of the items, None for an item without a poster
@@ -158,7 +159,9 @@ class EmbyWithItems:
         if request.url.path == "/Items":
             found = [{"Id": i} for i in request.url.params["Ids"].split(",") if i in self.posters]
             return self.item_answer or httpx.Response(200, json={"Items": found, "TotalRecordCount": len(found)})
-        item_id = request.url.path.split("/")[2]
+        _, _, item_id, _, kind = request.url.path.split("/")
+        if kind == "Backdrop" and item_id not in self.posters:
+            return httpx.Response(404)
         if self.image_failures or item_id not in self.posters:
             self.image_failures = max(0, self.image_failures - 1)
             return httpx.Response(500, text="Object reference not set to an instance of an object.")
