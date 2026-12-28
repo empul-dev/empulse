@@ -13,7 +13,7 @@
         var old = root.querySelector(".diary-backdrop"), title = place.title();
         if (old && old.dataset.title === String(place.titleNumber())) return;
         if (old) old.remove();
-        var made = diaryParts.blurredPoster(title, "diary-backdrop");
+        var made = title && diaryParts.blurredPoster(title, "diary-backdrop");  // there is none without entries
         if (!made) return;
         made.dataset.title = place.titleNumber();
         root.prepend(made);
@@ -21,7 +21,7 @@
 
     function showBackdropSoon() {
         clearTimeout(restTimer);
-        if (place.position !== null || seen) restTimer = setTimeout(showBackdrop, diaryParts.REST_DELAY);
+        restTimer = setTimeout(showBackdrop, diaryParts.REST_DELAY);
     }
 
     function plain(text) { return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); }
@@ -170,9 +170,9 @@
 
     function say(text) { root.querySelector(".diary-stage").append(diaryParts.emptyState(text)); }
 
-    function open(diary) {
-        address = createDiaryAddress(diary.titles, diary.entries);
-        place = createDiaryPlace(diary.titles, diary.entries, address.entry());
+    function open(answer) {
+        address = createDiaryAddress(answer.titles, answer.entries);
+        place = createDiaryPlace(answer.titles, answer.entries, address.entry());
         root.classList.add("is-open");
         var light = createDiaryWeeks(root, place).light;
         titlesPart = createDiaryTitles(root, place, light, openTitle);

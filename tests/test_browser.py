@@ -142,10 +142,10 @@ def test_diary_draws_a_placeholder_for_a_missing_poster(page, item_id):
     assert "Stopped at 58%" in page.inner_text(".diary-text")
 
 
-def answer_with(page, titles, entries, seen=()):
+def answer_with(page, titles, entries, seen=(), address=""):
     page.route("**/api/users/u0/diary/seen", lambda route: route.fulfill(json={"titles": list(seen)}))
     page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": titles, "entries": entries}))
-    page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
+    page.goto(f"{page.base}/users/u0/diary{address}", wait_until="networkidle")
 
 
 @pytest.mark.parametrize("path", ["/history", "/users/u0/diary"])
@@ -1565,7 +1565,7 @@ def test_without_entries_the_diary_opens_with_the_titles_seen_according_to_emby(
     wait_for_cards(page, 2)
 
 
-def views_and_titles_shown(page) -> tuple[str, str]:
+def view_and_title_shown(page) -> tuple[str, str]:
     """The pressed view, and the name of the title that is open."""
     wait_for_landing(page)
     title = page.locator(".diary-title h2")
@@ -1579,27 +1579,25 @@ def test_without_entries_view_and_title_stay_after_reload_and_back(page):
     open_title(page, "Severance")
     choose_view(page, "Calendar")
     places = [("Titles", ""), ("Timeline", ""), ("Titles", ""), ("Titles", "Severance"), ("Calendar", "")]
-    assert views_and_titles_shown(page) == places[-1] and "entry" not in page.url
+    assert view_and_title_shown(page) == places[-1] and "entry" not in page.url
     for place in reversed(places[:-1]):
         page.go_back()
         page.wait_for_timeout(100)
-        assert views_and_titles_shown(page) == place
+        assert view_and_title_shown(page) == place
         page.reload(wait_until="networkidle")
         page.locator(".diary.is-open").wait_for()
-        assert views_and_titles_shown(page) == place
+        assert view_and_title_shown(page) == place
     for place in places[1:]:
         page.go_forward()
         page.wait_for_timeout(100)
-        assert views_and_titles_shown(page) == place
+        assert view_and_title_shown(page) == place
 
 
 @pytest.mark.parametrize("address", ["?view=title&seen=gone", "?view=title&title=Lost&entry=2026-03-01.1"])
 def test_without_entries_the_address_of_a_missing_title_leads_to_the_list(page, address):
-    page.route("**/api/users/u0/diary/seen", lambda route: route.fulfill(json={"titles": SEEN}))
-    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": [], "entries": []}))
-    page.goto(f"{page.base}/users/u0/diary{address}", wait_until="networkidle")
+    answer_with(page, [], [], SEEN, address)
     wait_for_cards(page, 2)
-    assert views_and_titles_shown(page) == ("Titles", "")
+    assert view_and_title_shown(page) == ("Titles", "")
 
 
 def test_without_entries_a_late_or_failed_answer_shows_no_error(page):
@@ -1622,7 +1620,7 @@ def test_without_entries_a_late_or_failed_answer_shows_no_error(page):
     heading = page.locator(".diary h1").bounding_box()
     waiting.pop().fulfill(json={"titles": SEEN})
     page.get_by_text("Time unknown").wait_for()
-    assert views_and_titles_shown(page) == ("Titles", "Severance")
+    assert view_and_title_shown(page) == ("Titles", "Severance")
     assert page.locator(".diary .empty-state").count() == 0 and page.locator(".diary h1").bounding_box() == heading
 
 
@@ -1654,3 +1652,13 @@ def test_diary_opens_as_usual_with_the_first_play(page):
     page.reload(wait_until="networkidle")
     assert stage(page) == ("Sunday, 1 March 2026", "Alien")
     assert page.get_by_role("slider").count() == 1
+
+
+def test_without_entries_the_colours_of_a_title_leave_with_it(page):
+    picture = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>'
+    page.route("**/api/img/**", lambda route: route.fulfill(content_type="image/svg+xml", body=picture))
+    answer_with(page, [], [], SEEN)
+    open_title(page, "Alien")
+    page.locator(".diary-backdrop").wait_for()
+    page.go_back()
+    wait_until(page, "!document.querySelector('.diary-backdrop')")

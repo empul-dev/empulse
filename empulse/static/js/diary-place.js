@@ -42,7 +42,7 @@
             titles: titles,  // with those that have no entries, see addSeen()
             diary: diary,  // all entries, oldest first
             entries: diary,  // those that match the search and the filter, or all of a single title
-            position: diary.length ? positionInDiary.get(entry) : null,  // of the entry in entries, null if nothing matches
+            position: positionInDiary.get(entry) ?? null,  // of the entry in entries, null if nothing matches
             entry: entry,  // stays the place in time while nothing matches
             noMatchText: diary.length ? "Nothing found." : diaryParts.NOTHING_WATCHED,  // for the views of entries
 
