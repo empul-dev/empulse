@@ -24,7 +24,7 @@ from empulse.period import Period
 from empulse.play_scope import PlayScope
 from empulse.sign_in import Answers, SignIn, ask_only_server, ask_several, waiting_sign_ins
 from empulse.web.auth import (
-    check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, SESSION_MAX_AGE,
+    check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, LOCAL_ADMIN, SESSION_MAX_AGE,
 )
 from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
 from empulse.web.playback_import import offers_import
@@ -560,7 +560,7 @@ async def _open_session(request: Request, sign_in: SignIn | None, fallback_name:
         return _refuse_login("disabled")
 
     role = "admin" if not sign_in or sign_in.is_admin else "viewer"
-    token = create_session_token(settings.secret_key, sign_in.user_id if sign_in else "__admin__", role)
+    token = create_session_token(settings.secret_key, sign_in.user_id if sign_in else LOCAL_ADMIN, role)
     ip = _client_ip(request)
     db = get_db()
     await db.execute(

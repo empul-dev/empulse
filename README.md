@@ -9,6 +9,7 @@ Empulse is a playback dashboard for [Emby](https://emby.media), similar to Tautu
 - Active streams with player, progress and end time. If Emby transcodes, you see what it converts and why.
 - Playback history that you can search and filter by user, media type and what Emby converted
 - [Transcoding](#transcoding): which devices make your server convert video, why, and what you can check
+- A [diary](#diary) for each user: what they watched and when, with posters
 - Graphs of when your server is busy, how many streams run at once and what each player gets
 - [Cleanup](#cleanup): the movies and series nobody has used for a long time, and how much space each takes
 - [Several Emby servers](#several-emby-servers) in one dashboard
@@ -27,6 +28,12 @@ Open a play to see the device, IP address, watch time and pauses. If Emby transc
 Converting video is what keeps a server busy. This page lists the causes, the longest first: the device, the reason Emby gave and what the player got instead. If the reason has a clear cause, it also says what you can check, such as a bitrate limit or the subtitles. Only admins see it.
 
 ![Devices for which Emby converts video, with the reason and the hours](docs/images/transcoding.png)
+
+## Diary
+
+When did I see that movie, and which episode was I at? Every user finds what they watched as a timeline, as a calendar and as a list of all titles, down to the single episode. Admins can open the diary of any user.
+
+![A movie in the diary, with the evenings before and after it](docs/images/diary.png)
 
 ## Graphs
 

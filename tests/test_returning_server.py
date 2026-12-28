@@ -40,6 +40,7 @@ async def fill(db, server_of_ben="B"):
             "INSERT INTO movie_identity VALUES ('10', ?, 1990, ?, '10', 'emby', '', ?)",
             [movie, f"tmdb:{movie}", user == "ann"])
         await db.execute("INSERT INTO series_identity VALUES ('12', ?, ?)", [show, f"New {show}"])
+        await db.execute("INSERT INTO readded_series VALUES ('12', ?, '50')", [f"New {show}"])
         await users_db.set_user_enabled(db, user, True)
     await servers_db.assign_plays(db)
     await db.commit()
@@ -71,6 +72,7 @@ class TestRecognise:
             ("s2-10", "Alien"), ("10", "Heat")]
         assert await rows(live, "SELECT series_id, series_name FROM series_identity ORDER BY series_name") == [
             ("s2-12", "Dark"), ("12", "Lost")]
+        assert await rows(live, "SELECT * FROM readded_series") == []  # 50 could be from either
         [backup] = backups(tmp_path)
         validate_backup(backup)
 
@@ -80,13 +82,14 @@ class TestRecognise:
             (table, column[1])
             for (table,) in await rows(live, "SELECT name FROM sqlite_master WHERE type = 'table'")
             for column in await rows(live, f"PRAGMA table_info({table})")
-            if re.fullmatch(r"(emby_)?(user|item|series|library|link)_id|movie_key|origin|thumb_url", column[1])
+            if re.fullmatch(r"(emby_)?(user|item|series|library|link|current)_id|movie_key|origin|thumb_url", column[1])
         }
         assert found == {
             ("users", "emby_user_id"), ("users", "thumb_url"), ("libraries", "emby_library_id"),
             ("history", "user_id"), ("history", "item_id"), ("history", "series_id"),
             ("movie_identity", "item_id"), ("movie_identity", "movie_key"), ("movie_identity", "link_id"),
-            ("series_identity", "series_id"), ("review_hidden", "user_id"), ("review_hidden", "item_id"),
+            ("series_identity", "series_id"), ("readded_series", "series_id"), ("readded_series", "current_id"),
+            ("review_hidden", "user_id"), ("review_hidden", "item_id"),
             ("play_origins", "origin"), ("play_origins", "user_id"), ("login_sessions", "emby_user_id"),
             # emptied at every start
             ("sessions", "user_id"), ("sessions", "item_id"), ("sessions", "series_id"),

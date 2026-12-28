@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Diary{% if whose %} of {{ whose }}{% endif %} — Empulse{% endblock %}
+
+{% block content %}
+<div class="diary" id="diary" data-user="{{ user_id }}">
+    <header class="diary-head">
+        <h1>Diary{% if whose %} <span>of {{ whose }}</span>{% endif %}</h1>
+        <div class="diary-controls">
+            <div class="filter-buttons">
+                <button type="button" class="filter-btn active" data-view="timeline" aria-pressed="true">Timeline</button>
+                <button type="button" class="filter-btn" data-view="calendar" aria-pressed="false">Calendar</button>
+                <button type="button" class="filter-btn" data-view="titles" aria-pressed="false">Titles</button>
+            </div>
+            <div class="filter-buttons">
+                <button type="button" class="filter-btn active" data-type="" aria-pressed="true">All</button>
+                <button type="button" class="filter-btn" data-type="Movie" aria-pressed="false">Movies</button>
+                <button type="button" class="filter-btn" data-type="Series" aria-pressed="false">Series</button>
+            </div>
+            <input type="search" class="search-input" placeholder="Find a title" aria-label="Find a title" autocomplete="off">
+        </div>
+    </header>
+    <div class="diary-stage"></div>
+    <div class="diary-title" hidden></div>
+    <div class="diary-strip" tabindex="-1"><div class="diary-reel"><div class="diary-film"></div></div></div>
+    <section class="diary-calendar" aria-label="Calendar" hidden>
+        <header>
+            <h2></h2>
+            <p class="diary-sums"></p>
+            <button type="button" data-step="-1" aria-label="Previous month">‹</button>
+            <button type="button" data-step="1" aria-label="Next month">›</button>
+        </header>
+        <div class="diary-weekdays" aria-hidden="true"></div>
+        <div class="diary-days"></div>
+    </section>
+    <section class="diary-titles" aria-label="Titles" hidden>
+        <header>
+            <h2></h2>
+            <p class="diary-sums"></p>
+            <div class="filter-buttons">
+                <button type="button" class="filter-btn active" data-order="last" aria-pressed="true">Last watched</button>
+                <button type="button" class="filter-btn" data-order="time" aria-pressed="false">Most time</button>
+                <button type="button" class="filter-btn" data-order="name" aria-pressed="false">Name</button>
+            </div>
+        </header>
+        <div class="diary-cards" tabindex="-1"></div>
+    </section>
+    <div class="diary-weeks" role="slider" tabindex="0" aria-label="Weeks" aria-valuemin="0" aria-valuemax="100">
+        <svg preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+        <div class="diary-marks" aria-hidden="true"></div>
+        <div class="diary-pointer"><span></span></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% for name in ["parts", "place", "address", "stage", "strip", "weeks", "calendar", "titles", "dates", "flight"] %}
+<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary-' ~ name ~ '.js') }}"></script>
+{% endfor %}
+<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/diary.js') }}"></script>
+{% endblock %}

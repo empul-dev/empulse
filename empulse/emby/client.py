@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 import httpx
 from empulse.config import settings
 from empulse.emby.models import (
-    EmbyLibrary, EmbyLogin, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
+    EmbyFoundItems, EmbyLibrary, EmbyLogin, EmbyNowPlayingItem, EmbyPublicInfo, EmbyRatedItem, EmbySessionInfo, EmbyUser,
     EmbyStoredItem, EmbyUsedItem, PlaybackReportingAnswer, PlaybackReportingRow,
 )
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
@@ -361,6 +361,16 @@ class EmbyClient:
             *await get(Filters="IsPlayed"), *await get(Filters="IsResumable"),
         ]
 
+    async def get_items_marked_as_played(self, user_id: str) -> list[EmbyUsedItem]:
+        """The movies and episodes that Emby has marked as played for this user."""
+        emby_id = (await self._known_server()).strip_prefix(user_id)
+        if emby_id is None:
+            return []
+        return await self._get_every(
+            f"/Users/{emby_id}/Items", EmbyUsedItem, "Movie,Episode",
+            Filters="IsPlayed", Fields="ProductionYear,SeriesId,SeriesName",
+        )
+
     def web_link(self, item_id: str) -> str:
         """The page of an item in Emby, for a browser."""
         emby_id = self._known.strip_prefix(item_id) if self._known else None
@@ -401,6 +411,14 @@ class EmbyClient:
         """The same for the picture of a user."""
         return await self._get_image("Users", user_id, "Primary", width, retries=1, timeout=10)
 
+    async def _is_missing(self, emby_id: str) -> bool:
+        """Whether Emby says that it does not have this item. Without a clear answer, it may have it."""
+        try:
+            r = await self._client.get(f"{self.base_url}/Items", params={"Ids": emby_id, "Limit": "1"}, timeout=3)
+            return r.status_code == 200 and EmbyFoundItems.model_validate(r.json()).items == []
+        except (httpx.HTTPError, ValueError):
+            return False
+
     async def _get_image(
         self, owner: str, owner_id: str, kind: str, width: int, retries: int, timeout: float
     ) -> Image | None:
@@ -416,6 +434,10 @@ class EmbyClient:
                     f"{self.base_url}/{owner}/{emby_id}/Images/{kind}",
                     params={"maxWidth": str(width)}, timeout=timeout,
                 )
+                # Emby answers like this if it does not have the item, but also if something went wrong.
+                # Asking saves a further attempt, so without one there is no reason to
+                if r.status_code == 500 and owner == "Items" and attempt < retries and await self._is_missing(emby_id):
+                    return None
             except Exception as e:
                 error = type(e).__name__
                 continue

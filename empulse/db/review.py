@@ -13,6 +13,7 @@ from empulse.db.cached import cached
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
 from empulse.db.stats import with_series_posters
+from empulse.finished import Finished
 from empulse.period import Period, _local, _zone
 from empulse.play_scope import EVERYONE, PlayScope
 
@@ -261,15 +262,11 @@ async def _movies(
         [*review_year.bounds, *person_scope.params],
     )
     movies: dict[str, dict] = {}
-    pending: dict[str, int] = {}  # seconds played since the last viewing was complete
+    finished = Finished()
     for row in await with_visible_links(db, scope, await cursor.fetchall(), "link_id"):
         key = row["movie_key"]
         viewings = movies.pop(key, {"viewings": 0})["viewings"]
-        pending[key] = pending.get(key, 0) + row["duration_seconds"]
-        # Watching only the last minutes on the next evening does not complete another viewing.
-        if row["watched"] and pending[key] >= row["runtime"] / 2:
-            viewings += 1
-            pending[key] = 0
+        viewings += finished.add(key, row["duration_seconds"], bool(row["watched"]), row["runtime"])
         movies[key] = {
             "title": row["item_name"] or "Unknown",
             "poster_id": row["link_id"],

@@ -14,7 +14,7 @@ from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
 from empulse.activity.session_state import SessionStateTracker
 from empulse.db import history as history_db, libraries as libraries_db, users as users_db
-from empulse.emby.models import EmbyStoredItem, EmbyUser
+from empulse.emby.models import EmbyStoredItem, EmbyUsedItem, EmbyUser
 from empulse.web.auth import COOKIE_NAME
 from empulse.web.rate_limit import api_limiter
 from tests.test_web import _create_viewer_session, client  # noqa: F401
@@ -89,6 +89,7 @@ QUERY_VALUES = {
     "page_size": [None, "1"],
     "limit": [None, "1"],
     "w": [None, "300"],
+    "placeholder": [None, "0"],
     "error": [None, "invalid"],
     "recent": [None, "1"],
     "server": [None, "key"],
@@ -151,6 +152,10 @@ class Emby:
 
     async def get_used_items(self, user_id):
         return []
+
+    async def get_items_marked_as_played(self, user_id):
+        secret = EmbyUsedItem(Id="secret-movie", Name="Secret Heist", Type="Movie")
+        return [secret] if user_id == "bob-id" else []
 
     async def get_stored_items(self, item_type):
         return [

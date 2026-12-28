@@ -25,7 +25,7 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 - `GLOSSARY.md` defines the terms, `docs/adr/` the decisions behind the data model.
 - After changing queries, caching or middleware, compare with `origin/main` under load: `tools/bench/README.md`. Pass the changed endpoints. The test suite has missed a deadlock that this found.
 - After changing how a page looks, look at it with `tools/screenshots/look.py`: it starts a demo and takes pictures in both themes, on desktop and phone.
-- After changing scripts or filters of a page, run `tests/test_browser.py` with Playwright (command in the file). `make test` skips it.
+- After changing scripts or filters of a page, run `tests/test_browser.py` and `tests/test_browser_diary.py` with Playwright (command in the first). `make test` skips it.
 - To publish a version, follow `docs/releasing.md`.
 
 ## Architecture
@@ -42,7 +42,7 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 3. `activity/session_state.py` — `SessionStateTracker` holds in-memory active session state with pause event tracking
 4. On stop → writes to `history` table with final stats
 
-**Emby integration:** `emby/client.py` (async httpx client, the only place that adds and removes the server prefix of IDs, except for `returning_server.py`), `emby/server.py` (address, key and prefix of a server), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items and avatars in memory for a short time), `emby/answers.py` (asks several servers at once, of which some can be down).
+**Emby integration:** `emby/client.py` (async httpx client, the only place that adds and removes the server prefix of IDs, except for `returning_server.py`), `emby/server.py` (address, key and prefix of a server), `emby/models.py` (Pydantic models for Emby responses), `emby/websocket.py` (listens for Emby server events to trigger immediate polls), `emby/cache.py` (keeps the catalog, new items, what users have marked as played and avatars in memory for a short time), `emby/answers.py` (asks several servers at once, of which some can be down).
 
 **Database:** `database.py` — SQLite with aiosqlite, WAL mode. Single global connection via `get_db()`. Schema defined as `SCHEMA` constant. Migrations run in `_migrate()` on startup. Query modules in `db/` (history, users, persons, libraries, movies, servers, stats).
 
@@ -99,6 +99,9 @@ Three patterns:
 | `empulse/static/js/app.js` | Client-side JS of every page |
 | `empulse/static/js/review-*.js` | Year in review: `film` (scenes), `gl`, `audio`, `video` (file export), `copy` (texts), `player`, `page` and `batch` (the two pages) |
 | `empulse/templates/partials/stream_charts*.html` | The two charts that admins see on "Transcoding" and everyone else in Graphs, and the colours of the stream kinds |
+| `empulse/web/diary.py`, `empulse/db/diary.py` | Diary: page, choice of a person for the local admin, and data; all rules about what makes an entry |
+| `empulse/finished.py` | When a movie or episode is finished, for the diary and the year in review |
+| `empulse/static/js/diary*.js` | Diary: `diary.js` (page, views, filter), `place` (the current entry, which all parts follow), `address`, `stage`, `strip`, `weeks`, `calendar`, `titles` (cards), `title` (one with all its dates), `flight` (posters between the views), `parts` (texts and pictures) |
 | `empulse/templates/base.html` | Base layout template |
 | `pyproject.toml` | Dependencies, Ruff and pytest config |
 

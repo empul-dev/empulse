@@ -7,3 +7,13 @@ Statistics group by series name. When a series is identified again in Emby, its 
 - Without proof a series keeps its old name. A name once found stays when the evidence for it disappears later.
 - Deleting the rows of `series_identity` restores the recorded names until the next sync.
 - Every server is asked for the names of its own series. A series that has the same name on two servers is therefore one title, and one that has different names there stays two. The names of a server that is down or disconnected stay as they are.
+
+## A series that was added again
+
+A series that was removed from Emby and added again has another ID there, so the poster of the played one is gone. The same sync stores the ID it has now in `readded_series`, beside the history like the name. The diary uses it for poster and link only: titles are still grouped by name, and no entry or number depends on it.
+
+- A wrong poster is worse than a placeholder. The ID is taken only if exactly one series on the same server has exactly the current name, and this is decided anew on every sync. Emby is asked for all its series instead of searching for the name, because a search can leave some out.
+- An ID is gone only if its own server says so, as for movies in ADR 0002. While that server is down, disconnected, without any series or possibly a copy, what is known stays.
+- An ID that Emby still has is kept, also if the series has another name there without proof that it is the same. It is more likely renamed than another one.
+- The ID found has the prefix of the played one, so whoever may see the one may see the other.
+- When a server gets its prefix later (ADR 0005), what was found for IDs without one is dropped: it could be from either server. The next sync finds it again.

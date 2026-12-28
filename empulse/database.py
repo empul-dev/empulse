@@ -41,13 +41,16 @@ LEFT JOIN series_identity s ON h.item_type = 'Episode' AND s.series_id = h.serie
 
 # movie_key is equal for all versions of one movie; link_id is the ID Emby has it
 # under now. Everything else, and movies not identified yet, stands for itself.
-_COUNTED_PLAYS = f"""counted_plays AS
-SELECT h.*, COALESCE(h.person_id, h.user_id) AS person,
+# Also has the plays that are too short to count, which only the diary needs.
+NAMED_PLAYS = """SELECT h.*, COALESCE(h.person_id, h.user_id) AS person,
        COALESCE(m.movie_key, 'item:' || h.item_id) AS movie_key,
        COALESCE(m.link_id, h.item_id) AS link_id
 FROM current_history h
 LEFT JOIN movie_identity m ON h.item_type = 'Movie' AND m.item_id = h.item_id
-     AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)
+     AND m.title = COALESCE(h.item_name, '') AND m.year = COALESCE(h.year, 0)"""
+
+_COUNTED_PLAYS = f"""counted_plays AS
+{NAMED_PLAYS}
 WHERE h.duration_seconds >= {MIN_PLAY_SECONDS}"""
 
 # Counted plays under the names they were played with. SQLite does not drop an unused LEFT
@@ -237,6 +240,14 @@ CREATE TABLE IF NOT EXISTS series_identity (
     series_name TEXT NOT NULL,
     current_name TEXT NOT NULL,
     PRIMARY KEY (series_id, series_name)
+);
+
+-- Where Emby has a series now that it no longer has under the ID it was played with.
+CREATE TABLE IF NOT EXISTS readded_series (
+    series_id TEXT NOT NULL,
+    current_name TEXT NOT NULL,
+    current_id TEXT NOT NULL,
+    PRIMARY KEY (series_id, current_name)
 );
 
 -- Which row of the plugin Playback Reporting belongs to which imported play. A row stays when an

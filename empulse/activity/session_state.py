@@ -38,6 +38,11 @@ def set_history_id(
         session["pause_events"] = base_pause_events + session.get("pause_events", [])
 
 
+def history_ids(sessions: list[dict]) -> set[int]:
+    """The rows in the history of these plays. One that has just begun can have none yet."""
+    return {s["history_id"] for s in sessions if s.get("history_id")}
+
+
 class SessionStateTracker:
     """In-memory tracker for active playback sessions."""
 

@@ -1,4 +1,4 @@
-"""What a series is called in Emby now. History keeps the name it was played under."""
+"""What a series is called in Emby now, and under which ID. History keeps what was played."""
 
 import aiosqlite
 
@@ -7,6 +7,8 @@ from empulse.play_scope import PlayScope
 # (series_id, name it was played under). Not just the ID: another Emby server
 # gives the same IDs to other series.
 SeriesPk = tuple[str, str]
+# (series_id it was played with, name it has now), as in the view current_history
+CurrentSeries = tuple[str, str]
 
 
 async def get_played_episodes(db: aiosqlite.Connection) -> list[dict]:
@@ -18,6 +20,14 @@ async def get_played_episodes(db: aiosqlite.Connection) -> list[dict]:
                  AND NULLIF(series_name, '') IS NOT NULL"""
     )
     return [dict(r) for r in await cursor.fetchall()]
+
+
+async def get_played_series(db: aiosqlite.Connection) -> set[CurrentSeries]:
+    rows = await db.execute_fetchall(
+        """SELECT DISTINCT series_id, series_name FROM current_history
+           WHERE item_type = 'Episode' AND series_id <> '' AND series_name <> ''"""
+    )
+    return {(r[0], r[1]) for r in rows}
 
 
 async def get_renamed(db: aiosqlite.Connection) -> dict[SeriesPk, str]:
@@ -33,6 +43,21 @@ async def update_renamed(
         [(*pk, name) for pk, name in changed.items()],
     )
     await db.executemany("DELETE FROM series_identity WHERE series_id = ? AND series_name = ?", removed)
+    await db.commit()
+
+
+async def get_current_ids(db: aiosqlite.Connection) -> dict[CurrentSeries, str]:
+    """The IDs of series that Emby lacks under the one they were played with."""
+    rows = await db.execute_fetchall("SELECT series_id, current_name, current_id FROM readded_series")
+    return {(r[0], r[1]): r[2] for r in rows}
+
+
+async def update_current_ids(db: aiosqlite.Connection, changed: dict[CurrentSeries, str], removed: list[CurrentSeries]) -> None:
+    await db.executemany(
+        "INSERT OR REPLACE INTO readded_series (series_id, current_name, current_id) VALUES (?, ?, ?)",
+        [(*pk, current_id) for pk, current_id in changed.items()],
+    )
+    await db.executemany("DELETE FROM readded_series WHERE series_id = ? AND current_name = ?", removed)
     await db.commit()
 
 

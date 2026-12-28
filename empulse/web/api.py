@@ -101,7 +101,7 @@ router = APIRouter()
 
 
 def cached_response(handler: Callable) -> Callable:
-    """Remember the finished response of a chart, for each combination of arguments.
+    """Remember the finished response of a chart or of the diary, for each combination of arguments.
 
     What depends on who is asking must be one of them, like the scope."""
 
@@ -477,13 +477,16 @@ def _image_response(content: bytes, content_type: str, max_age: int = 86400) -> 
     )
 
 
-async def _cached_emby_image(request: Request, item_id: str, kind: str, width: int) -> Response:
+async def _cached_emby_image(request: Request, item_id: str, kind: str, width: int, placeholder: bool = True) -> Response:
     """Serve an item image from Emby, falling back to a saved copy of any age."""
+    def missing(cache_control: str) -> Response:
+        return _placeholder_response(cache_control) if placeholder else Response(status_code=404, headers={"Cache-Control": cache_control})
+
     cache = request.app.state.media_cache
     emby_client = client_for(request, item_id)
     saved = await cache.get_image(kind, item_id, width)
     if not emby_client and not saved:
-        return _placeholder_response("no-store")
+        return missing("no-store")
     if saved and (saved.fresh or not emby_client):
         return _image_response(saved.content, saved.content_type)
 
@@ -504,12 +507,14 @@ async def _cached_emby_image(request: Request, item_id: str, kind: str, width: i
     if saved:
         # Short browser caching, so the current image returns soon after Emby does
         return _image_response(saved.content, saved.content_type, max_age=300)
-    return _placeholder_response("no-store" if unreachable else "public, max-age=300")
+    return missing("no-store" if unreachable else "public, max-age=300")
 
 
 @router.get("/img/{item_id}")
-async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayScope = Depends(get_full_scope)):
-    """Proxy Emby item images so the API key stays server-side."""
+async def image_proxy(
+    request: Request, item_id: str, w: int = 150, placeholder: bool = True, scope: PlayScope = Depends(get_full_scope)
+):
+    """Proxy Emby item images so the API key stays server-side. Without *placeholder*, a missing one is a 404."""
     if not is_valid_id(item_id):
         return Response(content=b"", status_code=400)
     if (forbidden := require_visible(request, scope, item_id)) is not None:
@@ -524,7 +529,7 @@ async def image_proxy(request: Request, item_id: str, w: int = 150, scope: PlayS
             if cached:
                 return _image_response(*cached)
 
-    return await _cached_emby_image(request, item_id, "Primary", max_width)
+    return await _cached_emby_image(request, item_id, "Primary", max_width, placeholder)
 
 
 @router.get("/img/backdrop/{item_id}")

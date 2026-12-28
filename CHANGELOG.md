@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **The new page "Diary" shows everyone what they have watched and when, with posters.** The timeline has one evening large and a film strip of all others, the calendar shows a month at a glance, and under "Titles" is every movie and series once, with all the dates on which you watched it. A bar at the bottom shows how much you watched each week and leads to any time with a click. You can search for a title in all three.
+- The episodes of a series you watched on one day are one entry, with the name and time of each. A movie that took two evenings counts once, on the evening you finished it, and stays there if you play only the credits the next day. Titles you did not finish are marked with how far you got, and plays under 10 minutes are left out unless they finished the title.
+- Diary: titles that are only marked as played in Emby are listed under "Titles" as "Seen according to Emby", without a date, because Emby cannot tell when that was.
+- The diary goes back as far as your history, including imported plays, and keeps titles that are no longer in Emby. It covers all servers, and linked users have one together.
+- Diary: a series that was removed from Emby and added again has its poster and leads to its page, also if nobody has watched it since. If Emby has several series of that name, the placeholder stays.
+- Everyone sees only their own diary. Admins open the one of a user from the user's page. Signed in with `AUTH_PASSWORD`, "Diary" lets you choose a person.
+- History: if someone stops a movie or episode after at least 80 % and goes on after a break of 4 hours or more, that is a play of its own. Until now it was added to the earlier play if the break was shorter than a day. Plays that are already in the history stay as they are.
+- Posters no longer stay away or blurry after many of them were loaded within a minute.
+- The menu is behind a button on windows up to 1255 pixels wide, because it has one more entry.
+- Light theme: the background no longer ends below the content of short pages.
+- Posters of titles that were deleted from Emby no longer slow down a page. Each took over a second, every time, and held up the other posters. Now the placeholder appears right away, and the browser keeps it for five minutes.
+
 ## 0.2.28
 
 - **"Cleanup" shows admins what they can delete to free disk space.** It replaces "Unwatched" for them and lists the movies and series nobody has used for a long time, the largest first, with the size of each and of all together. Besides titles that were never played, it finds those last played long ago. What users watched before Empulse was installed counts too, because Emby is asked for the played status of every user. Titles that were played at an unknown time have a filter of their own. Each title links to its page in Emby. Empulse itself deletes nothing.

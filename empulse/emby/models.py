@@ -83,6 +83,14 @@ class EmbyStoredItem(BaseModel):
     media_sources: list[EmbyMediaSource] = Field(alias="MediaSources", default_factory=list)  # only if asked for
 
 
+class EmbyFoundItems(BaseModel):
+    """The answer to a question for certain items. Without the ones Emby does not have."""
+
+    items: list[dict] = Field(alias="Items")
+
+    model_config = {"populate_by_name": True}
+
+
 class EmbyUsedItem(BaseModel):
     """A movie or episode that a user played or started."""
 

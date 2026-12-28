@@ -38,10 +38,12 @@ def _reset_api_rate_limiter():
     Without a reset, requests accumulate across the whole test session (many
     tests reuse the same "__admin__" fixture user) and could eventually start
     returning 429s to unrelated tests. Clear it before every test."""
-    from empulse.web.rate_limit import api_limiter
-    api_limiter._requests.clear()
+    from empulse.web.rate_limit import api_limiter, image_limiter
+    for limiter in (api_limiter, image_limiter):
+        limiter._requests.clear()
     yield
-    api_limiter._requests.clear()
+    for limiter in (api_limiter, image_limiter):
+        limiter._requests.clear()
 
 
 @pytest.fixture

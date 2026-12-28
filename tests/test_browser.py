@@ -1,9 +1,10 @@
 """What only a browser shows: which requests the pages send. Skipped without Playwright, CI runs it as its own job.
 
-    uv run --locked --extra dev --with playwright==1.60.0 pytest tests/test_browser.py
+    uv run --locked --extra dev --with playwright==1.60.0 pytest tests/test_browser.py tests/test_browser_diary.py
 """
 
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,16 +24,34 @@ def site(tmp_path_factory):
         yield context, base_url
 
 
-@pytest.fixture
-def page(site):
-    context, base_url = site
+@contextmanager
+def open_page(context, base_url: str):
+    """A page that must not have script errors."""
     page = context.new_page()
+    page.set_default_timeout(10_000)
     errors = []
     page.on("pageerror", lambda error: errors.append(error))
     page.base = base_url
-    yield page
-    page.close()
+    try:
+        yield page
+    finally:
+        page.close()
     assert not errors
+
+
+@pytest.fixture
+def page(site):
+    with open_page(*site) as page:
+        yield page
+
+
+@pytest.fixture
+def phone(site):
+    context = site[0].browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    sign_in(context, site[1])
+    with open_page(context, site[1]) as page:
+        yield page
+    context.close()
 
 
 def asked(page, path: str, action) -> dict[str, str]:
@@ -62,6 +81,22 @@ def test_history_keeps_the_other_filters(page):
     assert (sent["item_type"], sent["user_id"], sent["search"]) == ("Movie", "u1", "a")
 
 
-@pytest.mark.parametrize("path", ["/", "/history", "/graphs", "/users", "/libraries", "/cleanup", "/settings"])
+@pytest.mark.parametrize("path", ["/", "/diary", "/users/u0/diary", "/history", "/graphs", "/users", "/libraries", "/cleanup", "/settings"])
 def test_page_opens_without_script_errors(page, path):
     assert page.goto(page.base + path, wait_until="networkidle").ok
+
+
+@pytest.mark.parametrize("path", ["/history", "/users/u0/diary"])
+def test_menu_does_not_overlap_the_name(page, path):
+    """From just above the width at which it is behind a button, with a long user name."""
+    page.set_viewport_size({"width": 1256, "height": 800})
+    page.goto(page.base + path, wait_until="networkidle")
+    page.evaluate("document.querySelector('.nav-user-btn').firstChild.textContent = 'Maximiliane Musterfrau'")
+    boxes = [page.locator(f"nav.container-fluid > ul:{which}-child").bounding_box() for which in ("first", "last")]
+    assert boxes[0]["x"] + boxes[0]["width"] <= boxes[1]["x"]
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+    assert len({round(box["y"]) for box in page.locator("nav.container-fluid > ul:last-child > li > a").evaluate_all("links => links.map(a => a.getBoundingClientRect().toJSON())")}) == 1
+    assert page.locator(".nav-hamburger").is_hidden()
+    page.set_viewport_size({"width": 1255, "height": 800})
+    assert page.locator(".nav-hamburger").is_visible()
+

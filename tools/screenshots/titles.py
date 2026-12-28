@@ -81,6 +81,40 @@ TITLES = {
         + text(765, "Paper", "Cormorant SC", 110, "#ffe6c2") + text(855, "Lanterns", "Cormorant SC", 110, "#ffe6c2")),
 }
 
+FONTS = ("Bebas Neue", "Playfair Display", "Cormorant SC")
+PALETTES = (  # background, shape, letters
+    ("#0f3d3e", "#e2dcc8", "#f0a35e"), ("#7a1f1f", "#f2b880", "#fff1dc"), ("#1c2b4a", "#86a8cf", "#f4f1e8"), ("#e8c547", "#5c80bc", "#30323d"),
+    ("#4d2a1c", "#c9783d", "#f7e3c8"), ("#d8dfe6", "#7d98a1", "#1c2321"), ("#3a5a40", "#a3b18a", "#f1f3e6"), ("#0b0c10", "#45a29e", "#e8fbf9"),
+)
+
+
+def simple(i: int, name: str) -> str:
+    """A poster of one of five patterns, for titles that only add variety."""
+    back, shape, ink = PALETTES[i % len(PALETTES)]
+    drawing = (
+        f'<circle cx="300" cy="360" r="210" fill="{shape}"/><circle cx="380" cy="300" r="160" fill="{back}"/>',
+        "".join(f'<rect x="{40 + n * 90}" y="{120 + (n * 67 + i * 40) % 200}" width="58" height="{420 - n * 53 % 160}" fill="{shape}" opacity="{0.5 + n * 0.08}"/>' for n in range(6)),
+        f'<path d="M0 560L170 250L300 430L430 160L600 520V600H0Z" fill="{shape}"/><circle cx="150" cy="150" r="56" fill="{ink}"/>',
+        "".join(f'<path d="M-20 {150 + n * 75}Q150 {80 + n * 75} 300 {150 + n * 75}T620 {150 + n * 75}" stroke="{shape}" stroke-width="26" fill="none" opacity="{0.35 + n * 0.1}"/>' for n in range(6)),
+        f'<path d="M190 600V260a110 110 0 0 1 220 0V600Z" fill="{shape}"/><circle cx="372" cy="420" r="13" fill="{back}"/>',
+    )[i % 5]
+    words = name.split()
+    half = (len(words) + 1) // 2
+    lines = [line for line in (" ".join(words[:half]), " ".join(words[half:])) if line]
+    size = min(150, 1000 // max(map(len, lines)))
+    letters = "".join(text(860 - (len(lines) - 1 - n) * int(size * 0.95), line, FONTS[i % 3], size, ink) for n, line in enumerate(lines))
+    return f'<rect width="600" height="900" fill="{back}"/>{drawing}{letters}'
+
+
+for i, (name, kind, year, minutes) in enumerate([
+    ("Salt Harvest", "Series", 2022, 49), ("Glass Mountain", "Movie", 2023, 116), ("The Quiet Floor", "Movie", 2021, 99),
+    ("Orbiting Home", "Movie", 2025, 107), ("Tin Soldiers", "Series", 2020, 42), ("Seven Bridges", "Movie", 2017, 122),
+    ("Letters to June", "Movie", 2024, 95), ("Blue Hour", "Movie", 2019, 88), ("Moth and Lamp", "Series", 2024, 36),
+    ("A Slow Train North", "Movie", 2022, 113), ("Understudy", "Movie", 2025, 102), ("Low Tide", "Series", 2025, 54),
+    ("The Cartographer", "Movie", 2020, 128), ("Winter Garden", "Movie", 2026, 91),
+]):
+    TITLES[str(401 + i)] = (name, kind, year, minutes, simple(i, name))
+
 # Titles that are in the library, but that nobody has played
 UNPLAYED = [
     ("A House of Glass", "Movie", 2017, "Two sisters inherit a greenhouse and the debts that come with it."),
