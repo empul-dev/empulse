@@ -12,6 +12,7 @@
 - Posters no longer stay away or blurry after many of them were loaded within a minute.
 - The menu is behind a button on windows up to 1255 pixels wide, because it has one more entry.
 - Light theme: the background no longer ends below the content of short pages.
+- Posters of titles that were deleted from Emby no longer slow down a page. Each took over a second, every time, and held up the other posters. Now the placeholder appears right away, and the browser keeps it for five minutes.
 
 ## 0.2.28
 

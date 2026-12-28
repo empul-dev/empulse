@@ -51,9 +51,8 @@ def answer_requests(monkeypatch, answer):
     )
 
 
-@pytest.fixture
-def emby(client, monkeypatch):  # noqa: F811
-    fake = FakeEmby()
+def install_fake_emby(fake, client, monkeypatch):  # noqa: F811
+    """Empulse asks *fake* instead of Emby, and does not wait before a second attempt."""
     answer_requests(monkeypatch, fake)
 
     async def no_sleep(_):
@@ -63,6 +62,11 @@ def emby(client, monkeypatch):  # noqa: F811
     monkeypatch.setattr(api_mod, "_last_image_warning", float("-inf"))
     client._test_app.state.emby_client = EmbyClient(SERVER)
     return fake
+
+
+@pytest.fixture
+def emby(client, monkeypatch):  # noqa: F811
+    return install_fake_emby(FakeEmby(), client, monkeypatch)
 
 
 @pytest.fixture
@@ -138,6 +142,105 @@ async def test_placeholder_without_a_copy(
     assert r.headers["cache-control"] == cache_control
     assert len(emby.requests) == attempts
     assert not cache_dir.exists()
+
+
+class EmbyWithItems:
+    """Answers like Emby 4.10: 500 for the poster of an item it does not have, 404 for its backdrop
+    and if only the image is missing."""
+
+    def __init__(self):
+        self.posters = {}  # by the IDs of the items, None for an item without a poster
+        self.image_failures = 0  # how many of the next requests for an image fail
+        self.item_answer = None  # instead of the item
+        self.requests = []
+
+    def __call__(self, request):
+        self.requests.append(request.url.path)
+        if request.url.path == "/Items":
+            found = [{"Id": i} for i in request.url.params["Ids"].split(",") if i in self.posters]
+            return self.item_answer or httpx.Response(200, json={"Items": found, "TotalRecordCount": len(found)})
+        _, _, item_id, _, kind = request.url.path.split("/")
+        if kind == "Backdrop" and item_id not in self.posters:
+            return httpx.Response(404)
+        if self.image_failures or item_id not in self.posters:
+            self.image_failures = max(0, self.image_failures - 1)
+            return httpx.Response(500, text="Object reference not set to an instance of an object.")
+        if self.posters[item_id] is None:
+            return httpx.Response(404)
+        return httpx.Response(200, content=self.posters[item_id], headers={"content-type": "image/jpeg"})
+
+
+@pytest.fixture
+def emby_with_items(app_client, monkeypatch):
+    return install_fake_emby(EmbyWithItems(), app_client, monkeypatch)
+
+
+@pytest.mark.parametrize("path", IMAGE_PATHS)
+async def test_deleted_item_has_a_placeholder_without_a_second_attempt(app_client, emby_with_items, path):
+    r = await app_client.get(path)
+    assert r.headers["content-type"] == "image/svg+xml"
+    assert r.headers["cache-control"] == "public, max-age=300"
+    assert len([p for p in emby_with_items.requests if "/Images/" in p]) == 1
+
+
+async def test_error_that_passes_does_not_hide_a_poster(app_client, emby_with_items):
+    emby_with_items.posters["42"] = b"poster"
+    emby_with_items.image_failures = 1
+    assert (await app_client.get("/api/img/42")).content == b"poster"
+
+    emby_with_items.posters["43"] = b"poster"
+    emby_with_items.image_failures = 2
+    r = await app_client.get("/api/img/43")
+    assert (r.headers["content-type"], r.headers["cache-control"]) == ("image/svg+xml", "no-store")
+    assert (await app_client.get("/api/img/43")).content == b"poster"
+
+
+@pytest.mark.parametrize("answer", [
+    httpx.Response(500), httpx.Response(503), httpx.Response(401, json={"Items": []}),
+    httpx.Response(200, html="<h1>Starting</h1>"), httpx.Response(200, json={}), httpx.Response(200, json=[]),
+])
+async def test_item_counts_as_deleted_only_if_emby_says_so(app_client, emby_with_items, answer):
+    emby_with_items.item_answer = answer
+    r = await app_client.get("/api/img/42")
+    assert (r.headers["content-type"], r.headers["cache-control"]) == ("image/svg+xml", "no-store")
+
+
+async def test_unclear_answer_about_the_item_keeps_the_error_of_the_image(app_client, emby_with_items, caplog, monkeypatch):
+    monkeypatch.setattr("empulse.web.api._last_image_warning", float("-inf"))
+    emby_with_items.item_answer = httpx.Response(200, json={})
+    await app_client.get("/api/img/42")
+    assert "HTTP 500" in caplog.text
+
+
+async def test_nothing_is_asked_about_the_item_if_there_is_no_further_attempt(app_client, emby_with_items, cache_dir):
+    """An Emby that is starting can leave that question open for seconds."""
+    emby_with_items.posters["42"] = b"poster"
+    await app_client.get("/api/img/42")
+    expire(cache_dir)
+    emby_with_items.image_failures = 1
+    emby_with_items.requests.clear()
+    assert (await app_client.get("/api/img/42")).content == b"poster"
+    emby_with_items.image_failures = 2
+    await app_client.get("/api/img/43")
+    assert [path for path in emby_with_items.requests if path == "/Items"] == ["/Items"]  # only for the one without a copy
+
+
+async def test_saved_poster_of_a_deleted_item_stays(app_client, emby_with_items, cache_dir):
+    emby_with_items.posters["42"] = b"poster"
+    await app_client.get("/api/img/42")
+    expire(cache_dir)
+    del emby_with_items.posters["42"]
+    r = await app_client.get("/api/img/42")
+    assert (r.content, r.headers["cache-control"]) == (b"poster", "private, max-age=300")
+
+
+async def test_poster_that_emby_gets_later_appears(app_client, emby_with_items):
+    for before in ({}, {"42": None}):  # no item yet, then an item without a poster
+        emby_with_items.posters = before
+        r = await app_client.get("/api/img/42")
+        assert (r.headers["content-type"], r.headers["cache-control"]) == ("image/svg+xml", "public, max-age=300")
+    emby_with_items.posters = {"42": b"poster"}
+    assert (await app_client.get("/api/img/42")).content == b"poster"
 
 
 async def test_avatar_falls_back_to_generated_image(app_client, emby):
