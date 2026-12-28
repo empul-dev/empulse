@@ -6,25 +6,35 @@
 
     window.createDiaryWeeks = function(root, place) {
         var bar = root.querySelector(".diary-weeks"), marks = bar.querySelector(".diary-marks"), pointer = bar.querySelector(".diary-pointer");
-        var firstDay, dayCount;
+        var firstDay, dayCount, weeks;
+
+        function weekOf(entry) { return Math.floor((dayNumber(entry.day) - firstDay) / 7); }
 
         function drawWeeks() {
             firstDay = dayNumber(place.diary[0].day) - diaryParts.dayOfWeek(place.diary[0].day);
-            var weeks = [];
-            place.diary.forEach(function(entry) {
-                var week = Math.floor((dayNumber(entry.day) - firstDay) / 7);
-                weeks[week] = (weeks[week] || 0) + entry.seconds;
-            });
-            dayCount = weeks.length * 7;
-            var most = weeks.reduce(function(most, seconds) { return Math.max(most, seconds); }, 1);
-            var path = "";
-            weeks.forEach(function(seconds, week) {
-                var height = Math.max(6, seconds / most * 100);
-                path += "M" + (week + 0.1) + " 100v-" + height.toFixed(1) + "h.8v" + height.toFixed(1) + "z";
+            var seconds = [];
+            place.diary.forEach(function(entry) { seconds[weekOf(entry)] = (seconds[weekOf(entry)] || 0) + entry.seconds; });
+            dayCount = seconds.length * 7;
+            var most = seconds.reduce(function(most, seconds) { return Math.max(most, seconds); }, 1);
+            weeks = seconds.map(function(seconds, week) {
+                var height = Math.max(6, seconds / most * 100).toFixed(1);
+                return "M" + (week + 0.1) + " 100v-" + height + "h.8v" + height + "z";
             });
             bar.querySelector("svg").setAttribute("viewBox", "0 0 " + weeks.length + " 100");
-            bar.querySelector("path").setAttribute("d", path);
+            bar.querySelector("path").setAttribute("d", weeks.join(""));
             nameMonths();
+        }
+
+        // Those with these entries. Null for none
+        function light(entries) {
+            var lit = bar.querySelector(".diary-lit");
+            if (lit) lit.remove();
+            bar.classList.toggle("is-lit", !!entries);
+            if (!entries) return;
+            lit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            lit.setAttribute("class", "diary-lit");
+            lit.setAttribute("d", Array.from(new Set(entries.map(weekOf)), function(week) { return weeks[week]; }).join(""));
+            bar.querySelector("svg").append(lit);
         }
 
         // Every month, quarter or year, whatever has room
@@ -84,5 +94,6 @@
         place.onMove(showPlace);
         drawWeeks();
         showPlace();
+        return { light: light };
     };
 })();

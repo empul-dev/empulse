@@ -4,22 +4,6 @@
 
     var MOST_ON_PHONE = 3;  // posters of a day, beside the number of the others
 
-    function countText(count, word) { return count && count + " " + word + (count === 1 ? "" : "s"); }
-
-    // Counts what was finished, but the time of everything
-    function sumsText(entries, titles) {
-        var movies = 0, episodes = 0, seconds = 0;
-        entries.forEach(function(entry) {
-            var type = titles[entry.title].type;
-            seconds += entry.seconds;
-            if (type === "Movie") movies += entry.finished;
-            else if (type === "Episode") episodes += entry.finished;
-            else episodes += entry.episodes.filter(function(episode) { return episode.finished; }).length;
-        });
-        return [countText(movies, "movie"), countText(episodes, "episode"),
-            seconds < 3600 ? diaryParts.lengthText(seconds) : Math.round(seconds / 3600) + " h"].filter(Boolean).join(" · ");
-    }
-
     // openTimeline() is called once a poster has been chosen
     window.createDiaryCalendar = function(root, place, openTimeline) {
         var calendar = root.querySelector(".diary-calendar"), days = calendar.querySelector(".diary-days");
@@ -91,7 +75,7 @@
                 (positions[dayOfMonth] = positions[dayOfMonth] || []).push(position);
             }
             calendar.querySelector("h2").replaceChildren(shortDate(firstDay, { month: "long" }), " ", element("span", "", month.slice(0, 4)));
-            calendar.querySelector(".diary-sums").textContent = sumsText(place.entries.slice(from, to), place.titles);
+            calendar.querySelector(".diary-sums").textContent = diaryParts.sumsText(place.entries.slice(from, to), place.titles);
             // Not really disabled, or they would lose the focus
             steps.forEach(function(button) { button.setAttribute("aria-disabled", String(place.inOtherMonth(+button.dataset.step) < 0)); });
             var count = diaryParts.daysInMonth(firstDay), blankDays = diaryParts.dayOfWeek(firstDay);

@@ -1,6 +1,7 @@
 /* The page of the diary, see web/diary.py. The rules about entries and what is finished are in db/diary.py. */
 (function() {
     var root = document.getElementById("diary"), controls = root.querySelector(".diary-controls"), search = controls.querySelector("input");
+    var weeks = root.querySelector(".diary-weeks");
     var place, address, type = "", restTimer;
     var views;  // the parts of each view
     var view, openView;  // the chosen one, and the one that is shown until the browser is ready for its flight
@@ -22,16 +23,19 @@
 
     function plain(text) { return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); }
 
-    function filter() {
-        var words = plain(search.value.trim());
-        place.filter(function(title) { return (!type || (title.type === "Movie") === (type === "Movie")) && plain(title.name).includes(words); });
+    function matches(title) {
+        return (!type || (title.type === "Movie") === (type === "Movie")) && plain(title.name).includes(plain(search.value.trim()));
     }
 
-    function choose(button) {
-        button.parentElement.querySelectorAll(".filter-btn").forEach(function(other) {
-            other.classList.toggle("active", other === button);
-            other.setAttribute("aria-pressed", String(other === button));
-        });
+    function filter() {
+        place.filter(matches);
+        if (view === "title") changeView("titles");  // it is about other titles than the open one
+    }
+
+    function matchAll() {
+        search.value = type = "";
+        diaryParts.choose(controls.querySelector('[data-type=""]'));
+        place.filter(matches);
     }
 
     search.addEventListener("input", filter);
@@ -40,21 +44,23 @@
         if (!chosen) return;
         if (chosen.dataset.view) return changeView(chosen.dataset.view);
         type = chosen.dataset.type;
-        choose(chosen);
+        diaryParts.choose(chosen);
         filter();
     });
 
-    function posters() { return views[openView].flatMap(function(part) { return part.posters(); }); }
+    function posters(entry) { return views[openView].flatMap(function(part) { return part.posters(entry); }); }
 
-    function showView() {
-        if (view === openView) return;
-        var focused = document.activeElement.closest(".diary-stage, .diary-calendar");
-        Object.keys(views).forEach(function(name) {
+    // Opens the chosen view at an entry
+    function showView(entry) {
+        var isOther = view !== openView, focused = document.activeElement.closest(".diary-stage, .diary-calendar, .diary-titles, .diary-title");
+        if (isOther) Object.keys(views).forEach(function(name) {
             if (name !== view) views[name].forEach(function(part) { part.close(); });
         });
+        if (view === "title") place.goToWithinTitle(entry); else place.goTo(entry);
+        if (!isOther) return;
         openView = view;
         views[view].forEach(function(part) { part.open(); });
-        choose(controls.querySelector('[data-view="' + view + '"]'));
+        diaryParts.choose(controls.querySelector('[data-view="' + (view === "title" ? "titles" : view) + '"]'));
         if (focused) views[view][0].focus();
     }
 
@@ -62,14 +68,21 @@
         if (name === view) return;
         address.step(view, name, place.entry);
         view = name;
-        flyDiaryPosters(showView, posters, place.entry);
+        flyDiaryPosters(function() { showView(place.entry); }, posters, place.entry);
+    }
+
+    // At the entry it is at, or the last one of the title
+    function openTitle(number) {
+        var entry = place.entry.title === number ? place.entry : place.entriesOf(number).at(-1);
+        place.moveTo(place.entries.indexOf(entry), "jump");
+        changeView("title");
     }
 
     function followHistory(e) {
         var entry = address.entry();
         function change() {
-            showView();
-            place.goTo(entry);
+            if (view === "title" && !matches(place.titles[entry.title])) matchAll();
+            showView(entry);
             if (place.entry !== entry) address.replaceSoon(view, place.entry);  // the filter leaves it out
         }
         view = address.view();
@@ -77,11 +90,16 @@
         if (view === openView || e.hasUAVisualTransition) change(); else flyDiaryPosters(change, posters, entry);
     }
 
+    // The bar leads to a time, which the titles do not show
+    function openCalendarFromTitles() { if (openView === "titles" && place.position !== null) changeView("calendar"); }
+    weeks.addEventListener("click", openCalendarFromTitles);
+    weeks.addEventListener("keydown", function(e) { if (e.key === "Enter") openCalendarFromTitles(); });
+
     document.addEventListener("keydown", function(e) {
         var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
         if (!step || !place || place.position === null || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input, textarea, select")) return;
         e.preventDefault();
-        place.moveTo(place.position + step, "glide");
+        if (openView === "titles" && e.target !== weeks) views.titles[0].step(step); else place.moveTo(place.position + step, "glide");
     });
 
     function say(text) { root.querySelector(".diary-stage").append(diaryParts.emptyState(text)); }
@@ -91,21 +109,23 @@
         return answer.json();
     }).then(function(answer) {
         if (!answer.entries.length) return say("Nothing watched yet.");
-        address = createDiaryAddress(answer.entries);
+        address = createDiaryAddress(answer.titles, answer.entries);
         place = createDiaryPlace(answer.titles, answer.entries, address.entry());
         root.classList.add("is-open");
+        var light = createDiaryWeeks(root, place).light;
         views = {
-            timeline: [createDiaryStage(root, place, function() { changeView("calendar"); }), createDiaryStrip(root, place)],
-            calendar: [createDiaryCalendar(root, place, function() { changeView("timeline"); })]
+            timeline: [createDiaryStage(root, place, function() { changeView("calendar"); }, openTitle), createDiaryStrip(root, place)],
+            calendar: [createDiaryCalendar(root, place, function() { changeView("timeline"); })],
+            titles: [createDiaryTitles(root, place, light, openTitle)],
+            title: [createDiaryTitle(root, place, light, function() { changeView("titles"); }, function() { changeView("timeline"); })]
         };
-        createDiaryWeeks(root, place);
         place.onMove(function(how, isOtherEntry) {
             if (isOtherEntry) address.replaceSoon(view, place.entry);
             showBackdropSoon();
         });
         address.onStep(followHistory);
         view = address.view();
-        showView();
+        showView(place.entry);
         showBackdropSoon();
     }).catch(function(error) {
         say("The diary could not be loaded.");

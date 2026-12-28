@@ -1,4 +1,4 @@
-/* The diary: view and entry in the address. The entry is the day and which entry of it, such as 2026-03-01.2 */
+/* The diary: view and entry in the address, and the name of an open title. The entry is the day and which entry of it, such as 2026-03-01.2 */
 (function() {
     // The entry the address leads to, or the last one before it if this one is gone
     function readEntry(diary) {
@@ -12,12 +12,21 @@
         return diary[position];
     }
 
-    window.createDiaryAddress = function(diary) {
+    // That of the entry, unless other entries have come before it or it is gone
+    function readTitleEntry(diary, titles) {
+        var name = new URL(location.href).searchParams.get("title"), entry = readEntry(diary);
+        if (!name || titles[entry.title].name === name) return entry;
+        var own = diary.filter(function(other) { return titles[other.title].name === name; });
+        return own.length ? own.findLast(function(other) { return other.day <= entry.day; }) || own[0] : entry;
+    }
+
+    window.createDiaryAddress = function(titles, diary) {
         var writtenAt = 0, writeTimer;
 
         function url(view, entry) {
             var address = new URL(location.href), ofDay = diary.filter(function(other) { return other.day === entry.day; });
             address.searchParams.set("entry", entry.day + "." + (ofDay.indexOf(entry) + 1));
+            if (view === "title") address.searchParams.set("title", titles[entry.title].name); else address.searchParams.delete("title");
             if (view === "timeline") address.searchParams.delete("view"); else address.searchParams.set("view", view);
             return address;
         }
@@ -29,8 +38,11 @@
         }
 
         return {
-            entry: function() { return readEntry(diary); },
-            view: function() { return new URL(location.href).searchParams.get("view") === "calendar" ? "calendar" : "timeline"; },
+            entry: function() { return readTitleEntry(diary, titles); },
+            view: function() {
+                var asked = new URL(location.href).searchParams.get("view");
+                return ["calendar", "titles", "title"].includes(asked) ? asked : "timeline";
+            },
 
             // Moving along is no step in the browser history. Browsers refuse more than about 100 changes in 30 seconds
             replaceSoon: function(view, entry) {

@@ -1,0 +1,116 @@
+/* The diary: one title on the stage, with all its dates beside it. While it is open, the place only has its entries. */
+(function() {
+    var element = diaryParts.element, shortDate = diaryParts.shortDate, monthOf = diaryParts.monthOf;
+
+    function datesLine(entries) {
+        var first = entries[0], last = entries[entries.length - 1];
+        return entries.length > 1 && element("dl", "", element("dt", "", "First"), element("dd", "", diaryParts.dayText(first.day, "long")),
+            element("dt", "", "Last"), element("dd", "", diaryParts.dayText(last.day, "long")));
+    }
+
+    // openTitles() is called to go back to all of them, openTimeline() once a date has been chosen
+    window.createDiaryTitle = function(root, place, light, openTitles, openTimeline) {
+        var stage = root.querySelector(".diary-title"), poster = diaryParts.largePoster();
+        var isOpen = false, dates;
+        var rows = new Map();  // by the position of their entry. An entry of a series has one for each episode
+
+        function clear() {
+            light(null);
+            poster.clear();
+            rows.clear();
+            stage.replaceChildren();
+        }
+
+        // part is an episode, or the entry itself if it has none
+        function row(position, part, isFirst) {
+            var entry = place.entries[position], isEpisode = part !== entry, stopped = diaryParts.stoppedText(part), time = diaryParts.timeText(part);
+            var number = isEpisode && diaryParts.numberText(part), what = isEpisode ? part.name : diaryParts.lengthText(entry.seconds);
+            var made = element("button", "", element("span", "", isFirst && shortDate(entry.day, { weekday: "short", day: "numeric" })),
+                element("span", "", number && element("b", "", number), number && " ", what, stopped && element("span", "diary-stopped", " · " + stopped)),
+                element("time", "", time));
+            made.type = "button";
+            made.classList.toggle("is-stopped", !part.finished);
+            made.setAttribute("aria-label", diaryParts.dateText(entry.day, "long") + ": " + [[number, what].filter(Boolean).join(" "), time, stopped].filter(Boolean).join(", "));
+            made.addEventListener("click", function() {
+                place.moveTo(position, "jump");
+                openTimeline();
+            });
+            return made;
+        }
+
+        // The newest first, also within a day
+        function drawDates() {
+            var month;
+            dates = element("div", "diary-dates");
+            for (var position = place.entries.length - 1; position >= 0; position--) {
+                var entry = place.entries[position], parts = entry.episodes.length ? entry.episodes.slice().reverse() : [entry];
+                if (monthOf(entry) !== month) dates.append(element("h3", "", shortDate(entry.day, { month: "long", year: "numeric" })));
+                month = monthOf(entry);
+                rows.set(position, parts.map(function(part, number) { return row(position, part, !number); }));
+                dates.append(...rows.get(position));
+            }
+            dates.addEventListener("keydown", function(e) {
+                var step = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+                if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                e.preventDefault();
+                place.moveTo(place.position + step, "jump");
+            });
+            return dates;
+        }
+
+        function show() {
+            clear();
+            var title = place.title(), back = element("button", "", "‹ All titles");
+            back.type = "button";
+            back.addEventListener("click", openTitles);
+            stage.append(poster.show(title), element("div", "diary-text",
+                element("p", "diary-date", back),
+                element("h2", "", title.name),
+                element("p", "", [title.year, diaryParts.titleSumsText(place.entries, place.titles)].filter(Boolean).join(" · ")),
+                datesLine(place.entries),
+                diaryParts.detailsLink(title)), drawDates());
+            light(place.entries);
+            markEntry();
+        }
+
+        // Only this one can be reached with the tab key, the arrow keys lead to the others
+        function markEntry() {
+            rows.forEach(function(ofEntry, position) {
+                ofEntry.forEach(function(row, number) {
+                    var isCurrent = position === place.position;
+                    if (isCurrent) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
+                    row.tabIndex = isCurrent && !number ? 0 : -1;
+                });
+            });
+            var first = rows.get(place.position)[0], top = first.offsetTop;
+            if (top < dates.scrollTop || top + first.offsetHeight > dates.scrollTop + dates.clientHeight) dates.scrollTop = top - dates.clientHeight / 3;
+        }
+
+        function focusEntry() { rows.get(place.position)[0].focus({ preventScroll: true }); }
+
+        place.onMove(function(how) {
+            if (!isOpen) return;
+            var hadFocus = dates.contains(document.activeElement);
+            if (how === "title") show(); else markEntry();
+            if (hadFocus) focusEntry();
+        });
+
+        return {
+            open: function() {
+                isOpen = true;
+                stage.hidden = false;
+                show();
+            },
+            close: function() {
+                isOpen = false;
+                stage.hidden = true;
+                clear();
+            },
+            focus: focusEntry,
+            // It stands for any entry of the title
+            posters: function(entry) {
+                return [{ entry: entry.title === place.entry.title ? entry : place.entry, poster: stage.querySelector(".diary-poster") }];
+            }
+        };
+    };
+})();

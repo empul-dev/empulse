@@ -8,22 +8,12 @@
             element("span", "", [timeText(episode), stoppedText(episode)].filter(Boolean).join(" · ")));
     }
 
-    function detailsLink(title) {
-        var link = element("a", "settings-btn settings-btn-secondary", "Details");
-        link.href = "/item/" + encodeURIComponent(title.id) + (title.type === "Series" ? "?type=series&name=" + encodeURIComponent(title.name) : "");
-        return link;
-    }
-
-    // openCalendar() is called when the date is clicked
-    window.createDiaryStage = function(root, place, openCalendar) {
-        var stage = root.querySelector(".diary-stage"), isOpen = false, restTimer;
-        var large;  // the poster that the small one waits for
+    // openCalendar() is called when the date is clicked, openTitle(number) to see all days of the title
+    window.createDiaryStage = function(root, place, openCalendar, openTitle) {
+        var stage = root.querySelector(".diary-stage"), isOpen = false, poster = diaryParts.largePoster();
 
         function clear() {
-            clearTimeout(restTimer);
-            diaryParts.cancelImage(stage.querySelector("img"));
-            diaryParts.cancelImage(large);
-            large = null;
+            poster.clear();
             stage.replaceChildren();
         }
 
@@ -35,30 +25,30 @@
             return element("p", "diary-date", button);
         }
 
-        function loadLarge() {
-            var small = stage.querySelector("img.diary-poster");
-            if (!small) return;
-            large = diaryParts.image(place.title(), 600);
-            // Shown by the small one, which can be on its flight from the calendar
-            large.addEventListener("load", function() { small.src = this.src; });
+        function daysButton() {
+            var count = place.entriesOf(place.entry.title).length;
+            if (count < 2) return null;
+            var button = element("button", "settings-btn settings-btn-secondary", "Watched on " + count + " days");
+            button.type = "button";
+            button.addEventListener("click", function() { openTitle(place.entry.title); });
+            return button;
         }
 
         function show() {
-            var focused = [".diary-date button", "a"].find(function(control) { return document.activeElement === stage.querySelector(control); });
+            var focused = [".diary-date button", "button.settings-btn", "a"].find(function(control) { return document.activeElement === stage.querySelector(control); });
             clear();
             if (place.position === null) return stage.append(diaryParts.emptyState("Nothing found."));
             var entry = place.entry, title = place.title(), isSeries = title.type === "Series", stopped = stoppedText(entry);
             // The episodes have their own times
             var about = [title.year, !isSeries && timeText(entry), diaryParts.lengthText(entry.seconds)].filter(Boolean).join(" · ");
-            stage.append(diaryParts.poster(title), element("div", "diary-text",
+            stage.append(poster.show(title), element("div", "diary-text",
                 dateLine(entry.day),
                 element("h2", "", title.name),
                 element("p", "", about, stopped && element("span", "diary-stopped", " · " + stopped)),
                 isSeries && element("ol", "", ...entry.episodes.map(episodeRow)),
-                title.id && detailsLink(title)));
+                element("div", "diary-actions", daysButton(), diaryParts.detailsLink(title))));
             var toFocus = focused && stage.querySelector(focused);
             if (toFocus) toFocus.focus({ preventScroll: true });
-            restTimer = setTimeout(loadLarge, diaryParts.REST_DELAY);
         }
 
         place.onMove(function(how, isOtherEntry) { if (isOpen && (isOtherEntry || how === "filter")) show(); });

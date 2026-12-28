@@ -4,7 +4,9 @@
 
     // titles and diary are those of web/diary.py, entry is where to begin
     window.createDiaryPlace = function(titles, diary, entry) {
-        var listeners = [], positionInDiary = new Map(diary.map(function(entry, position) { return [entry, position]; }));
+        var listeners = [], byTitle = titles.map(function() { return []; }), positionInDiary = new Map(diary.map(function(entry, position) { return [entry, position]; }));
+
+        diary.forEach(function(entry) { byTitle[entry.title].push(entry); });
 
         // The position of an entry in place.entries, or of the closest earlier one if it does not match, or of the first
         // one if there is no earlier one. Null if nothing matches
@@ -20,32 +22,58 @@
             listeners.forEach(function(listener) { listener(how, place.entry !== before); });
         }
 
+        // The entries that match, or all of a single title. entry is where to be then
+        function choose(entry, how) {
+            place.entries = single === null ? diary.filter(function(other) { return !matching || matching[other.title]; }) : byTitle[single];
+            goTo(entry, how);
+        }
+
+        function goTo(entry, how) {
+            var position = closest(entry);
+            if (position === null) place.entry = entry;
+            set(position, how);
+        }
+
+        var single = null;  // the number of the only title
+        var matching;  // for each title whether it matches
+
         var place = {
             titles: titles,
             diary: diary,  // all entries, oldest first
-            entries: diary,  // those that match the search and the filter
+            entries: diary,  // those that match the search and the filter, or all of a single title
             position: positionInDiary.get(entry),  // of the entry in entries, null if nothing matches
             entry: entry,  // stays the place in time while nothing matches
 
             title: function() { return titles[place.entry.title]; },
 
+            // All entries of a title, oldest first, whether they match or not
+            entriesOf: function(title) { return byTitle[title]; },
+
             // Calls listener(how, isOtherEntry) after every move. how is "glide", "jump", "scroll" if the strip
-            // has been scrolled there, or "filter" if the entries are others
+            // has been scrolled there, "filter" if the entries are others, or "title" if they are those of another title
             onMove: function(listener) { listeners.push(listener); },
 
             // Does nothing at the ends, so that callers can ask for the entry after the last one
             moveTo: function(position, how) { if (place.entries[position]) set(position, how); },
 
+            // A single title keeps its entries, and what matches is only used afterwards
             filter: function(matches) {
-                var matching = titles.map(matches);  // once per title, there are many more entries
-                place.entries = diary.filter(function(entry) { return matching[entry.title]; });
-                set(closest(place.entry), "filter");
+                matching = titles.map(matches);  // once per title, there are many more entries
+                if (single === null) choose(place.entry, "filter");
             },
 
+            // Among all titles that match
             goTo: function(entry) {
-                var position = closest(entry);
-                if (position === null) place.entry = entry;
-                set(position, "jump");
+                if (single === null) return goTo(entry, "jump");
+                single = null;
+                choose(entry, "filter");
+            },
+
+            // Only among the entries of its title
+            goToWithinTitle: function(entry) {
+                if (single === entry.title) return goTo(entry, "jump");
+                single = entry.title;
+                choose(entry, "title");
             },
 
             // The position of the closest entry in an earlier (-1) or later (1) month, -1 if there is none

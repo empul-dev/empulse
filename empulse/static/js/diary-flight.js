@@ -23,23 +23,23 @@
         ]);
     }
 
-    // change() changes the view, which can happen a moment later. posters() are those of the view that is open,
+    // change() changes the view, which can happen a moment later. posters(entry) are those of the view that is open,
     // as { entry, poster }, and entry is the one that both views show
     window.flyDiaryPosters = function(change, posters, entry) {
         if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
-        var html = document.documentElement, before = posters();
+        var html = document.documentElement, before = posters(entry);
         nameForFlight(before, entry);
         html.classList.add("is-diary-flight");
         var flight = latest = document.startViewTransition(async function() {
             clearNames(before);
             change();
-            await loaded(posters());
-            if (flight === latest) nameForFlight(posters(), entry);  // asked again: a missing poster has been replaced
+            await loaded(posters(entry));
+            if (flight === latest) nameForFlight(posters(entry), entry);  // asked again: a missing poster has been replaced
         });
         flight.ready.catch(function() {});  // skipped, such as by the next one
         flight.finished.finally(function() {
             if (flight !== latest) return;
-            clearNames(posters());
+            clearNames(posters(entry));
             html.classList.remove("is-diary-flight");
         });
     };

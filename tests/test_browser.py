@@ -666,13 +666,16 @@ def test_frame_of_the_page_is_the_same_in_every_view(page):
         page.set_viewport_size({"width": size[0], "height": size[1]})
         answer_with(page, MOVIES, many_entries(200))
         places = []
-        for view in ("Timeline", "Calendar"):
-            choose_view(page, view)
-            page.locator(".diary-stage" if view == "Timeline" else ".diary-calendar").wait_for()
+        for view, part in (("Titles", ".diary-title"), ("Timeline", ".diary-stage"), ("Titles", ".diary-titles"), ("Calendar", ".diary-calendar")):
+            if part == ".diary-title":
+                open_title(page, "Dune")
+            else:
+                choose_view(page, view)
+            page.locator(part).wait_for()
             places.append(page.evaluate("""() => ['.diary h1', '.diary-controls', '.diary-controls input', '.diary-weeks', '.diary-pointer'].map(part =>
                 JSON.stringify(document.querySelector(part).getBoundingClientRect()))"""))
             assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
-        assert places[0] == places[1]
+        assert len({tuple(place) for place in places}) == 1
         last = page.locator(".diary-day").last.bounding_box()
         assert last["height"] > 30 and last["y"] + last["height"] <= page.locator(".diary-weeks").bounding_box()["y"]
 
@@ -860,3 +863,316 @@ def test_crowded_day_on_a_phone_has_three_posters_and_the_number_of_the_others(p
     choose_view(phone, "Calendar")
     phone.set_viewport_size({"width": 1200, "height": 800})
     assert len(shown()) == 12 and phone.locator(".diary-more").is_hidden()
+
+
+def cards(page) -> list[list[str]]:
+    """The lines of each card in Titles."""
+    return [[line for line in card.split("\n") if line] for card in page.locator(".diary-cards button").evaluate_all(
+        "all => all.map(card => [...card.querySelectorAll('.diary-card-text > *')].map(line => line.innerText).join('\\n'))")]
+
+
+def card(page, name: str):
+    return page.locator(".diary-cards button", has=page.get_by_text(name, exact=True)).first
+
+
+UNFINISHED = {"finished": False, "stopped_at": 40}
+
+
+def titles_of_every_kind() -> tuple[list[dict], list[dict]]:
+    """Two series, of which one was never finished, a movie seen twice, one that was stopped and an episode without a series."""
+    names = [("Lost", "Series"), ("Brazil", "Movie"), ("alien", "Movie"), ("Dark", "Series"), ("Pilot", "Episode")]
+    titles = [{"id": None, "name": name, "year": 1990 if kind == "Movie" else None, "type": kind} for name, kind in names]
+    dark = series_entry(3, "2026-04-02", [(1, None)]) | UNFINISHED
+    dark["episodes"][0] |= UNFINISHED
+    evening = series_entry(0, "2026-03-05", [(1, 1), (1, 2), (1, 3)])
+    evening["episodes"][2] |= UNFINISHED
+    return titles, [
+        movie_entry(1, "2026-01-01"), evening, series_entry(0, "2026-03-20", [(2, 1)]), movie_entry(1, "2026-03-21"),
+        dark, movie_entry(2, "2026-04-03") | UNFINISHED, movie_entry(4, "2026-04-04") | {"seconds": 1500}]
+
+
+def test_titles_are_cards_with_last_date_number_and_hours(page):
+    answer_with(page, *titles_of_every_kind())
+    choose_view(page, "Titles")
+    assert cards(page) == [
+        ["Pilot", "4 Apr 2026", "Watched once · 25 min"], ["alien", "3 Apr 2026", "Stopped at 40% · 1 h 40 min"],
+        ["Dark", "S1 Part None · 2 Apr 2026", "Not finished · 40 min"], ["Brazil", "21 Mar 2026", "Watched twice · 3 h 20 min"],
+        ["Lost", "S2 E1 · 20 Mar 2026", "3 episodes · 2 h 40 min"]]
+    assert page.inner_text(".diary-titles h2") == "5 titles"
+    assert page.inner_text(".diary-titles .diary-sums") == "2 movies · 4 episodes · 9 h"
+
+
+def test_titles_are_sorted_searched_and_filtered(page):
+    answer_with(page, *titles_of_every_kind())
+    choose_view(page, "Titles")
+
+    def names():
+        return [lines[0] for lines in cards(page)]
+
+    choose_view(page, "Most time")
+    assert names() == ["Brazil", "Lost", "alien", "Dark", "Pilot"]
+    choose_view(page, "Name")
+    assert names() == ["alien", "Brazil", "Dark", "Lost", "Pilot"]
+    choose_view(page, "Series")
+    assert names() == ["Dark", "Lost", "Pilot"]
+    assert page.inner_text(".diary-titles .diary-sums") == "4 episodes · 4 h"
+    page.fill(".diary input", "LOS")
+    assert names() == ["Lost"] and page.inner_text(".diary-titles h2") == "1 title"
+    page.fill(".diary input", "nothing")
+    assert names() == [] and page.inner_text(".diary-titles .empty-state") == "Nothing found."
+    page.fill(".diary input", "")
+    choose_view(page, "All")
+    choose_view(page, "Last watched")
+    assert names() == ["Pilot", "alien", "Dark", "Brazil", "Lost"]
+
+
+def lit_weeks(page) -> list[int]:
+    """The weeks of the bar that are lit up, counted from the first one."""
+    return page.evaluate("[...(document.querySelector('.diary-lit')?.getAttribute('d') || '').matchAll(/M(\\d+)/g)].map(week => +week[1])")
+
+
+def test_card_lights_up_its_weeks(page):
+    """1 January 2026 is a Thursday, so that weeks begin on 29 December."""
+    answer_with(page, *titles_of_every_kind())
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    assert lit_weeks(page) == []
+    card(page, "Brazil").hover()
+    assert lit_weeks(page) == [0, 11]
+    page.locator(".diary h1").hover()
+    assert lit_weeks(page) == []
+    card(page, "Brazil").focus()
+    assert lit_weeks(page) == [0, 11]
+    page.keyboard.press("ArrowRight")  # to the next card
+    assert lit_weeks(page) == [9, 11]
+    page.keyboard.press("ArrowRight")
+    assert "Lost" in page.evaluate("document.activeElement.innerText")
+    choose_view(page, "Calendar")
+    assert lit_weeks(page) == []
+
+
+def test_bar_of_weeks_opens_the_calendar_from_the_titles(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, *titles_of_every_kind())
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    box = page.get_by_role("slider", name="Weeks").bounding_box()
+    page.mouse.click(box["x"] + 3, middle_of(box)[1])
+    page.locator(".diary-calendar").wait_for()
+    assert month_shown(page) == "January 2026"
+    page.go_back()
+    page.locator(".diary-titles").wait_for()
+    page.get_by_role("slider", name="Weeks").focus()
+    page.keyboard.press("End")
+    page.keyboard.press("PageDown")
+    page.keyboard.press("Enter")
+    page.locator(".diary-calendar").wait_for()
+    assert month_shown(page) == "March 2026"
+
+
+def dates(page) -> list[str]:
+    """The rows of an open title, below their months."""
+    return [" | ".join(row) for row in page.locator(".diary-dates :is(h3, button)").evaluate_all(
+        "all => all.map(row => row.matches('h3') ? [row.innerText] : [...row.children].map(part => part.innerText))")]
+
+
+def open_title(page, name: str) -> None:
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    card(page, name).click()
+    page.locator(".diary-title").wait_for()
+    wait_for_landing(page)
+
+
+def current_dates(page) -> list[str]:
+    return page.locator(".diary-dates [aria-current]").evaluate_all("all => all.map(row => row.getAttribute('aria-label'))")
+
+
+def test_open_title_shows_all_its_dates_by_month(page):
+    answer_with(page, *titles_of_every_kind())
+    open_title(page, "Lost")
+    assert page.inner_text(".diary-title h2") == "Lost"
+    text = page.inner_text(".diary-title .diary-text")
+    assert "3 episodes · 2 h 40 min" in text
+    assert text.split("First")[1].split() == ["5", "March", "2026", "Last", "20", "March", "2026"]
+    assert dates(page) == ["March 2026", "Fri 20 | S2 E1 Part 1 | 20:15", "Thu 5 | S1 E3 Part 3 · Stopped at 40% | 20:15", " | S1 E2 Part 2 | 20:15", " | S1 E1 Part 1 | 20:15"]
+    assert lit_weeks(page) == [9, 11]
+
+
+def test_open_movie_shows_every_time_it_was_watched(page):
+    titles, entries = titles_of_every_kind()
+    answer_with(page, titles, [*entries, movie_entry(1, "2026-05-01") | UNFINISHED])
+    open_title(page, "Brazil")
+    assert "1990 · Watched twice · 5 h" in page.inner_text(".diary-title .diary-text")
+    assert dates(page) == ["May 2026", "Fri 1 | 1 h 40 min · Stopped at 40% | 20:15", "March 2026", "Sat 21 | 1 h 40 min | 20:15", "January 2026", "Thu 1 | 1 h 40 min | 20:15"]
+
+
+def test_date_of_a_title_leads_to_its_day_in_the_timeline(page):
+    answer_with(page, *titles_of_every_kind())
+    open_title(page, "Lost")
+    page.get_by_role("button", name="Thursday, 5 March 2026: S1 E2 Part 2, 20:15").click()
+    page.locator(".diary-stage").wait_for()
+    wait_until_middle(page)
+    assert stage(page) == ("Thursday, 5 March 2026", "Lost")
+    assert page.locator(".diary-strip button").count() == 7  # all of them again
+
+
+def test_bar_of_weeks_and_arrow_keys_stay_within_an_open_title(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, MOVIES, [movie_entry(0 if n in (10, 100, 180) else 1 + n % 3, (date(2026, 1, 1) + timedelta(days=n)).isoformat()) for n in range(200)])
+    open_title(page, "Alien")
+    assert current_dates(page) == ["Tuesday, 30 June 2026: 1 h 40 min, 20:15"]
+    box = page.get_by_role("slider", name="Weeks").bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.4, middle_of(box)[1])  # day 80
+    assert current_dates(page) == ["Saturday, 11 April 2026: 1 h 40 min, 20:15"]
+    assert "Apr 2026" in page.inner_text(".diary-pointer")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    assert current_dates(page) == ["Sunday, 11 January 2026: 1 h 40 min, 20:15"]
+    assert page.inner_text(".diary-title h2") == "Alien"
+    choose_view(page, "Timeline")
+    assert stage(page) == ("Sunday, 11 January 2026", "Alien")
+
+
+def test_dates_of_a_title_can_be_used_with_the_keyboard(page):
+    answer_with(page, [SERIES], [series_entry(0, (date(2026, 1, 1) + timedelta(days=n)).isoformat(), [(1, n + 1)]) for n in range(150)])
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    card(page, "Lost").focus()
+    page.keyboard.press("Enter")
+    wait_until(page, "document.activeElement.closest('.diary-dates')")
+    assert page.locator(".diary-dates button[tabindex='0']").count() == 1
+    for _ in range(60):
+        page.keyboard.press("ArrowDown")  # they are listed newest first
+    row = page.evaluate("document.activeElement.ariaLabel")
+    assert row == "Tuesday, 31 March 2026: S1 E90 Part 90, 20:15"
+    assert page.locator(".diary-dates [aria-current]").is_visible()
+    box, frame = page.locator(".diary-dates [aria-current]").bounding_box(), page.locator(".diary-dates").bounding_box()
+    assert frame["y"] <= box["y"] and box["y"] + box["height"] <= frame["y"] + frame["height"]
+    page.keyboard.press("Enter")
+    page.locator(".diary-stage").wait_for()
+    assert stage(page)[0] == "Tuesday, 31 March 2026"
+
+
+def test_stage_leads_to_all_days_of_a_title(page):
+    answer_with(page, *titles_of_every_kind())
+    assert page.get_by_role("button", name="Watched on").count() == 0  # only this one day
+    for _ in range(3):
+        page.keyboard.press("ArrowLeft")
+    page.get_by_role("button", name="Watched on 2 days").click()
+    page.locator(".diary-title").wait_for()
+    assert page.inner_text(".diary-title h2") == "Brazil"
+    assert current_dates(page) == ["Saturday, 21 March 2026: 1 h 40 min, 20:15"]
+
+
+def many_titles(count: int) -> tuple[list[dict], list[dict]]:
+    return [MOVIES[0] | {"name": f"Movie {n}"} for n in range(count)], [
+        movie_entry(n, (date(2026, 6, 30) - timedelta(days=count - n)).isoformat()) for n in range(count)]
+
+
+def test_way_back_leads_to_the_same_place_in_the_list(page):
+    page.set_viewport_size({"width": 1200, "height": 800})
+    answer_with(page, *many_titles(200))
+    choose_view(page, "Titles")
+    choose_view(page, "Name")
+    wait_for_landing(page)
+    page.locator(".diary-cards").hover()
+    page.mouse.wheel(0, 1500)
+    page.wait_for_timeout(300)
+
+    def place():
+        page.locator(".diary-titles").wait_for()
+        wait_for_landing(page)
+        return page.evaluate("document.querySelector('.diary-cards').scrollTop"), page.locator(".diary-cards button").nth(70).bounding_box()
+
+    before, (x, y) = place(), middle_of(page.locator(".diary-cards button").nth(60).bounding_box())
+    assert before[0] > 1000
+    for way_back in (lambda: page.get_by_role("button", name="All titles").click(), page.go_back):
+        page.mouse.click(x, y)
+        page.locator(".diary-title").wait_for()
+        wait_for_landing(page)
+        way_back()
+        assert place() == before
+
+
+def test_open_title_is_in_the_address(page):
+    answer_with(page, *titles_of_every_kind())
+    open_title(page, "Lost")
+    page.keyboard.press("ArrowLeft")
+    wait_until(page, "location.search.includes('2026-03-05')")
+    page.reload(wait_until="networkidle")
+    assert page.inner_text(".diary-title h2") == "Lost"
+    assert current_dates(page)[0] == "Thursday, 5 March 2026: S1 E3 Part 3, 20:15, Stopped at 40%"
+    assert page.get_by_role("button", name="Titles", exact=True).get_attribute("aria-pressed") == "true"
+    page.get_by_role("button", name="All titles").click()
+    page.locator(".diary-titles").wait_for()
+    wait_for_landing(page)
+    card(page, "alien").click()
+    wait_until(page, "document.querySelector('.diary-title h2')?.innerText === 'alien'")
+    page.evaluate("history.go(-2)")  # from one title to the other
+    wait_until(page, "document.querySelector('.diary-title h2')?.innerText === 'Lost'")
+    assert lit_weeks(page) == [9, 11] and current_dates(page)[0].startswith("Thursday, 5 March")
+    page.go_forward()
+    page.locator(".diary-titles").wait_for()
+    # Another title was watched later that day, and the entry of Dark is gone
+    page.goto(f"{page.base}/users/u0/diary?view=title&title=Lost&entry=2026-04-02.1", wait_until="networkidle")
+    assert page.inner_text(".diary-title h2") == "Lost"
+    assert current_dates(page) == ["Friday, 20 March 2026: S2 E1 Part 1, 20:15"]
+
+
+def test_search_and_filter_lead_from_an_open_title_to_the_list(page):
+    answer_with(page, *titles_of_every_kind())
+    open_title(page, "Lost")
+    page.locator(".diary input").press_sequentially("bra", delay=20)
+    page.locator(".diary-titles").wait_for()
+    wait_for_landing(page)
+    assert [lines[0] for lines in cards(page)] == ["Brazil"]
+    assert page.locator(".diary input").input_value() == "bra"
+    page.go_back()  # to a title that the search leaves out
+    page.locator(".diary-title").wait_for()
+    assert page.inner_text(".diary-title h2") == "Lost" and page.locator(".diary input").input_value() == ""
+    choose_view(page, "Movies")
+    page.locator(".diary-titles").wait_for()
+    assert [lines[0] for lines in cards(page)] == ["alien", "Brazil"]
+
+
+def test_poster_flies_between_card_and_stage(page):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    answer_with(page, *many_titles(60))
+    choose_view(page, "Titles")
+    wait_for_landing(page)
+    small = card(page, "Movie 30").locator(".diary-poster").bounding_box()["width"]
+    card(page, "Movie 30").click()
+    wait_for_flight(page)
+    there = flights(page)
+    large = page.locator(".diary-title .diary-poster").bounding_box()["width"]
+    assert large > 3 * small
+    assert list(there.values()) == [[pytest.approx(small, abs=2), pytest.approx(large, abs=2)]]
+    wait_for_landing(page)
+    page.go_back()
+    wait_for_flight(page)
+    assert list(flights(page).values()) == [[pytest.approx(large, abs=2), pytest.approx(small, abs=2)]]
+
+
+def test_title_has_the_same_stage_as_the_timeline(page):
+    for size in ((1440, 900), (1280, 640), (900, 700), (390, 844), (320, 568), (844, 390)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        answer_with(page, [SERIES], [series_entry(0, (date(2026, 1, 1) + timedelta(days=n)).isoformat(), [(1, n + 1)]) for n in range(90)])
+        places = []
+        for part in (".diary-stage", ".diary-title"):
+            places.append(page.evaluate("""part => [' .diary-poster', ' h2'].map(which => {
+                const box = document.querySelector(part + which).getBoundingClientRect();
+                return [box.x, box.y + scrollY, box.height].map(Math.round).join(' ');
+            })""", part))
+            if part == ".diary-stage":
+                page.get_by_role("button", name="Watched on 90 days").click()
+                page.locator(".diary-title").wait_for()
+                wait_for_landing(page)
+        assert places[0] == places[1], size
+        poster, text, rows, bar = (page.locator(part).bounding_box() for part in (".diary-title .diary-poster", ".diary-title .diary-text", ".diary-dates", ".diary-weeks"))
+        assert rows["y"] + rows["height"] <= bar["y"] and rows["height"] > 90
+        if size[0] <= 860:
+            assert rows["y"] >= max(poster["y"] + poster["height"], text["y"] + text["height"])
+        else:
+            assert rows["x"] >= text["x"] + text["width"]
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
