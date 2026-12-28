@@ -9,7 +9,7 @@ import aiosqlite
 from empulse.database import MIN_PLAY_SECONDS, NAMED_PLAYS
 from empulse.db.movies import with_visible_links
 from empulse.db.persons import get_person_scope
-from empulse.db.series import SeriesPk, get_current_ids
+from empulse.db.series import CurrentSeries, get_current_ids
 from empulse.db.users import get_all_users
 from empulse.emby.models import EmbyUsedItem
 from empulse.finished import Finished
@@ -167,7 +167,7 @@ def _title_and_part(play: aiosqlite.Row) -> tuple[TitleKey, object]:
     return TitleKey("Series", play["series_name"]), play["played_id"] if None in numbers else numbers
 
 
-def _add_to_title(title: dict, play: aiosqlite.Row, scope: PlayScope, current_ids: dict[SeriesPk, str]) -> None:
+def _add_to_title(title: dict, play: aiosqlite.Row, scope: PlayScope, current_ids: dict[CurrentSeries, str]) -> None:
     """The name is that of the latest play. The ID too, but rather one they may open, and rather of the series than of an
     episode. *current_ids* has the IDs of series that were added to Emby again."""
     is_movie = play["item_type"] == "Movie"

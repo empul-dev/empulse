@@ -51,15 +51,14 @@ class SeriesIdentitySync(IdentitySync):
 
     async def sync(self) -> int:
         # Each server on its own: it knows only its own IDs, and what is known of one that is down stays
-        answers = await self.ask_servers(self._ask_server)
+        answers = await self.ask_servers(self._sync_server)
         # Only now it is known whether a server could be the copy of another one
         return sum(answer.renamed for answer in answers) + await self._sync_ids(answers)
 
     async def _sync_ids(self, answers: list[_Answer]) -> int:
         db = self.get_db()
         # Not before, because a server that returns can change the IDs of its plays, see returning_server.py
-        names = await series_db.get_renamed(db)
-        played = {(i, names.get((i, name), name)) for i, name in await series_db.get_played_series(db)}
+        played = await series_db.get_played_series(db)
         known = await series_db.get_current_ids(db)
         current_ids = {pk: current_id for pk, current_id in known.items() if pk in played}
         for client, _, gone, ids_by_name in answers:
@@ -79,8 +78,8 @@ class SeriesIdentitySync(IdentitySync):
             logger.info("Series that were added again: %d updated, %d removed", len(changed), len(removed))
         return len(changed) + len(removed)
 
-    async def _ask_server(self, client: EmbyClient) -> _Answer:
-        """Also updates the names, which need no other server."""
+    async def _sync_server(self, client: EmbyClient) -> _Answer:
+        """Updates the names. The IDs need the answers of all servers."""
         db = self.get_db()
         plays = await series_db.get_played_episodes(db)
         known = await series_db.get_renamed(db)

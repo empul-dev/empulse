@@ -645,6 +645,16 @@ async def test_a_series_that_was_added_again_leads_to_its_new_id(embys, two, oft
         assert play["series_id"] == "s2-59"
 
 
+async def test_a_series_that_someone_else_played_since_leads_to_its_new_id(embys, two, often):  # noqa: F811
+    embys["South"].users.append("eve")
+    async with two() as (admin, ben):
+        await synced("s2-eve")
+        await add_play("s2-71", "s2-ben", 1, series_id="s2-59", **SHOW)
+        await add_play("s2-72", "s2-eve", 2, series_id="s2-61", **SHOW)
+        await leads_to(ben, "s2-ben", "s2-61")
+        assert await shown_id(admin, "s2-eve") == "s2-61"
+
+
 async def test_a_series_added_again_is_found_under_its_current_name(embys, two, often):  # noqa: F811
     async with two() as (_, ben):
         await get_db().execute("INSERT INTO series_identity VALUES ('s2-59', 'Old show', 'Show')")

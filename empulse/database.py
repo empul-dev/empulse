@@ -243,12 +243,11 @@ CREATE TABLE IF NOT EXISTS series_identity (
 );
 
 -- Where Emby has a series now that it no longer has under the ID it was played with.
--- series_name is the current one, as in current_history.
 CREATE TABLE IF NOT EXISTS readded_series (
     series_id TEXT NOT NULL,
-    series_name TEXT NOT NULL,
+    current_name TEXT NOT NULL,
     current_id TEXT NOT NULL,
-    PRIMARY KEY (series_id, series_name)
+    PRIMARY KEY (series_id, current_name)
 );
 
 -- Which row of the plugin Playback Reporting belongs to which imported play. A row stays when an
