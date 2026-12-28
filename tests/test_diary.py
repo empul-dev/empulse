@@ -124,7 +124,16 @@ async def test_without_a_runtime_the_play_decides(lisa):
     await play(lisa, "2026-03-01T20:00", 40, of=None)
     await play(lisa, "2026-03-02T20:00", 40, of=0, watched=0, percent_complete=0)
     found = (await diary(lisa))["entries"]
-    assert [(e["finished"], e["stopped_at"]) for e in found] == [(True, None), (False, None)]
+    assert [(e["finished"], e["stopped_at"]) for e in found] == [(True, None), (False, 0)]
+
+
+async def test_imported_plays_are_in_it(lisa):
+    """As the import writes them, with and without the runtime from Emby."""
+    imported = {"session_key": "playback-reporting"}
+    await play(lisa, "2020-03-01T20:00", **imported)
+    await play(lisa, "2020-03-02T20:00", item="gone", name="Gone", of=0, watched=0, percent_complete=None, year=None, **imported)
+    assert await entries(lisa) == [("2020-03-01", "Heat", True), ("2020-03-02", "Gone", False)]
+    assert (await diary(lisa))["entries"][1]["stopped_at"] == 0
 
 
 async def test_versions_of_a_movie_are_one_title(lisa):

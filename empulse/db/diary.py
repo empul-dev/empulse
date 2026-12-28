@@ -18,7 +18,8 @@ async def get_diary(
     """The diary of the person this user is, oldest entry first. An entry has the position of its title in "titles".
 
     *scope* is that of whoever looks at it, for the servers the titles may be from. *running* are the IDs of
-    plays that have not ended, which are in the history from their start."""
+    plays that have not ended, which are in the history from their start. "stopped_at" is the percentage that was
+    reached, 0 if it is unknown and None if it ran to the end."""
     person_scope = await get_person_scope(db, user_id)
     cursor = await db.execute(
         f"""SELECT id, item_type, movie_key, link_id, item_id AS played_id, item_name, year, NULLIF(series_name, '') AS series_name,
@@ -96,7 +97,7 @@ def _entry(entry: dict, title: int) -> dict:
     parts = [
         {
             "season": part["season"], "number": part["number"], "name": part["name"], "time": part["time"],
-            "finished": part["finished"], "stopped_at": None if part["ended"] else part["percent"] or None,
+            "finished": part["finished"], "stopped_at": None if part["ended"] else part["percent"],
         }
         for part in entry["parts"].values()
     ]

@@ -255,8 +255,8 @@ nav.container-fluid ul:has(.nav-server) {
     display: block;
 }
 
-/* Until all eight entries for admins fit beside the name, also with a long user name */
-@media (max-width: 1180px) {
+/* Until all nine entries for admins fit beside the name, also with a long user name */
+@media (max-width: 1255px) {
     .nav-hamburger {
         display: flex;
         align-items: center;
@@ -3969,4 +3969,34 @@ img[loading="lazy"] {
     .review-page canvas { width: 100%; height: auto; }
     /* leaves room for the buttons */
     .review-dialog .review-page canvas { width: auto; max-width: 100%; height: 62vh; margin: 0 auto; }
+}
+
+/* === Diary === */
+/* The page is as high as the window, so that its parts keep their place whatever is shown */
+body:has(.diary) { display: flex; flex-direction: column; height: 100dvh; }
+body:has(.diary) footer { display: none; }
+main.container:has(> .diary) { flex: 1; min-height: 0; max-width: none; padding: 0; }
+.diary { position: relative; isolation: isolate; display: flex; flex-direction: column; height: 100%; min-height: 480px; overflow: hidden; }
+.diary h1, .diary-heading { margin: 0; padding: 1.2rem 0; font-size: 1.9rem; letter-spacing: -0.03em; }
+.diary h1 { padding-left: 3vw; padding-right: 3vw; }
+.diary-stage { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 3.2rem; padding: 0 6vw 2rem; }
+.diary-poster { flex: none; height: 100%; max-height: 640px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--bg-secondary); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+.diary-no-poster { display: flex; flex-direction: column; justify-content: flex-end; container-type: size; overflow: hidden; border: 1px solid var(--border-hover); background: linear-gradient(160deg, var(--border-hover), var(--bg-card)); font-family: var(--font-display); line-height: 1.05; }
+.diary-no-poster b { padding: 0 8cqw; font-size: 14cqw; overflow-wrap: anywhere; }
+.diary-no-poster span { padding: 4cqw 8cqw 8cqw; min-height: 8cqw; font-size: 9cqw; color: var(--text-secondary); }
+.diary-backdrop { position: absolute; z-index: -1; inset: -80px; width: calc(100% + 160px); max-width: none; height: calc(100% + 160px); object-fit: cover; filter: blur(60px) brightness(0.55) saturate(1.2); opacity: 0.55; animation: fadeIn 0.6s; }
+html[data-theme="light"] .diary-backdrop { filter: blur(60px) brightness(1.3); opacity: 0.3; }
+.diary-text { min-width: 0; max-width: 46rem; max-height: 100%; overflow-y: auto; scrollbar-width: thin; padding-top: min(5.5rem, 9vh); }
+.diary-text p, .diary-text ol { margin: 0; padding: 0; }
+.diary-date { font: 500 1.05rem var(--font-display); }
+.diary-text h2 { margin: 0; padding: 0.5rem 0 0.9rem; font-size: clamp(2.2rem, 5vw, 4.4rem); line-height: 1; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.diary-text li { margin: 0; padding: 0; list-style: none; }
+.diary-text li:first-child { margin-top: 0.7rem; }
+.diary-text li span, .diary-stopped { color: var(--text-secondary); }
+.diary-text .settings-btn { margin-top: 1.3rem; }
+@media (max-width: 860px) {
+    .diary-stage { gap: 1.2rem; padding: 0 5vw 1rem; }
+    .diary-poster { width: 36vw; height: auto; }
+    .diary-text { padding-top: 0; }
+    .diary-text h2 { font-size: 1.75rem; }
 }
