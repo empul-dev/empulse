@@ -4,12 +4,13 @@
 
     // titles and diary are those of web/diary.py, entry is where to begin
     window.createDiaryPlace = function(titles, diary, entry) {
-        var listeners = [], numbers = new Map(diary.map(function(entry, number) { return [entry, number]; }));
+        var listeners = [], positionInDiary = new Map(diary.map(function(entry, position) { return [entry, position]; }));
 
-        // The position of an entry in place.entries, or of the closest earlier one that matches. Null if nothing does
+        // The position of an entry in place.entries, or of the closest earlier one if it does not match, or of the first
+        // one if there is no earlier one. Null if nothing matches
         function closest(entry) {
             if (!place.entries.length) return null;
-            return Math.max(0, place.entries.findLastIndex(function(other) { return numbers.get(other) <= numbers.get(entry); }));
+            return Math.max(0, place.entries.findLastIndex(function(other) { return positionInDiary.get(other) <= positionInDiary.get(entry); }));
         }
 
         function set(position, how) {
@@ -23,7 +24,7 @@
             titles: titles,
             diary: diary,  // all entries, oldest first
             entries: diary,  // those that match the search and the filter
-            position: numbers.get(entry),  // of the entry in entries, null if nothing matches
+            position: positionInDiary.get(entry),  // of the entry in entries, null if nothing matches
             entry: entry,  // stays the place in time while nothing matches
 
             title: function() { return titles[place.entry.title]; },
@@ -36,7 +37,8 @@
             moveTo: function(position, how) { if (place.entries[position]) set(position, how); },
 
             filter: function(matches) {
-                place.entries = diary.filter(function(entry) { return matches(titles[entry.title]); });
+                var matching = titles.map(matches);  // once per title, there are many more entries
+                place.entries = diary.filter(function(entry) { return matching[entry.title]; });
                 set(closest(place.entry), "filter");
             },
 

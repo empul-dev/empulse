@@ -611,6 +611,15 @@ def test_view_is_a_step_in_the_browser_history(page):
     page.wait_for_url("**/history")
 
 
+def wait_for_flight(page) -> None:
+    wait_until(page, "document.getAnimations().some(a => a.effect.pseudoElement?.includes('group(diary-'))")
+
+
+def wait_for_landing(page) -> None:
+    """Nothing can be clicked before."""
+    wait_until(page, "!document.getAnimations().some(a => a.effect.pseudoElement)")
+
+
 def flights(page) -> dict[str, list[float]]:
     """The pictures that are flying at this moment, with their widths at the start and the end."""
     return page.evaluate("""() => Object.fromEntries(document.getAnimations().filter(a => a.effect.pseudoElement?.startsWith('::view-transition-group(diary-')).map(a => {
@@ -627,14 +636,14 @@ def test_posters_fly_between_the_views(page):
     wait_until_middle(page)
     large = page.locator(".diary-stage .diary-poster").bounding_box()["width"]
     page.click(".diary-date button")
-    wait_until(page, "document.getAnimations().some(a => a.effect.pseudoElement?.includes('group(diary-'))")
+    wait_for_flight(page)
     there = flights(page)
     small = page.locator(".diary-day [aria-current] .diary-poster").bounding_box()["width"]
     assert [pytest.approx(large, abs=2), pytest.approx(small, abs=2)] in there.values()  # that of the entry
     assert len(there) > 10  # and those of the strip
-    wait_until(page, "!document.getAnimations().some(a => a.effect.pseudoElement)")
+    wait_for_landing(page)
     page.locator(".diary-day [aria-current]").click()
-    wait_until(page, "document.getAnimations().some(a => a.effect.pseudoElement?.includes('group(diary-'))")
+    wait_for_flight(page)
     assert [pytest.approx(small, abs=2), pytest.approx(large, abs=2)] in flights(page).values()
 
 
@@ -675,10 +684,11 @@ def boxes_of_day(page, day: int) -> tuple[dict, list[dict]]:
 
 @pytest.mark.parametrize("size", [(1920, 1080), (1440, 900), (1280, 640), (900, 1200), (900, 700)])
 def test_posters_are_whole_and_overlap_from_three_on(page, size):
+    counts = {1: 1, 2: 2, 3: 3, 4: 4, 5: 12}  # posters by day
     page.set_viewport_size({"width": size[0], "height": size[1]})
-    answer_with(page, MOVIES, [movie_entry(n % 4, f"2026-03-{day:02}") for day, count in enumerate((1, 2, 3, 4, 12), 1) for n in range(count)])
+    answer_with(page, MOVIES, [movie_entry(n % 4, f"2026-03-{day:02}") for day, count in counts.items() for n in range(count)])
     choose_view(page, "Calendar")
-    for day, count in enumerate((1, 2, 3, 4, 12), 1):
+    for day, count in counts.items():
         cell, posters = boxes_of_day(page, day)
         assert len(posters) == count
         for poster in posters:
@@ -763,7 +773,7 @@ def test_strip_rests_while_it_is_hidden(page):
     choose_view(page, "Calendar")
     choose_view(page, "Timeline")
     wait_until_middle(page)
-    wait_until(page, "!document.getAnimations().some(a => a.effect.pseudoElement)")  # nothing can be clicked before
+    wait_for_landing(page)
     page.mouse.move(*middle_of(page.locator(".diary-strip").bounding_box()))
     page.mouse.down()
     page.go_back()
@@ -781,10 +791,48 @@ def test_focus_stays_on_the_page(page):
     wait_until(page, "document.activeElement.closest('.diary-day')")
     page.go_back()
     wait_until(page, "document.activeElement.closest('.diary-date')")
+
+
+def test_previous_month_keeps_the_focus_at_the_first_month(page):
+    """One press too many does not turn around."""
+    answer_with(page, MOVIES, many_entries(200))
     choose_view(page, "Calendar")
     before = page.get_by_role("button", name="Previous month")
     before.focus()
-    for _ in range(3):
+    for _ in range(6):
         page.keyboard.press("Enter")
-    assert before.is_disabled()
-    assert page.evaluate("document.activeElement.ariaLabel") == "Next month"
+    assert month_shown(page) == "March 2026" and before.is_disabled()
+    assert page.evaluate("document.activeElement.ariaLabel") == "Previous month"
+
+
+def test_date_keeps_the_focus_while_the_arrow_keys_move(page):
+    answer_with(page, MOVIES, many_entries(40))
+    page.locator(".diary-date button").focus()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    page.locator(".diary-calendar").wait_for()
+    assert page.inner_text(".diary-day:has([aria-current]) time") == "29"
+
+
+def test_address_follows_if_back_leads_to_an_entry_that_is_filtered_out(page):
+    answer_with(page, [*MOVIES, SERIES], [series_entry(4, "2026-04-02", [(1, 1)]), movie_entry(0, "2026-06-05")])
+    choose_view(page, "Calendar")
+    choose_view(page, "Series")
+    page.go_back()
+    page.locator(".diary-stage").wait_for()
+    assert stage(page)[1] == "Lost"
+    wait_until(page, "location.search.includes('2026-04-02')")
+    page.reload(wait_until="networkidle")
+    assert stage(page)[1] == "Lost"
+
+
+def test_current_poster_stands_out_among_those_of_its_day(page):
+    answer_with(page, MOVIES, [movie_entry(n, "2026-03-02") for n in range(3)])
+    choose_view(page, "Calendar")
+    wait_for_landing(page)
+    day, looks = page.locator(".diary-day").nth(1), []
+    for _ in range(3):
+        looks.append(day.screenshot(animations="disabled"))
+        page.keyboard.press("ArrowLeft")
+    assert len(set(looks)) == 3

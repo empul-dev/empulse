@@ -1,4 +1,4 @@
-/* The diary: what its parts draw with. The texts follow the display settings. */
+/* The diary: what its parts draw with. */
 (function() {
     var display = window.EMPULSE_DISPLAY || {};
 
@@ -8,6 +8,8 @@
         made.append.apply(made, Array.prototype.slice.call(arguments, 2).filter(Boolean));
         return made;
     }
+
+    function emptyState(text) { return element("p", "empty-state", text); }
 
     function noon(day) { return new Date(day + "T12:00:00"); }
 
@@ -19,6 +21,8 @@
 
     // Without the year or the day, for which the display settings have no order
     function shortDate(day, shown) { return noon(day).toLocaleDateString("en-GB", shown); }
+
+    function daysInMonth(day) { return new Date(+day.slice(0, 4), +day.slice(5, 7), 0).getDate(); }
 
     // 0 for the day a week starts with
     function dayOfWeek(day) { return (noon(day).getDay() - (display.week_start === "sunday" ? 0 : 1) + 7) % 7; }
@@ -94,7 +98,8 @@
     }
 
     window.diaryParts = {
-        element: element, dateText: dateText, shortDate: shortDate, dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
+        REST_DELAY: 120,  // milliseconds on an entry before its larger pictures are loaded
+        element: element, emptyState: emptyState, dateText: dateText, shortDate: shortDate, daysInMonth: daysInMonth, dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
         stoppedText: stoppedText, numberText: numberText, episodesText: episodesText,
         image: image, poster: poster, blurredPoster: blurredPoster, cancelImage: cancelImage
     };

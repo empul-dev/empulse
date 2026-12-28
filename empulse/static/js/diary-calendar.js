@@ -59,24 +59,24 @@
             calendar.classList.toggle("is-empty", place.position === null);
             if (place.position === null) {
                 month = null;
-                return days.append(element("p", "empty-state", "Nothing found."));
+                return days.append(diaryParts.emptyState("Nothing found."));
             }
             month = monthOf(place.entry);
-            var from = place.inOtherMonth(-1) + 1, to = place.inOtherMonth(1), first = new Date(month + "-01T12:00:00");
+            var from = place.inOtherMonth(-1) + 1, to = place.inOtherMonth(1), firstDay = month + "-01";
             if (to < 0) to = place.entries.length;
             var positions = {};  // by day of the month
             for (var position = from; position < to; position++) {
-                var ofEntry = +place.entries[position].day.slice(8);
-                (positions[ofEntry] = positions[ofEntry] || []).push(position);
+                var dayOfMonth = +place.entries[position].day.slice(8);
+                (positions[dayOfMonth] = positions[dayOfMonth] || []).push(position);
             }
-            calendar.querySelector("h2").replaceChildren(shortDate(month + "-01", { month: "long" }), " ", element("span", "", month.slice(0, 4)));
+            calendar.querySelector("h2").replaceChildren(shortDate(firstDay, { month: "long" }), " ", element("span", "", month.slice(0, 4)));
             calendar.querySelector(".diary-sums").textContent = sumsText(place.entries.slice(from, to), place.titles);
-            steps.forEach(function(button) { button.disabled = place.inOtherMonth(+button.dataset.step) < 0; });
-            var count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+            // Not really disabled, or they would lose the focus
+            steps.forEach(function(button) { button.setAttribute("aria-disabled", String(place.inOtherMonth(+button.dataset.step) < 0)); });
+            var count = diaryParts.daysInMonth(firstDay), blankDays = diaryParts.dayOfWeek(firstDay);
             for (var day = 1; day <= count; day++) days.append(drawDay(day, positions[day] || []));
-            var before = diaryParts.dayOfWeek(month + "-01");
-            days.firstChild.style.gridColumnStart = before + 1;
-            days.style.setProperty("--rows", Math.ceil((before + count) / 7));
+            days.firstChild.style.gridColumnStart = blankDays + 1;
+            days.style.setProperty("--rows", Math.ceil((blankDays + count) / 7));
         }
 
         // Only this one can be reached with the tab key, the arrow keys lead to the others
@@ -101,10 +101,7 @@
         }
 
         steps.forEach(function(button) {
-            button.addEventListener("click", function() {
-                place.moveTo(place.inOtherMonth(+button.dataset.step), "jump");
-                if (button.disabled) steps.forEach(function(other) { if (!other.disabled) other.focus(); });  // it loses the focus
-            });
+            button.addEventListener("click", function() { place.moveTo(place.inOtherMonth(+button.dataset.step), "jump"); });
         });
 
         place.onMove(function(how) {

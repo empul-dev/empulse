@@ -17,7 +17,7 @@
 
     function showBackdropSoon() {
         clearTimeout(restTimer);
-        if (place.position !== null) restTimer = setTimeout(showBackdrop, 120);
+        if (place.position !== null) restTimer = setTimeout(showBackdrop, diaryParts.REST_DELAY);
     }
 
     function plain(text) { return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); }
@@ -70,6 +70,7 @@
         function change() {
             showView();
             place.goTo(entry);
+            if (place.entry !== entry) address.replaceSoon(view, place.entry);  // the filter leaves it out
         }
         view = address.view();
         // Safari has already animated a swipe
@@ -83,7 +84,7 @@
         place.moveTo(place.position + step, "glide");
     });
 
-    function say(text) { root.querySelector(".diary-stage").append(diaryParts.element("p", "empty-state", text)); }
+    function say(text) { root.querySelector(".diary-stage").append(diaryParts.emptyState(text)); }
 
     fetch("/api/users/" + encodeURIComponent(root.dataset.user) + "/diary").then(function(answer) {
         if (!answer.ok) throw new Error(answer.status);

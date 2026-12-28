@@ -44,8 +44,9 @@
         }
 
         function show() {
+            var focused = [".diary-date button", "a"].find(function(control) { return document.activeElement === stage.querySelector(control); });
             clear();
-            if (place.position === null) return stage.append(element("p", "empty-state", "Nothing found."));
+            if (place.position === null) return stage.append(diaryParts.emptyState("Nothing found."));
             var entry = place.entry, title = place.title(), isSeries = title.type === "Series", stopped = stoppedText(entry);
             // The episodes have their own times
             var about = [title.year, !isSeries && timeText(entry), diaryParts.lengthText(entry.seconds)].filter(Boolean).join(" · ");
@@ -55,7 +56,9 @@
                 element("p", "", about, stopped && element("span", "diary-stopped", " · " + stopped)),
                 isSeries && element("ol", "", ...entry.episodes.map(episodeRow)),
                 title.id && detailsLink(title)));
-            restTimer = setTimeout(loadLarge, 120);
+            var toFocus = focused && stage.querySelector(focused);
+            if (toFocus) toFocus.focus({ preventScroll: true });
+            restTimer = setTimeout(loadLarge, diaryParts.REST_DELAY);
         }
 
         place.onMove(function(how, isOtherEntry) { if (isOpen && (isOtherEntry || how === "filter")) show(); });

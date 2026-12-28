@@ -4013,7 +4013,7 @@ html[data-theme="light"] .diary-backdrop { filter: blur(60px) contrast(0.4) brig
 .diary-frame .diary-poster { width: var(--frame); height: var(--frame-height); border-radius: 6px; box-shadow: none; opacity: 0.65; pointer-events: none; transition: opacity 0.2s; }
 .diary-frame:is(:hover, [aria-current]) .diary-poster { opacity: 1; }
 .diary-frame[aria-current] .diary-poster { box-shadow: 0 0 0 2px var(--text-primary); }
-.diary-frame.is-stopped .diary-poster { filter: saturate(0.3) brightness(0.7); }
+.diary .is-stopped .diary-poster { filter: saturate(0.3) brightness(0.7); }
 .diary-frame i { position: absolute; left: 3px; top: calc(var(--frame-height) - 20px); padding: 0 0.3rem; border-radius: 4px; background: rgba(0, 0, 0, 0.76); color: #fff; font: 600 0.62rem/1.6 var(--font-display); white-space: nowrap; }
 .diary-frame > span { position: absolute; left: 0; top: calc(var(--frame-height) + 4px); font-size: 0.76rem; line-height: 1.2; color: var(--text-secondary); white-space: nowrap; }
 .diary-frame > span b { color: var(--text-primary); }
@@ -4033,7 +4033,7 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
 .diary-calendar h2 span { font-weight: 400; color: var(--text-secondary); }
 .diary-calendar .diary-sums { flex: 1; margin: 0; padding: 0 1rem; color: var(--text-secondary); }
 .diary-calendar header button { padding: 0 0.8rem; font-size: 1.8rem; line-height: 1; }
-.diary-calendar header button:disabled { opacity: 0.25; cursor: default; }
+.diary-calendar header button[aria-disabled="true"] { opacity: 0.25; cursor: default; }
 .diary-weekdays, .diary-days { --gap: 6px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--gap); }
 .diary-weekdays { padding-bottom: 0.3rem; font-size: 0.78rem; line-height: 1.2; color: var(--text-secondary); }
 .diary-days { flex: 1; min-height: 0; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); }
@@ -4047,14 +4047,17 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
 .diary-tint { position: absolute; inset: -20px; width: calc(100% + 40px); max-width: none; height: calc(100% + 40px); object-fit: cover; filter: blur(16px) brightness(0.55); opacity: 0.8; }
 .diary-day:has(.diary-tint) time { color: #fff; }
 /* Two posters fit beside each other. More of them share the same room and overlap */
-.diary-posters { --room: calc(100cqw - 6px - 2.2rem); --width: min((100cqh - 12px) * 2 / 3, (var(--room) - 4px) / 2); position: absolute; top: 6px; left: 6px; display: flex; gap: 4px; }
+.diary-posters { --room: calc(100cqw - 6px - 2.2rem); --width: min((100cqh - 12px) * 2 / 3, (var(--room) - 4px) / 2); position: absolute; isolation: isolate; top: 6px; left: 6px; display: flex; gap: 4px; }
 .diary-posters:has(> :only-child) { --width: min((100cqh - 12px) * 2 / 3, var(--room)); }
 .diary-posters button { position: relative; flex: none; display: flex; text-align: left; width: var(--width); transition: transform 0.2s; }
 .diary-posters:has(> :nth-child(3)) { gap: 0; }
 .diary-posters:has(> :nth-child(3)) button + button { margin-left: calc(min(var(--width) * 0.72, (var(--room) - var(--width)) / (var(--count) - 1)) - var(--width)); }
-.diary-posters button:is(:hover, :focus-visible) { z-index: 1; transform: scale(1.05); }
+.diary-posters [aria-current] { z-index: 1; }
+.diary-posters button:is(:hover, :focus-visible) { z-index: 2; transform: scale(1.05); }
 .diary-posters .diary-poster { width: 100%; height: auto; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
-.diary-posters .is-stopped .diary-poster { filter: saturate(0.3) brightness(0.7); }
+/* Which of several it is, also on a bright poster */
+.diary-posters button:focus-visible { outline: none; }
+.diary-posters button:focus-visible .diary-poster, .diary-posters:has(> :nth-child(2)) [aria-current] .diary-poster { outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7); }
 /* The flight of the posters between the views, instead of the sweep that changes the theme */
 .is-diary-flight::view-transition-group(*) { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.3, 0.8, 0.2, 1); }
 .is-diary-flight::view-transition-group(diary-entry) { z-index: 1; }
@@ -4073,7 +4076,7 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
     .diary-head { padding: 0 5vw 0.9rem; }
     .diary-head h1 { padding: 0.8rem 0 0.6rem; }
     .diary-controls { flex-wrap: wrap; width: 100%; }
-    .diary-controls .filter-buttons:first-child { margin-right: 50%; }
+    .diary-controls .filter-buttons:first-child { margin-right: 50%; }  /* the views have a line of their own */
     .diary-controls .search-input { flex: 1; min-width: 0; }
     .diary-stage { container-type: size; gap: 1.2rem; padding: 0 5vw 1rem; }
     .diary-stage .diary-poster { height: min(54vw, 100cqh); }
