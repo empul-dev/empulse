@@ -50,8 +50,9 @@
         }
 
         function drawDay(number, positions) {
-            var made = element("div", "diary-day", positions.length && diaryParts.blurredPoster(place.titles[place.entries[positions[0]].title], "diary-tint"),
-                element("div", "diary-posters", ...positions.map(posterButton)), element("time", "", String(number)),
+            var posters = positions.map(posterButton);
+            var made = element("div", "diary-day", posters.length && diaryParts.tint(posters[0].firstChild, 0.55),
+                element("div", "diary-posters", ...posters), element("time", "", String(number)),
                 positions.length > MOST_ON_PHONE && moreButton(positions));
             made.querySelector("time").dateTime = month + "-" + String(number).padStart(2, "0");
             made.style.setProperty("--count", positions.length);
@@ -67,15 +68,14 @@
                 return days.append(diaryParts.emptyState(place.noMatchText));
             }
             month = monthOf(place.entry);
-            var from = place.inOtherMonth(-1) + 1, to = place.inOtherMonth(1), firstDay = month + "-01";
-            if (to < 0) to = place.entries.length;
+            var entries = place.entriesOfMonth(0), from = place.entries.indexOf(entries[0]), firstDay = month + "-01";
             var positions = {};  // by day of the month
-            for (var position = from; position < to; position++) {
-                var dayOfMonth = +place.entries[position].day.slice(8);
-                (positions[dayOfMonth] = positions[dayOfMonth] || []).push(position);
-            }
+            entries.forEach(function(entry, number) {
+                var dayOfMonth = +entry.day.slice(8);
+                (positions[dayOfMonth] = positions[dayOfMonth] || []).push(from + number);
+            });
             calendar.querySelector("h2").replaceChildren(shortDate(firstDay, { month: "long" }), " ", element("span", "", month.slice(0, 4)));
-            calendar.querySelector(".diary-sums").textContent = diaryParts.sumsText(place.entries.slice(from, to), place.titles);
+            calendar.querySelector(".diary-sums").textContent = diaryParts.sumsText(entries, place.titles);
             // Not really disabled, or they would lose the focus
             steps.forEach(function(button) { button.setAttribute("aria-disabled", String(place.inOtherMonth(+button.dataset.step) < 0)); });
             var count = diaryParts.daysInMonth(firstDay), blankDays = diaryParts.dayOfWeek(firstDay);

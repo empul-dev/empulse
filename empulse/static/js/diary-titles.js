@@ -48,8 +48,8 @@
         }
 
         function card(number, entries) {
-            var title = place.titles[number], isLazy = number !== current;  // this one flies
-            var made = element("button", "", diaryParts.blurredPoster(title, "diary-tint", isLazy), diaryParts.poster(title, isLazy),
+            var title = place.titles[number], poster = diaryParts.poster(title, number !== current);  // this one flies, so it is not lazy
+            var made = element("button", "", diaryParts.tint(poster, 0.45), poster,
                 element("span", "diary-card-text", element("b", "", title.name), !title.isSeen && lastText(entries[entries.length - 1], title),
                     element("span", "", diaryParts.titleSumsText(entries, place.titles))));
             made.type = "button";

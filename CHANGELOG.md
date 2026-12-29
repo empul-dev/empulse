@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Diary: changing between the views is smoother, above all in Safari and on slower computers.** The colours behind the posters are only blurred once instead of for every frame, and look almost the same.
+- Diary: the calendar opens sooner, because its posters are loaded before, and so are those of the months beside the open one. A slow poster holds up the change for 80 milliseconds at most, instead of 400, and fades in later.
+- Diary: if the change still stutters, only the poster of the current entry flies, and if that is too much, the views change without an animation. This lasts until the tab is closed.
+
 ## 0.2.29
 
 - **The new page "Diary" shows everyone what they have watched and when, with posters.** The timeline has one evening large and a film strip of all others, the calendar shows a month at a glance, and under "Titles" is every movie and series once, with all the dates on which you watched it. A bar at the bottom shows how much you watched each week and leads to any time with a click. You can search for a title in all three.

@@ -1255,6 +1255,196 @@ def test_flight_leaves_no_name_behind(page):
         assert page.locator("[style*=view-transition-name]").count() == 0
 
 
+RED = {"content_type": "image/svg+xml", "headers": {"Cache-Control": "max-age=60"},
+       "body": '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="225"><rect width="150" height="225" fill="red"/></svg>'}
+WITH_POSTERS = [title | {"id": f"10{n}"} for n, title in enumerate(MOVIES)]
+
+
+def answer_with_posters(page, entries: list[dict], address: str = "", titles: list[dict] = WITH_POSTERS) -> list[str]:
+    """A diary whose posters are red. The list gets the addresses of those the page asks for."""
+    asked = []
+
+    def answer_image(route):
+        asked.append(route.request.url)
+        route.fulfill(**RED)
+
+    page.route("**/api/img/**", answer_image)
+    answer_with(page, titles, entries, address=address)
+    return asked
+
+
+# One poster for each month, and one for the rest of March, which reaches far beyond the strip
+MONTHS = [movie_entry(0, "2026-02-27"), movie_entry(1, "2026-03-01"), *(movie_entry(2, f"2026-03-{day:02}") for day in range(2, 31)), movie_entry(3, "2026-04-02")]
+
+
+def has_poster(asked: list[str], number: int) -> bool:
+    return any(f"/10{number}?" in url for url in asked)
+
+
+def test_posters_of_the_month_are_loaded_before_the_calendar_opens(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    asked = answer_with_posters(page, MONTHS, "?entry=2026-03-30")
+    page.wait_for_timeout(300)
+    assert has_poster(asked, 1)
+    assert not has_poster(asked, 0)  # that of another month
+
+
+def test_posters_of_the_month_are_loaded_from_the_titles_too(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    titles = [{"id": f"10{n}", "name": f"Movie {n}", "year": 1990, "type": "Movie"} for n in range(120)]
+    asked = answer_with_posters(page, [movie_entry(n, f"2026-03-{n // 4 + 1:02}") for n in range(120)], "?view=titles", titles)
+    page.wait_for_timeout(300)
+    assert page.locator(".diary-cards button").count() == 120
+    assert has_poster(asked, 0)  # its card is the last one, far below
+
+
+def test_calendar_loads_the_posters_of_the_months_beside_it(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    asked = answer_with_posters(page, MONTHS, "?entry=2026-03-15")
+    page.wait_for_timeout(300)
+    assert not has_poster(asked, 0) and not has_poster(asked, 3)
+    choose_view(page, "Calendar")
+    wait_for_landing(page)
+    page.wait_for_timeout(300)
+    assert month_shown(page) == "March 2026"
+    assert has_poster(asked, 0) and has_poster(asked, 3)
+
+
+def test_pointer_on_the_calendar_button_loads_the_posters_at_once(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    asked = answer_with_posters(page, MONTHS, "?entry=2026-04-02")
+    page.wait_for_timeout(300)
+    assert not has_poster(asked, 1)
+    # Before the page rests, which it does after 120 ms
+    loaded = page.evaluate("""() => {
+        const before = performance.now(), sources = [], source = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+        Object.defineProperty(HTMLImageElement.prototype, 'src', { ...source, set(url) { sources.push(url); source.set.call(this, url); } });
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+        document.querySelector('[data-view=calendar]').dispatchEvent(new PointerEvent('pointerenter'));
+        return sources;
+    }""")
+    assert has_poster(loaded, 1)
+
+
+def open_calendar_with_late_poster(page) -> list:
+    """Of the first day. Gives the requests for it, which wait for their answer."""
+    late = []
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.route("**/api/img/**", lambda route: late.append(route) if "/101?" in route.request.url else route.fulfill(**RED))
+    page.route("**/api/users/u0/diary/seen", lambda route: route.fulfill(json={"titles": []}))
+    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": WITH_POSTERS, "entries": MONTHS}))
+    page.goto(f"{page.base}/users/u0/diary?entry=2026-03-15")
+    page.locator(".diary-stage h2").wait_for()
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Calendar", exact=True).click()
+    wait_for_flight(page)
+    return late
+
+
+def test_late_poster_fades_in(page):
+    late = open_calendar_with_late_poster(page)
+    opacity = "+getComputedStyle(document.querySelector('.diary-days .diary-poster')).opacity"
+    assert page.evaluate(opacity) == 0
+    for route in late:
+        route.fulfill(**RED)
+    wait_until(page, f"{opacity} === 1")
+
+
+def test_poster_that_is_late_and_missing_does_not_end_the_flight(page):
+    late = open_calendar_with_late_poster(page)
+    page.evaluate("document.getAnimations().forEach(animation => animation.pause())")  # so that it lasts
+    for route in late:
+        route.fulfill(status=404)
+    page.locator(".diary-days .diary-no-poster").wait_for(state="attached")
+    page.wait_for_timeout(100)
+    assert page.evaluate("document.documentElement.matches(':active-view-transition')")
+    page.evaluate("document.getAnimations().forEach(animation => animation.finish())")
+
+
+def test_days_and_page_have_the_colours_of_their_poster(page):
+    answer_with_posters(page, many_entries(4))
+    choose_view(page, "Calendar")
+    for colours, red in ((".diary-tint", 140), (".diary-backdrop", 255)):
+        wait_until(page, f"""(() => {{
+            const made = document.querySelector('{colours}');
+            if (!made) return false;
+            const [red, green, blue, alpha] = made.getContext('2d').getImageData(made.width / 2, made.height / 2, 1, 1).data;
+            return Math.abs(red - {red}) < 3 && !green && !blue && alpha === 255;
+        }})()""")
+
+
+def posters_in_five_flights(page, slow: str) -> list[int]:
+    """How many posters fly each time the view changes. A frame takes 32 ms while *slow*, a condition in JavaScript."""
+    page.add_init_script(f"""
+        const ask = window.requestAnimationFrame;
+        window.requestAnimationFrame = call => {slow} ? setTimeout(call, 32) : ask(call);
+        window.flying = [];
+        const start = Document.prototype.startViewTransition;
+        Document.prototype.startViewTransition = function(change) {{
+            const flight = start.call(this, change);
+            flight.ready.then(() => flying.push(document.getAnimations().filter(a => a.effect.pseudoElement?.startsWith('::view-transition-group(diary-')).length));
+            return flight;
+        }};
+    """)
+    answer_with(page, MOVIES, many_entries(40))
+    for view in ("Calendar", "Timeline", "Calendar", "Timeline", "Calendar"):
+        choose_view(page, view)
+        wait_for_landing(page)
+        page.wait_for_timeout(500)
+    return page.evaluate("flying")
+
+
+def test_slow_flights_become_simpler(page):
+    flying = posters_in_five_flights(page, "document.documentElement.matches(':active-view-transition')")
+    assert min(flying[:2]) > 1
+    assert flying[2:] == [1, 1]  # that of the entry, and then none
+    page.reload(wait_until="networkidle")
+    choose_view(page, "Timeline")
+    assert page.evaluate("flying") == []
+
+
+def test_all_posters_fly_on_a_screen_that_always_has_few_frames(page):
+    """Such as in Safari while it saves power."""
+    flying = posters_in_five_flights(page, "true")
+    assert len(flying) == 5
+    assert min(flying) > 1
+
+
+def test_interrupted_flights_are_not_slow(page):
+    page.add_init_script("""
+        window.flights = 0;
+        const start = Document.prototype.startViewTransition;
+        Document.prototype.startViewTransition = function(change) {
+            const flight = start.call(this, change);
+            window.flights++;
+            flight.ready.then(() => setTimeout(() => flight.skipTransition(), 8), () => {});  // before its first frame, or soon after
+            return flight;
+        };
+    """)
+    answer_with(page, MOVIES, many_entries(40))
+    for view in ("Calendar", "Timeline", "Calendar", "Timeline", "Calendar"):
+        choose_view(page, view)
+        wait_for_landing(page)
+        page.wait_for_timeout(300)
+    assert page.evaluate("flights") == 5
+
+
+def test_interrupted_flight_stops_counting_its_frames(page):
+    page.add_init_script("""
+        window.frames_asked = 0;
+        const ask = window.requestAnimationFrame;
+        window.requestAnimationFrame = call => { window.frames_asked++; return ask(call); };
+    """)
+    answer_with(page, MOVIES, many_entries(40))
+    page.get_by_role("button", name="Calendar", exact=True).click()
+    wait_for_flight(page)
+    page.evaluate("document.querySelector('[data-view=timeline]').click()")  # nothing can be clicked with the mouse now
+    wait_until(page, """() => new Promise(done => {
+        const before = frames_asked;
+        setTimeout(() => done(frames_asked - before < 5), 300);
+    })""")
+
+
 def test_poster_of_a_covered_card_does_not_fly(page):
     list_left_at(page, 1500)
     page.evaluate("""() => {

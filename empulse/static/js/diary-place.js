@@ -26,9 +26,18 @@
 
         function titleNumber() { return onlyTitle === null ? place.entry.title : onlyTitle; }
 
+        // The position of the closest of these entries in an earlier (-1) or later (1) month, -1 if there is none
+        function inOtherMonth(entries, step) {
+            var month = monthOf(place.entry);
+            if (step < 0) return entries.findLastIndex(function(entry) { return monthOf(entry) < month; });
+            return entries.findIndex(function(entry) { return monthOf(entry) > month; });
+        }
+
+        function matchingEntries() { return diary.filter(function(entry) { return matching[entry.title]; }); }
+
         // The entries that match, or all of a single title. entry is where to be then
         function choose(entry, how) {
-            place.entries = onlyTitle === null ? diary.filter(function(other) { return matching[other.title]; }) : byTitle[onlyTitle];
+            place.entries = onlyTitle === null ? matchingEntries() : byTitle[onlyTitle];
             goToClosest(entry, how);
         }
 
@@ -90,12 +99,14 @@
                 choose(entry, "title");
             },
 
-            // The position of the closest entry in an earlier (-1) or later (1) month, -1 if there is none
-            inOtherMonth: function(step) {
-                var month = monthOf(place.entry);
-                if (step < 0) return place.entries.findLastIndex(function(entry) { return monthOf(entry) < month; });
-                return place.entries.findIndex(function(entry) { return monthOf(entry) > month; });
-            }
+            // Those that match in the month of the entry (0), or in the closest earlier (-1) or later (1) one that has any.
+            // Of all titles, also while a single one is open
+            entriesOfMonth: function(step) {
+                var entries = onlyTitle === null ? place.entries : matchingEntries(), shown = step ? entries[inOtherMonth(entries, step)] : place.entry;
+                return shown ? entries.filter(function(entry) { return monthOf(entry) === monthOf(shown); }) : [];
+            },
+
+            inOtherMonth: function(step) { return inOtherMonth(place.entries, step); }
         };
         return place;
     };
