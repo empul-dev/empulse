@@ -156,7 +156,7 @@ class ImportCheck:
             )
             for plays in by_user.values()
         ]
-        return sorted(totals, key=lambda t: (-t.plays, t.user_name.casefold()))
+        return sorted(totals, key=lambda total: (-total.plays, total.user_name.casefold()))
 
 
 @dataclass(frozen=True)

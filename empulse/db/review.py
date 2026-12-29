@@ -268,7 +268,7 @@ async def _movies(
         viewings = movies.pop(key, {"viewings": 0})["viewings"]
         viewings += finished.add(key, row["duration_seconds"], bool(row["watched"]), row["runtime"])
         movies[key] = {
-            "title": row["item_name"] or "Unknown",
+            "title": row["item_name"] or "",
             "poster_id": row["link_id"],
             "play_id": row["id"],
             "runtime": row["runtime"],

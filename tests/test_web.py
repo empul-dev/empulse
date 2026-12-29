@@ -350,6 +350,15 @@ class TestUserScopedHistoryAccess:
         assert (review["username"], review["movie_count"], review["movie_wall"]) == ("Alice", 1, [])
         assert "hidden" not in review  # what was left out is for admins only
 
+    async def test_review_leaves_missing_names_to_the_video(self, client):
+        """It has its own language."""
+        await self._seed_reviews(client._test_db)
+        await client._test_db.execute("UPDATE users SET username = NULL WHERE emby_user_id = 'u1'")
+        await client._test_db.execute("UPDATE history SET item_name = NULL WHERE id = 1")
+        await client._test_db.commit()
+        review = (await client.get("/api/users/u1/review?year=2024", headers={"Accept-Language": "de"})).json()
+        assert (review["username"], [movie["title"] for movie in review["movie_wall"]]) == ("", [""])
+
     @pytest.mark.asyncio
     async def test_admin_hides_titles_per_user(self, client):
         await self._seed_reviews(client._test_db)

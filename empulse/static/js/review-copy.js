@@ -11,6 +11,7 @@
 
     var COPY = {
         de: {
+            unknown: "Unbekannt",   // a user or movie without a name
             your: "dein Jahr", at: function (s) { return "auf " + s; },
             watched: "So lange lief bei dir etwas:", hours: "Stunden", hour: "Stunde",
             days: function (d) { return "Das sind " + d + " Tage nonstop."; },
@@ -39,6 +40,7 @@
             months: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
         },
         en: {
+            unknown: "Unknown",
             your: "your year", at: function (s) { return "on " + s; },
             watched: "This is how long you watched:", hours: "hours", hour: "hour",
             days: function (d) { return "That is " + d + " days nonstop."; },

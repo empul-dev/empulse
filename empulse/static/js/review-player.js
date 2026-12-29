@@ -75,7 +75,7 @@
                 box.type = "checkbox";
                 box.checked = checked;
                 box.addEventListener("change", function () { nameTitle(userId, year, title, box); });
-                row.append(box, title.title);
+                row.append(box, title.title || t("Unknown"));
                 list.append(row);
             }
             film.titles.forEach(function (title) { add(title, true); });
@@ -115,7 +115,7 @@
                 if (mine === opened) hint.textContent = t("The review could not be loaded. Reload the page to try again.");
                 return false;
             }
-            canvas.setAttribute("aria-label", t("Year in review %(year)s of %(name)s", { year: data.year, name: data.username }) + ": " +
+            canvas.setAttribute("aria-label", t("Year in review %(year)s of %(name)s", { year: data.year, name: data.username || t("Unknown") }) + ": " +
                 tn("%(num)s hour", "%(num)s hours", reviewHours(data.seconds)) +
                 (data.series.length ? ", " + t("most watched series %(name)s", { name: data.series[0].title }) : ""));
             if (titles) listTitles(userId, year);

@@ -82,6 +82,7 @@
         function ease(x) { return 1 - Math.pow(1 - clamp(x), 4); }
         function smooth(x) { x = clamp(x); return x * x * (3 - 2 * x); }
         function mix(a, b, x) { return a + (b - a) * x; }
+        function named(name) { return name || copy.unknown; }   // the language can change while the film exists
         function plural(n, forms) { return forms[n === 1 ? 0 : 1]; }
         function pulse(t) {
             var bar = t / BAR, drums = (bar >= plan.hits[0] && bar < plan.calm) || (bar >= plan.finale && bar < plan.bars - 1);
@@ -216,7 +217,7 @@
 
         function opening(t) {
             field("BEAMS", t + 2, 0, ease(t / 2.5));
-            var name = data.username, size = fit(name, W - 2 * M, 420), year = fit(String(data.year), W - 2 * M, 900);
+            var name = named(data.username), size = fit(name, W - 2 * M, 420), year = fit(String(data.year), W - 2 * M, 900);
             var base = H - 250;
             text(name, M, base - year * 0.8 - 230, size, { rise: span(t, 0.1, 0.8) });
             text(copy.your, M, base - year * 0.8 - 40, 170, { rise: span(t, 0.5, 1.2), color: C[3] });
@@ -353,7 +354,7 @@
             text(line, W / 2, 300, fit(line, W - 2 * M, 230), { align: "center", color: C[3], rise: span(t, 0.1, 0.7) });
             text(copy.seen, W / 2, 380, 54, { align: "center", body: true, rise: span(t, 0.3, 0.9) });
             if (!fact) return;
-            title(fact.movie, 1620, 160, span(t, 2.1, 2.7));
+            title(named(fact.movie), 1620, 160, span(t, 2.1, 2.7));
             text(copy.facts[fact.kind](fact.value), W / 2, 1715, 50, { align: "center", body: true, rise: span(t, 2.4, 3) });
         }
 
@@ -396,7 +397,7 @@
             var year = String(data.year);
             font(200, {});
             var yearWidth = ctx.measureText(year).width;
-            text(data.username, M, 300, 200, { max: W - 2 * M - yearWidth - 50, min: 0.22, rise: span(t, 0.05, 0.6) });
+            text(named(data.username), M, 300, 200, { max: W - 2 * M - yearWidth - 50, min: 0.22, rise: span(t, 0.05, 0.6) });
             text(year, W - M, 300, 200, { align: "right", color: C[3], rise: span(t, 0.15, 0.7) });
 
             var pop = ease(span(t, 0.2, 0.9)), swell = beat * 6;
@@ -426,7 +427,7 @@
             });
             if (fact) {
                 text(copy.facts[fact.kind](fact.value), M, y + 14, 38, { body: true, color: SOFT, rise: span(t, 1, 1.6) });
-                text(fact.movie, M, y + 100, 84, { color: C[3], rise: span(t, 1.05, 1.65), min: 0.62 });
+                text(named(fact.movie), M, y + 100, 84, { color: C[3], rise: span(t, 1.05, 1.65), min: 0.62 });
             }
 
             // The year as a strip, one bar per week.
@@ -511,7 +512,7 @@
                     ctx.fillRect(0, 0, 600, 900);
                     ctx.fillStyle = C[2];
                     ctx.fillRect(0, 640, 600, 260);
-                    text(item.title, 300, 480, 170, { align: "center", max: 520, min: 0.3 });
+                    if (item.title) text(item.title, 300, 480, 170, { align: "center", max: 520, min: 0.3 });
                 }
                 ctx = main;
                 return { image: card, texture: gl && gl.texture(card) };

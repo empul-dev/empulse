@@ -51,7 +51,7 @@
     function lengthText(seconds) {
         var minutes = Math.max(1, Math.round(seconds / 60)), rest = minutes % 60;
         if (minutes < 60) return minutes + " min";
-        return Math.floor(minutes / 60) + " h" + (rest ? " " + rest + " min" : "");
+        return empulseFormat.number(Math.floor(minutes / 60)) + " h" + (rest ? " " + rest + " min" : "");
     }
 
     // Of an entry or an episode. Empty if it was not stopped anywhere

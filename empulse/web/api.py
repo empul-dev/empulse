@@ -837,7 +837,7 @@ async def update_check(request: Request):
             await update_checker.check_once()
         except Exception:
             logger.warning(
-                "Manual update check failed: %s", update_checker.info.last_error
+                "Manual update check failed: %s", update_checker.info.last_error, exc_info=True
             )
     return _render_update_status(request)
 

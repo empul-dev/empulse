@@ -148,8 +148,8 @@ msgstr[1] "%(num)s Wiedergaben können importiert werden, insgesamt %(time)s."
 #, python-format
 msgid "%(num)s play counted longer than possible, %(time)s too much in total."
 msgid_plural "%(num)s plays counted longer than possible, %(time)s too much in total."
-msgstr[0] "%(num)s Wiedergabe ist länger gezählt als möglich, insgesamt %(time)s zu viel."
-msgstr[1] "%(num)s Wiedergaben sind länger gezählt als möglich, insgesamt %(time)s zu viel."
+msgstr[0] "%(num)s Wiedergabe wurde länger gezählt als möglich, insgesamt %(time)s zu viel."
+msgstr[1] "%(num)s Wiedergaben wurden länger gezählt als möglich, insgesamt %(time)s zu viel."
 
 #: empulse/templates/partials/playback_import_check.html
 #, python-format
@@ -211,8 +211,8 @@ msgstr[1] "%(num)s Wiedergaben wiederhergestellt."
 #, python-format
 msgid "%(num)s play skipped because playback is running or not saved yet."
 msgid_plural "%(num)s plays skipped because playback is running or not saved yet."
-msgstr[0] "%(num)s Wiedergabe übersprungen, weil sie noch läuft oder nicht gespeichert ist."
-msgstr[1] "%(num)s Wiedergaben übersprungen, weil sie noch laufen oder nicht gespeichert sind."
+msgstr[0] "%(num)s Wiedergabe übersprungen, weil sie noch läuft oder noch nicht gespeichert ist."
+msgstr[1] "%(num)s Wiedergaben übersprungen, weil sie noch laufen oder noch nicht gespeichert sind."
 
 #: empulse/templates/partials/play_time_check.html
 #, python-format
@@ -1887,8 +1887,8 @@ msgstr "Fortschritt unbekannt"
 #, python-format
 msgid "Put back the old play time of %(num)s play?"
 msgid_plural "Put back the old play time of %(num)s plays?"
-msgstr[0] "Die alte Zeit von %(num)s Wiedergabe wiederherstellen?"
-msgstr[1] "Die alte Zeit von %(num)s Wiedergaben wiederherstellen?"
+msgstr[0] "Die alte Wiedergabezeit von %(num)s Wiedergabe wiederherstellen?"
+msgstr[1] "Die alte Wiedergabezeit von %(num)s Wiedergaben wiederherstellen?"
 
 #: empulse/templates/user.html
 msgid "Recent Activity"
@@ -2463,8 +2463,8 @@ msgstr "Verschiedene Titel"
 msgid "Unique Users"
 msgstr "Verschiedene Benutzer"
 
-#: empulse/db/diary.py empulse/models.py empulse/playback_import.py empulse/templates/diaries.html
-#: empulse/templates/graphs.html empulse/templates/item.html empulse/templates/library.html
+#: empulse/db/diary.py empulse/models.py empulse/playback_import.py empulse/static/js/review-player.js
+#: empulse/templates/diaries.html empulse/templates/graphs.html empulse/templates/item.html empulse/templates/library.html
 #: empulse/templates/partials/cleanup_table.html empulse/templates/partials/history_detail.html
 #: empulse/templates/partials/history_table.html empulse/templates/partials/linked_users.html
 #: empulse/templates/partials/now_playing.html empulse/templates/partials/play_time_plays.html
@@ -2472,7 +2472,7 @@ msgstr "Verschiedene Benutzer"
 #: empulse/templates/partials/stats_cards.html empulse/templates/partials/stream_charts_script.html
 #: empulse/templates/partials/transcode_causes.html empulse/templates/partials/watched_titles.html
 #: empulse/templates/reviews.html empulse/templates/users.html empulse/web/api.py empulse/web/diary.py
-#: empulse/web/review.py empulse/web/router.py
+#: empulse/web/router.py
 msgid "Unknown"
 msgstr "Unbekannt"
 

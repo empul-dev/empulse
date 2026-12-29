@@ -13,7 +13,6 @@ from starlette.responses import Response
 from empulse.app import templates
 from empulse.database import get_db
 from empulse.db import libraries as libraries_db, persons as persons_db, review as review_db, servers as servers_db, users as users_db
-from empulse.i18n import t
 from empulse.play_scope import PlayScope
 from empulse.web.servers import clients_for, has_several_servers
 from empulse.web.deps import admin_only, get_full_scope, get_scope, require_self_or_admin
@@ -129,7 +128,7 @@ async def review_data(request: Request, user_id: str, year: int, scope: PlayScop
         del review["hidden"]
     return review | {
         **review_db.movie_highlights(movies, await _movie_ratings(request, scope, movies)),
-        "username": (user or {}).get("username") or t("Unknown"),
+        "username": (user or {}).get("username") or "",
         "server_name": await _server_names(request, db, user_id),
     }
 

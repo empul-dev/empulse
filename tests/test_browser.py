@@ -5,6 +5,7 @@
 
 import re
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -170,3 +171,34 @@ def test_charts_in_german_keep_their_colours(site):
         colours = charts("en-GB", path, english)
         assert len(colours) >= len(english)
         assert charts("de-DE", path, german) == colours
+
+
+def test_a_review_without_names_has_each_text_in_its_own_language(site):
+    """The page is German, the video English."""
+    context = site[0].browser.new_context(locale="de-DE")
+    sign_in(context, site[1])
+
+    def without_names(route):
+        answer = route.fetch()
+        review = answer.json() | {"username": ""}
+        for movie in review["movie_wall"]:
+            movie["title"] = ""
+        if review["movie_fact"]:
+            review["movie_fact"]["movie"] = ""
+        route.fulfill(json=review)
+
+    with open_page(context, site[1]) as page:
+        page.route("**/api/users/u0/review?*", without_names)
+        page.add_init_script("""window.drawn = []; const draw = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (text) { drawn.push(text); return draw.apply(this, arguments); };""")
+        page.goto(f"{page.base}/users/u0/review")
+        page.locator("#review-canvas[aria-label*='von Unbekannt']").wait_for()
+        page.evaluate("drawn.length = 0")
+        page.locator("#review-lang").select_option("en")
+        until = time.monotonic() + 10
+        while "Unknown" not in page.evaluate("drawn") and time.monotonic() < until:
+            page.wait_for_timeout(50)
+        assert "Unknown" in page.evaluate("drawn")
+        assert "Unbekannt" not in page.evaluate("drawn")
+        assert "Unbekannt" in page.locator("#review-titles-list").text_content()
+    context.close()

@@ -126,7 +126,7 @@
 
     window.reviewFiles = {
         name: function (data, ext) {
-            var slug = String(data.username).replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase();
+            var slug = (data.username || "unknown").replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase();
             return "empulse-" + data.year + "-" + slug + "." + ext;
         },
         canShare: function (file) { return !!(navigator.canShare && navigator.canShare({ files: [file] })); },
@@ -157,7 +157,7 @@
             return [
                 video.silent && t("This video has no sound because this browser cannot create it. Chrome, Edge and Safari can."),
                 video.file.type !== "video/mp4" && t("This browser could only create a WebM file. WhatsApp and iPhones often cannot play it. Chrome creates an MP4."),
-                video.file.size > MAX_SIZE && t("At %(size)s MB the video is too large for some messengers. Chrome makes it smaller.", { size: megabytes })
+                video.file.size > MAX_SIZE && t("At %(size)s MB the video is too large for some messengers. Chrome makes it smaller.", { size: empulseFormat.number(megabytes) })
             ].filter(Boolean).join(" ");
         },
         // Shows what applies to this browser. On an iPhone every browser is Safari underneath.
