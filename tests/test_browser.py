@@ -161,31 +161,35 @@ def test_language_and_formats_can_be_chosen_in_the_user_menu(site):
     context.close()
 
 
-def test_a_failed_dialog_of_the_user_menu_does_not_reload_the_page(page):
+def test_a_failed_dialog_of_the_user_menu_does_not_reload_the_page(site):
     """That would lose what someone has typed. Only someone who is signed out gets the login page."""
+    context = site[0].browser.new_context(locale="en-GB")
+    sign_in(context, site[1])
     messages = []
-    page.on("dialog", lambda dialog: (messages.append(dialog.message), dialog.accept()))
-    page.goto(f"{page.base}/settings")
-    page.evaluate("window.notReloaded = true")
+    with open_page(context, site[1]) as page:
+        page.on("dialog", lambda dialog: (messages.append(dialog.message), dialog.accept()))
+        page.goto(f"{page.base}/settings")
+        page.evaluate("window.notReloaded = true")
 
-    def open_dialog():
-        page.locator(".nav-user .nav-user-btn").click()
-        page.locator(".nav-display-choice").click()
+        def open_dialog():
+            page.locator(".nav-user .nav-user-btn").click()
+            page.locator(".nav-display-choice").click()
 
-    for problem in (lambda route: route.fulfill(status=503), lambda route: route.abort()):
-        page.route("**/api/display-choice", problem)
-        with page.expect_event("dialog"):
-            open_dialog()
-        assert page.evaluate("window.notReloaded")
-        assert messages.pop() == "Could not be loaded. Try again."
-        page.unroute("**/api/display-choice")
+        for problem in (lambda route: route.fulfill(status=503), lambda route: route.abort()):
+            page.route("**/api/display-choice", problem)
+            with page.expect_event("dialog"):
+                open_dialog()
+            assert page.evaluate("window.notReloaded")
+            assert messages.pop() == "Could not be loaded. Try again."
+            page.unroute("**/api/display-choice")
 
-    open_dialog()
-    page.locator("#display-choice[open]").wait_for()
-    page.locator("#display-choice [data-close]").click()
-    page.route("**/api/display-choice", lambda route: route.fulfill(status=401))
-    with page.expect_event("load"):
         open_dialog()
+        page.locator("#display-choice[open]").wait_for()
+        page.locator("#display-choice [data-close]").click()
+        context.clear_cookies()
+        open_dialog()
+        page.wait_for_url("**/login*")
+    context.close()
     assert not messages
 
 

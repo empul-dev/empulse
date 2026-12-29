@@ -100,7 +100,7 @@ def ngettext(one: str, many: str, count: int) -> str:
 @cache
 def script_texts(name: str) -> str:
     """The script with what t() and tn() in app.js look up: the texts, and which plural form a number has."""
-    catalog = read_catalog(name) if name != DEFAULT_LANGUAGE else Catalog(locale=name)
+    catalog = read_catalog(name)
     texts = {
         message.id[0] if message.pluralizable else message.id: message.string
         for message in catalog

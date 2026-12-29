@@ -95,7 +95,7 @@ function tn(one, many, count) {
     opener.addEventListener("click", function() {
         opener.closest(".nav-user").classList.remove("open");
         fetch("/api/display-choice").then(function(answer) {
-            if (answer.redirected || answer.status === 401) return location.reload();  // signed out
+            if (answer.redirected) return location.reload();  // signed out
             if (!answer.ok) throw new Error();
             return answer.text().then(show);
         }).catch(function() { alert(t("Could not be loaded. Try again.")); });
