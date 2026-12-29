@@ -3993,14 +3993,16 @@ main.container:has(> .diary) { flex: 1; min-height: 0; max-width: none; padding:
 .diary .search-input { height: calc(1.75rem + 6px); font-size: 0.9rem !important; border: 0 !important; border-radius: 9px !important; background-color: color-mix(in srgb, var(--text-primary) 10%, transparent) !important; }
 .diary .search-input::placeholder { color: var(--text-secondary); }
 .diary-stage, .diary-title { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 3.2rem; padding: 0 6vw 2rem; }
-.diary-poster { flex: none; height: 100%; max-height: 640px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--bg-secondary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 12%, transparent), 0 24px 60px rgba(0, 0, 0, 0.45); }
+.diary-poster { flex: none; height: 100%; max-height: 640px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--bg-secondary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 12%, transparent), 0 24px 60px rgba(0, 0, 0, 0.45); transition: opacity 0.2s; }
+/* Not loaded yet when the view opened, until it is */
+.diary-poster.is-late, .diary-day:has(.is-late) .diary-tint { opacity: 0 !important; }
 .diary-no-poster { display: flex; flex-direction: column; justify-content: flex-end; container-type: size; overflow: hidden; border: 1px solid var(--border-hover); background: linear-gradient(160deg, var(--border-hover), var(--bg-card)); font-family: var(--font-display); line-height: 1.05; }
 .diary-no-poster b { padding: 0 8cqw; font-size: 14cqw; overflow-wrap: anywhere; }
 .diary-no-poster span { padding: 4cqw 8cqw 8cqw; min-height: 8cqw; font-size: 9cqw; color: var(--text-secondary); }
-/* A layer of its own, or Safari blurs it again with every move of the strip */
-.diary-backdrop { will-change: transform; position: absolute; z-index: -1; inset: -80px; width: calc(100% + 160px); max-width: none; height: calc(100% + 160px); object-fit: cover; filter: blur(60px) brightness(0.4) saturate(1.3); opacity: 0.55; animation: fadeIn 0.6s; }
+/* A layer of its own, or it is drawn again with every move of the strip */
+.diary-backdrop { will-change: transform; position: absolute; z-index: -1; inset: -80px; width: calc(100% + 160px); max-width: none; height: calc(100% + 160px); object-fit: cover; filter: brightness(0.4) saturate(1.3); opacity: 0.55; animation: fadeIn 0.6s; }
 /* Only the colours: a dark poster would make the whole page grey */
-html[data-theme="light"] .diary-backdrop { filter: blur(60px) contrast(0.4) brightness(1.7) saturate(2.5); opacity: 0.35; }
+html[data-theme="light"] .diary-backdrop { filter: contrast(0.4) brightness(1.7) saturate(2.5); opacity: 0.35; }
 .diary-text { min-width: 0; max-width: 46rem; max-height: 100%; overflow-y: auto; scrollbar-width: thin; padding-top: min(5.5rem, 9vh); }
 .diary-text p, .diary-text ol { margin: 0; padding: 0; }
 .diary-date { font: 500 1.05rem var(--font-display); }
@@ -4026,7 +4028,7 @@ html[data-theme="light"] .diary-backdrop { filter: blur(60px) contrast(0.4) brig
 .diary-film { position: relative; height: var(--strip-height); }
 .diary-frame { position: absolute; top: 18px; width: var(--frame); margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; transform-origin: 50% var(--frame-height); transition: transform 0.2s; }
 .diary-frame[aria-current] { z-index: 1; transform: scale(1.12); }
-.diary-frame .diary-poster { width: var(--frame); height: var(--frame-height); border-radius: 6px; box-shadow: none; opacity: 0.65; pointer-events: none; transition: opacity 0.2s; }
+.diary-frame .diary-poster { width: var(--frame); height: var(--frame-height); border-radius: 6px; box-shadow: none; opacity: 0.65; pointer-events: none; }
 /* The episodes are at the bottom */
 .diary-frame .diary-no-poster { justify-content: flex-start; padding-top: 6px; }
 .diary-frame:is(:hover, [aria-current]) .diary-poster { opacity: 1; }
@@ -4066,7 +4068,7 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
 .diary-day:has([aria-current]) { box-shadow: 0 0 0 2px var(--text-primary); }
 .diary-day time { position: absolute; top: 0.3rem; right: 0.55rem; font: 600 1.05rem var(--font-display); pointer-events: none; }
 .diary-day.is-empty time { font-weight: 400; color: var(--text-secondary); }
-.diary-tint { position: absolute; inset: -20px; width: calc(100% + 40px); max-width: none; height: calc(100% + 40px); object-fit: cover; filter: blur(16px) brightness(0.55); opacity: 0.8; }
+.diary-tint { position: absolute; inset: -20px; width: calc(100% + 40px); max-width: none; height: calc(100% + 40px); object-fit: cover; opacity: 0.8; transition: opacity 0.2s; }
 .diary-day:has(.diary-tint) time { color: #fff; }
 /* Two posters fit beside each other. More of them share the same room and overlap */
 .diary-posters { --room: calc(100cqw - 6px - 2.2rem); --width: min((100cqh - 12px) * 2 / 3, (var(--room) - 4px) / 2); position: absolute; isolation: isolate; top: 6px; left: 6px; display: flex; gap: 4px; }
@@ -4087,7 +4089,6 @@ html[data-theme="light"] .diary-pointer span { color: color-mix(in srgb, var(--a
 .diary-cards .diary-poster { position: relative; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
 /* Dark behind the white text, also with a bright poster in the light theme */
 .diary-cards button:has(.diary-tint) { background: #1a1a1a; }
-.diary-cards .diary-tint { filter: blur(16px) brightness(0.45); transition: opacity 0.2s; }
 .diary-cards button:is(:hover, :focus-visible) .diary-tint { opacity: 1; }
 .diary-card-text { position: relative; min-width: 0; font-size: 0.82rem; line-height: 1.4; }
 .diary-card-text > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

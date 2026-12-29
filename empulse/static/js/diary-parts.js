@@ -1,7 +1,7 @@
 /* The diary: what its parts draw with. */
 (function() {
     var display = window.EMPULSE_DISPLAY || {}, LOCALE = display.date_format === "MM/DD/YYYY" ? "en-US" : "en-GB";
-    var REST_DELAY = 120;  // milliseconds on an entry before its larger pictures are loaded
+    var REST_DELAY = 120;  // milliseconds on an entry before the pictures are loaded that are not needed to pass it
 
     // The place in time of a diary without entries: no title and no day, so in no month either
     var NO_ENTRY = { title: null, day: "" };
@@ -140,14 +140,35 @@
         return made;
     }
 
-    // The colours of a poster behind something. Null if there is none
-    function blurredPoster(title, className, isLazy) {
-        if (!title.id || title.hasNoPoster) return null;
-        var made = image(title, 150, isLazy);
-        made.className = className;
-        made.addEventListener("error", function() { made.remove(); });
+    // The colours of a poster behind something, once it is loaded. Null if there is none. Blurred by drawing it with only
+    // so many pixels in a row: a blur in CSS is calculated again for every frame of a flight, which only fast computers can do.
+    // The same is true for the brightness of many of them, so that can be given here
+    function blurred(poster, className, pixels, brightness) {
+        if (!poster.matches("img")) return null;
+        var made = element("canvas", className);
+        poster.addEventListener("load", function() {
+            var small = document.createElement("canvas");
+            small.width = pixels;
+            small.height = Math.round(pixels * poster.naturalHeight / poster.naturalWidth) || 1;
+            made.width = small.width * 4;
+            made.height = small.height * 4;
+            // Enlarged a first time here, which is smoother than what the browser does with the rest
+            [[small, poster], [made, small]].forEach(function(step) {
+                var pen = step[0].getContext("2d");
+                pen.imageSmoothingQuality = "high";
+                pen.drawImage(step[1], 0, 0, step[0].width, step[0].height);
+            });
+            if (!brightness) return;
+            var shade = made.getContext("2d");
+            shade.globalAlpha = 1 - brightness;
+            shade.fillRect(0, 0, made.width, made.height);
+        }, { once: true });
+        poster.addEventListener("error", function() { made.remove(); });
         return made;
     }
+
+    // Behind what stands beside the poster. brightness is from 0 to 1
+    function tint(poster, brightness) { return blurred(poster, "diary-tint", 7, brightness); }
 
     // Of what is about to be removed. Otherwise the visible ones wait for it
     function cancelImage(made) {
@@ -218,7 +239,7 @@
         dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
         stoppedText: stoppedText, isStopped: isStopped, numberText: numberText, episodeText: episodeText, episodesText: episodesText,
         countText: countText, sums: sums, sumsText: sumsText, titleSumsText: titleSumsText,
-        poster: poster, blurredPoster: blurredPoster, cancelImage: cancelImage, largePoster: largePoster, detailsLink: detailsLink, heading: heading,
+        poster: poster, blurred: blurred, tint: tint, cancelImage: cancelImage, largePoster: largePoster, detailsLink: detailsLink, heading: heading,
         markCurrent: markCurrent, choose: choose, hasModifier: hasModifier
     };
 })();

@@ -5,6 +5,7 @@
     var isFiltered = false;  // since the titles were open
     var weeks = root.querySelector(".diary-weeks");
     var place, address, type = "", restTimer;
+    var askedPosters = new Set();  // the titles whose posters have been loaded ahead
     var views, titlesPart;  // the parts of each view, and the one of them with the cards
     var seen = null;  // the open title if it has no entries, because only Emby has marked it as played
     var awaited = null;  // the ID of such a title, while the address leads to it and they are not there yet
@@ -14,16 +15,33 @@
         var old = root.querySelector(".diary-backdrop"), title = place.title();
         if (old && old.dataset.title === String(place.titleNumber())) return;
         if (old) old.remove();
-        var made = title && diaryParts.blurredPoster(title, "diary-backdrop");  // there is none without entries
+        var made = title && diaryParts.blurred(diaryParts.poster(title), "diary-backdrop", 14);  // there is none without entries
         if (!made) return;
         made.dataset.title = place.titleNumber();
         root.prepend(made);
     }
 
-    function showBackdropSoon() {
-        clearTimeout(restTimer);
-        restTimer = setTimeout(showBackdrop, diaryParts.REST_DELAY);
+    // Of the month (0), or of the one before (-1) or after it (1). The page stands still if the calendar has to wait for them
+    function loadPostersOfMonth(step) {
+        place.entriesOfMonth(step).forEach(function(entry) {
+            var title = place.titles[entry.title];
+            if (!askedPosters.has(title)) diaryParts.poster(title);
+            askedPosters.add(title);
+        });
     }
+
+    function loadPicturesSoon() {
+        clearTimeout(restTimer);
+        restTimer = setTimeout(function() {
+            showBackdrop();
+            (openView === "calendar" ? [0, -1, 1] : [0]).forEach(loadPostersOfMonth);
+        }, diaryParts.REST_DELAY);
+    }
+
+    // Someone who points at it opens it before that
+    ["pointerenter", "focus"].forEach(function(event) {
+        controls.querySelector('[data-view="calendar"]').addEventListener(event, function() { if (place) loadPostersOfMonth(0); });
+    });
 
     function plain(text) { return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); }
 
@@ -194,12 +212,12 @@
         };
         place.onMove(function(how, isOtherEntry) {
             if (isOtherEntry) address.replaceSoon(here());
-            showBackdropSoon();
+            loadPicturesSoon();
         });
         address.onStep(followHistory);
         readAddress();
         showView(place.entry, place.entry.title);
-        showBackdropSoon();
+        loadPicturesSoon();
     }
 
     var diaryUrl = "/api/users/" + encodeURIComponent(root.dataset.user) + "/diary";

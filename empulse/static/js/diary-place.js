@@ -26,9 +26,11 @@
 
         function titleNumber() { return onlyTitle === null ? place.entry.title : onlyTitle; }
 
+        function matchingEntries() { return diary.filter(function(entry) { return matching[entry.title]; }); }
+
         // The entries that match, or all of a single title. entry is where to be then
         function choose(entry, how) {
-            place.entries = onlyTitle === null ? diary.filter(function(other) { return matching[other.title]; }) : byTitle[onlyTitle];
+            place.entries = onlyTitle === null ? matchingEntries() : byTitle[onlyTitle];
             goToClosest(entry, how);
         }
 
@@ -88,6 +90,18 @@
                 if (title === onlyTitle) return goToClosest(entry, "jump");
                 onlyTitle = title;
                 choose(entry, "title");
+            },
+
+            // Those that match in the month of the entry (0), or in the closest earlier (-1) or later (1) one that has any.
+            // Of all titles, also while a single one is open
+            entriesOfMonth: function(step) {
+                var entries = onlyTitle === null ? place.entries : matchingEntries(), month = monthOf(place.entry);
+                if (step) {
+                    var other = step < 0 ? entries.findLast(function(entry) { return monthOf(entry) < month; }) : entries.find(function(entry) { return monthOf(entry) > month; });
+                    if (!other) return [];
+                    month = monthOf(other);
+                }
+                return entries.filter(function(entry) { return monthOf(entry) === month; });
             },
 
             // The position of the closest entry in an earlier (-1) or later (1) month, -1 if there is none
