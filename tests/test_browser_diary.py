@@ -218,7 +218,7 @@ def test_address_keeps_the_entry_but_not_the_way_to_it(page):
     for _ in range(9):
         page.keyboard.press("ArrowLeft")
     here = stage(page)
-    wait_until(page, "location.search.includes('2026-06-26')")
+    wait_until(page, "location.search.includes('2026-06-26.1')")  # the entry before has the same day
     page.reload(wait_until="networkidle")
     assert stage(page) == here
     wait_until_middle(page)
