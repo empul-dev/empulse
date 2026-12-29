@@ -1255,17 +1255,21 @@ def test_flight_leaves_no_name_behind(page):
         assert page.locator("[style*=view-transition-name]").count() == 0
 
 
-def answer_with_posters(page, entries: list[dict], address: str = "") -> list[str]:
+RED = {"content_type": "image/svg+xml", "headers": {"Cache-Control": "max-age=60"},
+       "body": '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="225"><rect width="150" height="225" fill="red"/></svg>'}
+WITH_POSTERS = [title | {"id": f"10{n}"} for n, title in enumerate(MOVIES)]
+
+
+def answer_with_posters(page, entries: list[dict], address: str = "", titles: list[dict] = WITH_POSTERS) -> list[str]:
     """A diary whose posters are red. The list gets the addresses of those the page asks for."""
     asked = []
 
     def answer_image(route):
         asked.append(route.request.url)
-        route.fulfill(content_type="image/svg+xml", headers={"Cache-Control": "max-age=60"},
-                      body='<svg xmlns="http://www.w3.org/2000/svg" width="150" height="225"><rect width="150" height="225" fill="red"/></svg>')
+        route.fulfill(**RED)
 
     page.route("**/api/img/**", answer_image)
-    answer_with(page, [title | {"id": f"10{n}"} for n, title in enumerate(MOVIES)], entries, address=address)
+    answer_with(page, titles, entries, address=address)
     return asked
 
 
@@ -1277,18 +1281,21 @@ def has_poster(asked: list[str], number: int) -> bool:
     return any(f"/10{number}?" in url for url in asked)
 
 
-@pytest.mark.parametrize("view", ["", "&view=titles"])
-def test_posters_of_the_month_are_loaded_before_the_calendar_opens(page, view):
-    page.set_viewport_size({"width": 390, "height": 500})
-    movies = [title | {"id": f"10{n}"} for n, title in enumerate(MOVIES)]
-    asked = []
-    page.on("request", lambda request: asked.append(request.url))
-    page.route("**/api/img/**", lambda route: route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>'))
-    answer_with(page, movies, MONTHS[:-1], address=f"?entry=2026-03-30{view}")
+def test_posters_of_the_month_are_loaded_before_the_calendar_opens(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    asked = answer_with_posters(page, MONTHS, "?entry=2026-03-30")
     page.wait_for_timeout(300)
     assert has_poster(asked, 1)
-    if not view:
-        assert not has_poster(asked, 0)  # that of another month
+    assert not has_poster(asked, 0)  # that of another month
+
+
+def test_posters_of_the_month_are_loaded_from_the_titles_too(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    titles = [{"id": f"10{n}", "name": f"Movie {n}", "year": 1990, "type": "Movie"} for n in range(120)]
+    asked = answer_with_posters(page, [movie_entry(n, f"2026-03-{n // 4 + 1:02}") for n in range(120)], "?view=titles", titles)
+    page.wait_for_timeout(300)
+    assert page.locator(".diary-cards button").count() == 120
+    assert has_poster(asked, 0)  # its card is the last one, far below
 
 
 def test_calendar_loads_the_posters_of_the_months_beside_it(page):
@@ -1297,6 +1304,7 @@ def test_calendar_loads_the_posters_of_the_months_beside_it(page):
     page.wait_for_timeout(300)
     assert not has_poster(asked, 0) and not has_poster(asked, 3)
     choose_view(page, "Calendar")
+    wait_for_landing(page)
     page.wait_for_timeout(300)
     assert month_shown(page) == "March 2026"
     assert has_poster(asked, 0) and has_poster(asked, 3)
@@ -1318,29 +1326,39 @@ def test_pointer_on_the_calendar_button_loads_the_posters_at_once(page):
     assert has_poster(loaded, 1)
 
 
-def test_late_poster_fades_in(page):
-    answers = []
-
-    def answer_image(route):
-        if "/101?" in route.request.url:
-            answers.append(route)  # later
-        else:
-            route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>')
-
+def open_calendar_with_late_poster(page) -> list:
+    """Of the first day. Gives the requests for it, which wait for their answer."""
+    late = []
     page.set_viewport_size({"width": 390, "height": 844})
-    page.route("**/api/img/**", answer_image)
-    answer_with_late = [title | {"id": f"10{n}"} for n, title in enumerate(MOVIES)]
+    page.route("**/api/img/**", lambda route: late.append(route) if "/101?" in route.request.url else route.fulfill(**RED))
     page.route("**/api/users/u0/diary/seen", lambda route: route.fulfill(json={"titles": []}))
-    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": answer_with_late, "entries": MONTHS}))
+    page.route("**/api/users/u0/diary", lambda route: route.fulfill(json={"titles": WITH_POSTERS, "entries": MONTHS}))
     page.goto(f"{page.base}/users/u0/diary?entry=2026-03-15")
-    page.locator(".diary h2").first.wait_for()
-    choose_view(page, "Calendar")
-    wait_for_landing(page)
+    page.locator(".diary-stage h2").wait_for()
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Calendar", exact=True).click()
+    wait_for_flight(page)
+    return late
+
+
+def test_late_poster_fades_in(page):
+    late = open_calendar_with_late_poster(page)
     opacity = "+getComputedStyle(document.querySelector('.diary-days .diary-poster')).opacity"
     assert page.evaluate(opacity) == 0
-    for answer in answers:
-        answer.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>')
+    for route in late:
+        route.fulfill(**RED)
     wait_until(page, f"{opacity} === 1")
+
+
+def test_poster_that_is_late_and_missing_does_not_end_the_flight(page):
+    late = open_calendar_with_late_poster(page)
+    page.evaluate("document.getAnimations().forEach(animation => animation.pause())")  # so that it lasts
+    for route in late:
+        route.fulfill(status=404)
+    page.locator(".diary-days .diary-no-poster").wait_for(state="attached")
+    page.wait_for_timeout(100)
+    assert page.evaluate("document.documentElement.matches(':active-view-transition')")
+    page.evaluate("document.getAnimations().forEach(animation => animation.finish())")
 
 
 def test_days_and_page_have_the_colours_of_their_poster(page):

@@ -3995,7 +3995,7 @@ main.container:has(> .diary) { flex: 1; min-height: 0; max-width: none; padding:
 .diary-stage, .diary-title { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 3.2rem; padding: 0 6vw 2rem; }
 .diary-poster { flex: none; height: 100%; max-height: 640px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--bg-secondary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 12%, transparent), 0 24px 60px rgba(0, 0, 0, 0.45); transition: opacity 0.2s; }
 /* Not loaded yet when the view opened, until it is */
-.diary-poster.is-late, .diary-day:has(.is-late) .diary-tint { opacity: 0 !important; }
+.diary-poster.is-late, .diary-day:has(button:first-child .is-late) .diary-tint { opacity: 0 !important; transition: none; }
 .diary-no-poster { display: flex; flex-direction: column; justify-content: flex-end; container-type: size; overflow: hidden; border: 1px solid var(--border-hover); background: linear-gradient(160deg, var(--border-hover), var(--bg-card)); font-family: var(--font-display); line-height: 1.05; }
 .diary-no-poster b { padding: 0 8cqw; font-size: 14cqw; overflow-wrap: anywhere; }
 .diary-no-poster span { padding: 4cqw 8cqw 8cqw; min-height: 8cqw; font-size: 9cqw; color: var(--text-secondary); }

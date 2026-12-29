@@ -26,6 +26,13 @@
 
         function titleNumber() { return onlyTitle === null ? place.entry.title : onlyTitle; }
 
+        // The position of the closest of these entries in an earlier (-1) or later (1) month, -1 if there is none
+        function inOtherMonth(entries, step) {
+            var month = monthOf(place.entry);
+            if (step < 0) return entries.findLastIndex(function(entry) { return monthOf(entry) < month; });
+            return entries.findIndex(function(entry) { return monthOf(entry) > month; });
+        }
+
         function matchingEntries() { return diary.filter(function(entry) { return matching[entry.title]; }); }
 
         // The entries that match, or all of a single title. entry is where to be then
@@ -95,21 +102,11 @@
             // Those that match in the month of the entry (0), or in the closest earlier (-1) or later (1) one that has any.
             // Of all titles, also while a single one is open
             entriesOfMonth: function(step) {
-                var entries = onlyTitle === null ? place.entries : matchingEntries(), month = monthOf(place.entry);
-                if (step) {
-                    var other = step < 0 ? entries.findLast(function(entry) { return monthOf(entry) < month; }) : entries.find(function(entry) { return monthOf(entry) > month; });
-                    if (!other) return [];
-                    month = monthOf(other);
-                }
-                return entries.filter(function(entry) { return monthOf(entry) === month; });
+                var entries = onlyTitle === null ? place.entries : matchingEntries(), shown = step ? entries[inOtherMonth(entries, step)] : place.entry;
+                return shown ? entries.filter(function(entry) { return monthOf(entry) === monthOf(shown); }) : [];
             },
 
-            // The position of the closest entry in an earlier (-1) or later (1) month, -1 if there is none
-            inOtherMonth: function(step) {
-                var month = monthOf(place.entry);
-                if (step < 0) return place.entries.findLastIndex(function(entry) { return monthOf(entry) < month; });
-                return place.entries.findIndex(function(entry) { return monthOf(entry) > month; });
-            }
+            inOtherMonth: function(step) { return inOtherMonth(place.entries, step); }
         };
         return place;
     };

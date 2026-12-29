@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **Diary: changing between the views is smoother, above all in Safari and on slower computers.** The colours behind the posters are only blurred once instead of for every frame, and look the same.
-- Diary: the calendar opens without a pause, because its posters are loaded before. So are those of the months beside it.
+- **Diary: changing between the views is smoother, above all in Safari and on slower computers.** The colours behind the posters are only blurred once instead of for every frame, and look almost the same.
+- Diary: the calendar opens sooner, because its posters are loaded before, and so are those of the months beside the open one. A slow poster holds up the change for 80 milliseconds at most, instead of 400, and fades in later.
 - Diary: if the change still stutters, only the poster of the current entry flies, and if that is too much, the views change without an animation. This lasts until the tab is closed.
 
 ## 0.2.29

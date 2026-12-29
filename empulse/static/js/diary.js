@@ -34,8 +34,18 @@
         clearTimeout(restTimer);
         restTimer = setTimeout(function() {
             showBackdrop();
-            (openView === "calendar" ? [0, -1, 1] : [0]).forEach(loadPostersOfMonth);
+            loadPostersOfMonth(0);
+            if (openView === "calendar") loadMonthsBeside();
         }, diaryParts.REST_DELAY);
+    }
+
+    function loadMonthsBeside() {
+        if (document.documentElement.matches(".is-diary-flight")) {  // which needs the computer for itself
+            restTimer = setTimeout(loadMonthsBeside, diaryParts.REST_DELAY);
+            return;
+        }
+        loadPostersOfMonth(-1);
+        loadPostersOfMonth(1);
     }
 
     // Someone who points at it opens it before that

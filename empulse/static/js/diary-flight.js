@@ -2,7 +2,7 @@
 (function() {
     var MOST_WAIT = 80;  // milliseconds for posters that are not loaded, while the page stands still
     var MANY_FRAMES = 45;  // a second, which look smooth on every screen
-    var SHORTEST = 200;  // milliseconds. A flight that was interrupted earlier says nothing about the computer
+    var SHORTEST_COUNT = 200;  // milliseconds. A flight that was interrupted earlier says nothing about the computer
     // What this computer can do: all posters fly, only that of the entry, or none. Kept for the tab, because it can be busy just now
     var ALL = 0, ONE = 1, NONE = 2, EFFORT_KEY = "empulse-diary-flight";
     var effort = readEffort(), wasSlow = false;
@@ -21,7 +21,7 @@
         return function stop() {
             var time = performance.now() - start;
             cancelAnimationFrame(request);
-            return time < SHORTEST ? null : count / time * 1000;
+            return time < SHORTEST_COUNT ? null : count / time * 1000;
         };
     }
 
@@ -40,13 +40,14 @@
                 try { sessionStorage.setItem(EFFORT_KEY, effort); } catch (e) { /* only a reload forgets it */ }
             }
             wasSlow = isSlow && !wasSlow;
-        }, SHORTEST);
+        }, SHORTEST_COUNT);
     }
 
     // Those of the month, which is what the calendar shows, or only that of the entry. It flies above the others
     function nameForFlight(posters, entry) {
         clearNames();
         posters.forEach(function(other) {
+            if (other.poster.matches(".is-late")) return;  // if it is missing in the end, its removal would stop the flight of all
             if (effort === ONE ? other.entry !== entry : diaryParts.monthOf(other.entry) !== diaryParts.monthOf(entry)) return;
             other.poster.style.viewTransitionName = other.entry === entry ? "diary-entry" : "diary-" + other.entry.day + "-" + other.entry.title;
             named.push(other.poster);
@@ -59,7 +60,7 @@
     }
 
     // Until they can be drawn, but a slow one does not hold up the view. It fades in later
-    function loaded(posters) {
+    function waitForPosters(posters) {
         var images = posters.map(function(other) { return other.poster; }).filter(function(poster) { return poster.matches("img"); });
         return Promise.race([
             Promise.allSettled(images.map(function(image) { return image.decode(); })),
@@ -82,7 +83,7 @@
         var flight = latest = document.startViewTransition(async function() {
             clearNames();
             change();
-            await loaded(posters(entry));
+            await waitForPosters(posters(entry));
             if (flight === latest) nameForFlight(posters(entry), entry);  // asked again: a missing poster has been replaced
         });
         var stopCounting;

@@ -167,7 +167,7 @@
         return made;
     }
 
-    // Behind what stands beside the poster. brightness is from 0 to 1
+    // For a day or a card, behind everything on it. brightness is from 0 to 1
     function tint(poster, brightness) { return blurred(poster, "diary-tint", 7, brightness); }
 
     // Of what is about to be removed. Otherwise the visible ones wait for it
