@@ -150,7 +150,7 @@ msgstr "Wiedergaben pro Tag"
 msgid "Dashboard"
 msgstr "Dashboard"
 
-#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+#: empulse/templates/partials/display_choice.html
 msgid "Date format"
 msgstr "Datumsformat"
 
@@ -465,8 +465,8 @@ msgid "Save"
 msgstr "Speichern"
 
 #: empulse/templates/settings.html
-msgid "Saved."
-msgstr "Gespeichert."
+msgid "Saved. Reload the page to see it everywhere."
+msgstr "Gespeichert. Lade die Seite neu, um es überall zu sehen."
 
 #: empulse/templates/base.html
 msgid "Scroll to top"
@@ -546,7 +546,7 @@ msgstr "Diese Seite gibt es nicht, oder sie wurde verschoben."
 msgid "The year in review is here"
 msgstr "Der Jahresrückblick ist da"
 
-#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+#: empulse/templates/partials/display_choice.html
 msgid "Time format"
 msgstr "Zeitformat"
 
@@ -647,7 +647,7 @@ msgstr "Statistik"
 msgid "Watch Time"
 msgstr "Wiedergabezeit"
 
-#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+#: empulse/templates/partials/display_choice.html
 msgid "Week starts on"
 msgstr "Wochenbeginn"
 

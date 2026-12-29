@@ -35,8 +35,8 @@
                 </a>
             </td>
             <td>{{ item.year or "—" }}</td>
-            <td>{{ item.premiere_date or "—" }}</td>
-            <td>{{ item.date_created or "—" }}</td>
+            <td>{{ item.premiere_date | fmt_day(display) or "—" }}</td>
+            <td>{{ item.date_created | fmt_day(display) or "—" }}</td>
             <td class="unwatched-overview-cell">{{ item.overview or "No playback history yet." }}</td>
         </tr>
         {% endfor %}

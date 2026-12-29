@@ -276,7 +276,7 @@ class AuthMiddleware:
 
         # Fill in username from DB
         session_user.username = row["username"] or session_user.user_id
-        apply_choice(request, None if session_user.user_id == LOCAL_ADMIN else row)
+        apply_choice(request, None if session_user.user_id == LOCAL_ADMIN else dict(row))
 
         # CSRF origin check for state-changing methods
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):

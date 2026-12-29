@@ -12,25 +12,31 @@
 </div>
 {% endmacro %}
 
+{# The caller gives the first entry, which is for no format of its own #}
+{% macro format_fields(prefix, selected) %}
+{% for name, label in {"date_format": _("Date format"), "time_format": _("Time format"), "week_start": _("Week starts on")}.items() %}
+{% set first = caller(name) %}
+{% call field(prefix ~ name, name, label) %}{{ first }}{{ format_options(name, selected[name]) }}{% endcall %}
+{% endfor %}
+{% endmacro %}
+
 {% macro dialog(choice) %}
 {% macro default_label(name, language) %}{{ _("Default (%(value)s)", value=format_examples[choice.defaults[language][name]] | translate) }}{% endmacro %}
-{% macro labels(language) %}{% for name in formats %}{{ default_label(name, language) }}{% if not loop.last %}|{% endif %}{% endfor %}{% endmacro %}
+{# With what the first entry of each format says for this language #}
+{% macro language_option(value, language) %}
+<option value="{{ value }}"{% if value %} lang="{{ value }}"{% endif %}{% for name in formats %} data-{{ name }}="{{ default_label(name, language) }}"{% endfor %}{% if value and value == choice.chosen.language %} selected{% endif %}>{{ caller() }}</option>
+{% endmacro %}
 {% set reads = choice.chosen.language or choice.browser_language %}
 <dialog id="display-choice" class="review-dialog display-choice" aria-labelledby="display-choice-title">
     <form>
         <h2 id="display-choice-title">{{ _("Language & formats") }}</h2>
         {% call field("dc-language", "language", _("Language")) %}
-        <option value="" data-defaults="{{ labels(choice.browser_language) }}">{{ _("Same as the browser (%(language)s)", language=languages[choice.browser_language]) }}</option>
+        {% call language_option("", choice.browser_language) %}{{ _("Same as the browser (%(language)s)", language=languages[choice.browser_language]) }}{% endcall %}
         {% for code, name in languages.items() %}
-        <option value="{{ code }}" lang="{{ code }}" data-defaults="{{ labels(code) }}"{% if code == choice.chosen.language %} selected{% endif %}>{{ name }}</option>
+        {% call language_option(code, code) %}{{ name }}{% endcall %}
         {% endfor %}
         {% endcall %}
-        {% for name, label in {"date_format": _("Date format"), "time_format": _("Time format"), "week_start": _("Week starts on")}.items() %}
-        {% call field("dc-" ~ name, name, label) %}
-        <option value="">{{ default_label(name, reads) }}</option>
-        {{ format_options(name, choice.chosen[name]) }}
-        {% endcall %}
-        {% endfor %}
+        {% call(name) format_fields("dc-", choice.chosen) %}<option value="">{{ default_label(name, reads) }}</option>{% endcall %}
         <p class="error" role="alert" hidden>{{ _("Could not be saved.") }}</p>
         <div class="settings-actions">
             <button type="submit" class="settings-btn settings-btn-primary">{{ _("Save") }}</button>

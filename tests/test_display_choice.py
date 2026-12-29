@@ -7,11 +7,12 @@ import pytest
 
 from empulse.database import get_db
 from empulse.db import users as users_db
+from empulse.web.auth import COOKIE_NAME
 from tests.test_access_per_server import two  # noqa: F401
 from tests.test_linked_users_access import add_plays_of_sam, link, unlink
 from tests.test_login_per_server import another_browser, embys, enable, sign_in  # noqa: F401
 from tests.test_server_outages import cinemas, start, synced  # noqa: F401
-from tests.test_web import client  # noqa: F401
+from tests.test_web import _create_viewer_session, client  # noqa: F401
 
 NEUTRAL = ("YYYY-MM-DD", "24h", "monday")
 GERMAN = ("DD.MM.YYYY", "24h", "monday")
@@ -127,6 +128,30 @@ async def test_users_with_different_choices_ask_for_the_same_in_turn(two):  # no
         assert in_american["/api/users/sam/diary"] == in_german["/api/users/sam/diary"]
 
 
+async def test_days_from_emby_have_the_own_format_too(client, monkeypatch):  # noqa: F811
+    """They have no time, so the display timezone must not move them to the day before."""
+    async def items(*_, **__):
+        found = [{"name": "Dune", "link": "/item/1", "year": 2021, "premiere_date": "2021-09-15", "date_created": "2026-01-31", "overview": ""},
+                 {"name": "Heat", "link": "/item/2", "year": None, "premiere_date": "", "date_created": "", "overview": ""}]
+        return {"items": found, "total": 2, "shown": 2, "page": 1, "total_pages": 1, "search": "", "available": True, "error": "",
+                "scope_label": "", "empty_label": "", "sort": "name_asc", "library_id": "", "page_size": 48}
+
+    class Emby:
+        base_url = "http://emby"
+
+        async def get_item(self, item_id):
+            return {"Id": item_id, "Name": "Dune", "Type": "Movie", "PremiereDate": "2021-09-15T00:00:00.0000000Z"}
+
+    monkeypatch.setattr("empulse.web.api.fetch_unwatched_items", items)
+    client._test_app.state.emby_client = Emby()
+    await save_default(client, *BRITISH, timezone="America/New_York")
+    alice = await _create_viewer_session(client._test_db, "alice-id", "Alice")
+    assert "Aired <strong>15/09/2021</strong>" in (await client.get("/item/1")).text
+    client.cookies.set(COOKIE_NAME, alice)
+    table = (await client.get("/api/unwatched-table")).text
+    assert "<td>15/09/2021</td>" in table and "<td>31/01/2026</td>" in table and table.count("<td>—</td>") == 3
+
+
 async def test_the_choice_counts_in_every_browser_and_for_nobody_else_there(two):  # noqa: F811
     async with two() as (admin, ben), another_browser(admin.app) as shared:
         await enable(admin, "sam")
@@ -155,8 +180,8 @@ async def test_the_choice_of_the_local_admin_stays_in_the_browser(two):  # noqa:
         await admin.post("/logout")
         await admin.post("/login", data={"password": "admin"})
         assert await shown(admin) == ("de", ("DD/MM/YYYY", "12h", "sunday"))
+        await other.post("/login", data={"password": "admin"})
         for browser in (ben, other):
-            await other.post("/login", data={"password": "admin"})
             assert await shown(browser) == ("en", NEUTRAL)
 
 

@@ -76,8 +76,8 @@ function tn(one, many, count) {
 
     // What someone gets without a choice can depend on the language
     function showDefaults() {
-        var labels = form.elements.language.selectedOptions[0].dataset.defaults.split("|");
-        ["date_format", "time_format", "week_start"].forEach(function(name, i) { form.elements[name].options[0].text = labels[i]; });
+        var labels = form.elements.language.selectedOptions[0].dataset;
+        Object.keys(labels).forEach(function(name) { form.elements[name].options[0].text = labels[name]; });
     }
 
     form.elements.language.addEventListener("change", showDefaults);

@@ -17,7 +17,7 @@ from empulse.db.display import CHOICES, NOTHING_SAVED, checked_choice
 from empulse.formatting import DEFAULT_DISPLAY, FORMATS
 from empulse.i18n import DEFAULT_LANGUAGE, LANGUAGES, language, set_language
 
-LANGUAGE_COOKIE = "empulse_language"  # the one last used in this browser, for the login page
+LANGUAGE_COOKIE = "empulse_language"  # chosen by whoever signed in last in this browser, for the login page
 LOCAL_CHOICE_COOKIE = "empulse_local_choice"  # of the local admin, who is no user in the database
 COOKIE_SECONDS = 365 * 24 * 3600
 
@@ -125,8 +125,8 @@ def keep_language_for_login(response: Response, chosen: str | None) -> None:
         response.delete_cookie(LANGUAGE_COOKIE, samesite="lax", httponly=True)
 
 
-def display_choice(request: Request) -> dict:
-    """For the dialog: the own choice, and for each language which formats someone gets without one."""
+def choice_dialog(request: Request) -> dict:
+    """What the dialog shows: the own choice, and for each language which formats someone gets without one."""
     return {
         "chosen": _own_choice(request),
         "browser_language": _browser_language(request),

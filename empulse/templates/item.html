@@ -79,7 +79,7 @@
                 <span>Studio <strong>{{ studios | join(', ') }}</strong></span>
                 {% endif %}
                 {% if aired %}
-                <span>Aired <strong>{{ aired }}</strong></span>
+                <span>Aired <strong>{{ aired | fmt_day(display) }}</strong></span>
                 {% elif year %}
                 <span>Year <strong>{{ year }}</strong></span>
                 {% endif %}

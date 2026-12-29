@@ -83,6 +83,14 @@ def format_date(iso_str: str, settings: dict) -> str:
     return dt.strftime("%Y-%m-%d")
 
 
+def format_day(day: str, settings: dict) -> str:
+    """A date from Emby without a time, such as ``2026-02-28``. No timezone may move it to another day."""
+    try:
+        return format_date(day, {**settings, "timezone": "UTC"})
+    except ValueError:
+        return day
+
+
 def format_date_short(iso_str: str, settings: dict) -> str:
     """Short date for chart labels: ``02-28`` / ``28.02.`` / ``28/02`` / ``02/28``."""
     if not iso_str:
@@ -148,11 +156,14 @@ def format_datetime(iso_str: str, settings: dict) -> str:
 
 
 def format_last_seen(iso_str: str, settings: dict) -> str:
-    """Friendly last-seen: ``Feb 28, 2026 14:30``, or ``28. Feb. 2026 14:30`` in German."""
+    """Friendly last-seen: ``Feb 28, 2026 14:30``, ``28 Feb 2026 14:30`` or in German ``28. Feb. 2026 14:30``."""
     if not iso_str:
         return t("Never")
     dt = _to_dt(iso_str, settings)
-    return f"{format_skeleton('yMMMd', dt, locale=language())} {format_time(iso_str, settings)}"
+    # English has two orders, the other languages one
+    day_first = language() == "en" and settings.get("date_format", "").startswith("DD")
+    date = format_skeleton("yMMMd", dt, locale="en_GB" if day_first else language())
+    return f"{date} {format_time(iso_str, settings)}"
 
 
 # ── Day-of-week helpers ─────────────────────────────────────────────────────

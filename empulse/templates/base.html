@@ -108,7 +108,7 @@
 
     {% if current_user %}
     {% import "partials/display_choice.html" as display_parts with context %}
-    {{ display_parts.dialog(display_choice(request)) }}
+    {{ display_parts.dialog(choice_dialog(request)) }}
     {% endif %}
 
     {% set texts = script_texts() %}

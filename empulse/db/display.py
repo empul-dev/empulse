@@ -48,7 +48,7 @@ async def save_display_settings(db: aiosqlite.Connection, data: Mapping) -> dict
 
 def checked_choice(values: Mapping) -> dict:
     """All four, with None for what is not chosen or unknown."""
-    return {name: values[name] if name in values.keys() and values[name] in known else None for name, known in CHOICES.items()}
+    return {name: values.get(name) if values.get(name) in known else None for name, known in CHOICES.items()}
 
 
 async def get_own_choice(db: aiosqlite.Connection, user_id: str) -> dict:

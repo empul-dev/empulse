@@ -18,7 +18,7 @@ from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
-from empulse.web.display import LanguageMiddleware, display_choice, display_of
+from empulse.web.display import LanguageMiddleware, choice_dialog, display_of
 from empulse.play_scope import EVERYONE
 from empulse import i18n
 from empulse.stream_kind import STREAM_KINDS
@@ -26,6 +26,7 @@ from empulse.formatting import (
     FORMAT_EXAMPLES,
     FORMATS,
     format_date,
+    format_day,
     format_time,
     format_datetime,
     format_date_short,
@@ -91,7 +92,7 @@ templates.env.globals["language"] = i18n.language
 templates.env.globals["languages"] = i18n.LANGUAGES
 templates.env.globals["formats"] = FORMATS
 templates.env.globals["format_examples"] = FORMAT_EXAMPLES
-templates.env.globals["display_choice"] = display_choice
+templates.env.globals["choice_dialog"] = choice_dialog
 templates.env.globals["script_texts"] = i18n.script_texts
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
@@ -99,6 +100,7 @@ templates.env.globals["server_cookie"] = SERVER_COOKIE
 templates.env.globals["stream_kinds"] = STREAM_KINDS
 
 templates.env.filters["fmt_date"] = format_date
+templates.env.filters["fmt_day"] = format_day
 templates.env.filters["fmt_time"] = format_time
 templates.env.filters["fmt_datetime"] = format_datetime
 templates.env.filters["fmt_month"] = format_month
