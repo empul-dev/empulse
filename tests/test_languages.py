@@ -11,7 +11,7 @@ from empulse.db.cached import cached
 from empulse.formatting import format_date, format_date_short, format_hours, format_last_seen, format_month, format_size
 from empulse.models import SessionInfo
 from empulse.web.api import cached_response
-from empulse.web.language import LANGUAGE_COOKIE, preferred_language
+from empulse.web.display import LANGUAGE_COOKIE, preferred_language
 from tests.test_web import client  # noqa: F401
 
 ROOT = Path(__file__).parent.parent

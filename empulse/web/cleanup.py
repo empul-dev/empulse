@@ -16,7 +16,8 @@ from empulse.emby.client import EmbyClient, describe_problem
 from empulse.emby.storage import load_storage
 from empulse.play_scope import PlayScope
 from empulse.titles import canonical_name
-from empulse.web.deps import admin_only, display_tz, get_scope
+from empulse.web.deps import admin_only, get_scope
+from empulse.web.display import display_tz
 from empulse.web.servers import by_server, client_for, connections_of, servers_to_ask
 
 logger = logging.getLogger("empulse.cleanup")

@@ -15,7 +15,8 @@ from empulse.database import get_db
 from empulse.db import libraries as libraries_db, persons as persons_db, review as review_db, servers as servers_db, users as users_db
 from empulse.play_scope import PlayScope
 from empulse.web.servers import clients_for, has_several_servers
-from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, require_self_or_admin
+from empulse.web.deps import admin_only, get_full_scope, get_scope, require_self_or_admin
+from empulse.web.display import display_tz
 
 logger = logging.getLogger("empulse.review")
 

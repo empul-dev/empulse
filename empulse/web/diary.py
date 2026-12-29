@@ -16,7 +16,8 @@ from empulse.emby.models import EmbyUsedItem
 from empulse.play_scope import PlayScope
 from empulse.web.api import cached_response
 from empulse.web.auth import LOCAL_ADMIN
-from empulse.web.deps import display_tz, get_full_scope, require_self_or_admin
+from empulse.web.deps import get_full_scope, require_self_or_admin
+from empulse.web.display import display_tz
 from empulse.web.servers import client_for
 
 logger = logging.getLogger("empulse.web.diary")

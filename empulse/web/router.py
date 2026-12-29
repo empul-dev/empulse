@@ -27,7 +27,8 @@ from empulse.sign_in import Answers, SignIn, ask_only_server, ask_several, waiti
 from empulse.web.auth import (
     check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, LOCAL_ADMIN, SESSION_MAX_AGE,
 )
-from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
+from empulse.web.deps import admin_only, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
+from empulse.web.display import display_tz
 from empulse.web.playback_import import offers_import
 from empulse.web.review import review_banner
 

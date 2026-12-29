@@ -1,10 +1,13 @@
-"""Which language a request gets: the one chosen in the user menu, or else that of the browser."""
+"""Which language and formats a request gets."""
+
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from starlette.requests import Request
 from starlette.responses import Response
 
+from empulse.formatting import DEFAULT_DISPLAY
 from empulse.i18n import DEFAULT_LANGUAGE, LANGUAGES, set_language
 
 LANGUAGE_COOKIE = "empulse_language"
@@ -23,6 +26,25 @@ def preferred_language(accept_language: str) -> str:
             continue
     wanted.sort(key=lambda entry: -entry[0])  # equal ones keep their order
     return next((name for weight, name in wanted if weight > 0 and name in LANGUAGES), DEFAULT_LANGUAGE)
+
+
+def _installation(request: Request) -> dict:
+    return getattr(request.app.state, "display_settings", None) or DEFAULT_DISPLAY
+
+
+def display_tz(request: Request) -> str:
+    """The display timezone, or UTC if it is unset or unknown."""
+    tz = _installation(request).get("timezone") or "UTC"
+    try:
+        ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        return "UTC"
+    return tz
+
+
+def display_of(request: Request) -> dict:
+    """The settings that formatting.py and the scripts take, for whoever sends the request."""
+    return {**DEFAULT_DISPLAY, **_installation(request), "timezone": display_tz(request)}
 
 
 class LanguageMiddleware:

@@ -14,7 +14,8 @@ from empulse.period import Period, _local_date
 from empulse.play_scope import PlayScope
 from empulse.playback_import import PlaybackImport
 from empulse.safe_write import ChangeError
-from empulse.web.deps import admin_only, display_tz, get_scope
+from empulse.web.deps import admin_only, get_scope
+from empulse.web.display import display_tz
 from empulse.web.servers import client_for_server
 
 router = APIRouter(prefix="/playback-import", dependencies=[Depends(admin_only)])
