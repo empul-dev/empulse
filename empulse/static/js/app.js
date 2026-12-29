@@ -94,6 +94,7 @@ function tn(one, many, count) {
     // Loaded each time, so that no page has to bring it along and it shows what is saved
     opener.addEventListener("click", function() {
         opener.closest(".nav-user").classList.remove("open");
+        document.querySelector(".nav-user-btn").focus();  // the dialog gives it back there, not to the hidden entry
         fetch("/api/display-choice").then(function(answer) {
             if (answer.redirected) return location.reload();  // signed out
             if (!answer.ok) throw new Error();

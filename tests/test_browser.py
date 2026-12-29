@@ -139,6 +139,7 @@ def test_language_and_formats_can_be_chosen_in_the_user_menu(site):
         dialog.get_by_label("Language", exact=True).select_option(label="Deutsch")
         assert default.inner_text() == "Default (28.02.2026)"
         page.keyboard.press("Escape")
+        assert page.evaluate("document.activeElement.className") == "nav-user-btn", "the entry of the menu is hidden again"
         page.locator(".nav-user-btn").click()
         page.get_by_role("button", name="Language & formats").click()
         assert dialog.get_by_label("Language", exact=True).input_value() == "", "what was not saved is gone"
