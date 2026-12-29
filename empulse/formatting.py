@@ -26,6 +26,17 @@ DEFAULT_DISPLAY = {
 }
 
 
+# The formats someone can choose
+FORMATS = {
+    "date_format": ("YYYY-MM-DD", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY"),
+    "time_format": ("24h", "12h"),
+    "week_start": ("monday", "sunday"),
+}
+FORMAT_EXAMPLES = {
+    "YYYY-MM-DD": "2026-02-28", "DD.MM.YYYY": "28.02.2026", "DD/MM/YYYY": "28/02/2026", "MM/DD/YYYY": "02/28/2026",
+    "24h": "14:30", "12h": "2:30 PM", "monday": mark("Monday"), "sunday": mark("Sunday"),
+}
+
 # The item types that have a library page
 LIBRARY_LABELS = {"Movie": mark("Movies"), "Episode": mark("TV Shows"), "Audio": mark("Music")}
 # The charts have the same names in TYPE_LABELS of app.js

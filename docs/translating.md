@@ -2,7 +2,7 @@
 
 English is the text in the code. Every other language is one file in `empulse/locales/`, such as `de.po`. What it does not translate stays English.
 
-A request gets the language chosen in the user menu (cookie `empulse_language`), or else the one of the browser.
+A request gets the language that the user has chosen under "Language & formats" in the user menu, or else the one of the browser. `empulse/web/display.py` decides this, also for the formats of dates and times. The cookie `empulse_language` is only for the login page.
 
 ## Texts in the code
 
@@ -20,7 +20,7 @@ A request gets the language chosen in the user menu (cookie `empulse_language`),
 - In a template, a percent sign inside `_()` is written `%%`.
 - Texts of the log, and names from Emby, stay as they are.
 - `@cached` remembers results for every language, so texts inside it stay English. Translate after it.
-- Numbers go through `number()`, or `| number` in a template, dates through `formatting.py`. The date format is a setting for everyone and does not depend on the language.
+- Numbers go through `number()`, or `| number` in a template, dates through `formatting.py`. Their formats are in `display` in a template and in `EMPULSE_DISPLAY` in a script. Do not derive them from the language, because everyone can choose them on their own.
 
 After a change, run `make translations`. It adds new texts to the files and removes unused ones. Then fill in the empty `msgstr`. `tests/test_languages.py` fails while one is missing, or if a template has a text outside `_()`. Pages that are still in English are listed there in `NOT_TRANSLATED_YET`. Texts in the scripts of a template and in Python are not checked, so look at the page with `look.py --language de`.
 

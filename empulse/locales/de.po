@@ -24,6 +24,11 @@ msgstr "%(count)s T"
 msgid "%(count)sy"
 msgstr "%(count)s J"
 
+#: empulse/templates/settings.html
+#, python-format
+msgid "%(timezone)s (detected)"
+msgstr "%(timezone)s (erkannt)"
+
 #: empulse/templates/403.html
 msgid "Access Denied"
 msgstr "Kein Zugriff"
@@ -81,6 +86,10 @@ msgstr "Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es später noch 
 msgid "Anamorphic video not supported"
 msgstr "Anamorphes Video nicht unterstützt"
 
+#: empulse/templates/settings.html
+msgid "Applies to everyone, because it decides which day a play belongs to."
+msgstr "Gilt für alle, weil sie bestimmt, zu welchem Tag eine Wiedergabe gehört."
+
 #: empulse/formatting.py
 msgid "Audio"
 msgstr "Audio"
@@ -101,6 +110,10 @@ msgstr "Audio-Codec nicht unterstützt"
 msgid "Audio transcode"
 msgstr "Audio-Transkodierung"
 
+#: empulse/templates/settings.html
+msgid "Automatic, to fit the language"
+msgstr "Automatisch, passend zur Sprache"
+
 #: empulse/templates/403.html empulse/templates/404.html empulse/templates/500.html
 msgid "Back to Dashboard"
 msgstr "Zurück zum Dashboard"
@@ -108,6 +121,10 @@ msgstr "Zurück zum Dashboard"
 #: empulse/formatting.py
 msgid "Bitrate exceeds limit"
 msgstr "Bitrate über dem Limit"
+
+#: empulse/templates/partials/display_choice.html
+msgid "Cancel"
+msgstr "Abbrechen"
 
 #: empulse/templates/base.html
 msgid "Cleanup"
@@ -121,6 +138,10 @@ msgstr "Container nicht unterstützt"
 msgid "Continue"
 msgstr "Weiter"
 
+#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+msgid "Could not be saved."
+msgstr "Konnte nicht gespeichert werden."
+
 #: empulse/templates/dashboard.html
 msgid "Daily Plays"
 msgstr "Wiedergaben pro Tag"
@@ -128,6 +149,19 @@ msgstr "Wiedergaben pro Tag"
 #: empulse/templates/base.html empulse/templates/dashboard.html
 msgid "Dashboard"
 msgstr "Dashboard"
+
+#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+msgid "Date format"
+msgstr "Datumsformat"
+
+#: empulse/templates/partials/display_choice.html
+#, python-format
+msgid "Default (%(value)s)"
+msgstr "Standard (%(value)s)"
+
+#: empulse/templates/settings.html
+msgid "Default formats"
+msgstr "Standardformate"
 
 #: empulse/templates/base.html
 msgid "Diary"
@@ -144,6 +178,10 @@ msgstr "Direktstream"
 #: empulse/formatting.py
 msgid "Direct play error"
 msgstr "Fehler bei der Direktwiedergabe"
+
+#: empulse/templates/settings.html
+msgid "Display"
+msgstr "Anzeige"
 
 #: empulse/templates/partials/playback_import_timeline.html
 msgid "Do not show again"
@@ -191,6 +229,10 @@ msgstr "Der Stream konnte nicht beendet werden"
 msgid "Failed to stop session (status %(status)s)"
 msgstr "Der Stream konnte nicht beendet werden (Status %(status)s)"
 
+#: empulse/templates/settings.html
+msgid "For everyone who has not chosen their own in the user menu."
+msgstr "Für alle, die im Benutzermenü keine eigenen gewählt haben."
+
 #: empulse/templates/base.html
 msgid "Graphs"
 msgstr "Diagramme"
@@ -219,9 +261,13 @@ msgstr "Interlaced-Video nicht unterstützt"
 msgid "Invalid username or password."
 msgstr "Benutzername oder Passwort ist falsch."
 
-#: empulse/templates/base.html
+#: empulse/templates/partials/display_choice.html
 msgid "Language"
 msgstr "Sprache"
+
+#: empulse/templates/base.html empulse/templates/partials/display_choice.html
+msgid "Language & formats"
+msgstr "Sprache & Formate"
 
 #: empulse/templates/dashboard.html
 msgctxt "before a number of days"
@@ -243,6 +289,10 @@ msgstr "Anmelden"
 #: empulse/templates/base.html
 msgid "Menu"
 msgstr "Menü"
+
+#: empulse/formatting.py
+msgid "Monday"
+msgstr "Montag"
 
 #: empulse/templates/partials/stats_cards.html
 msgid "Most Active Libraries"
@@ -405,6 +455,19 @@ msgstr "Anfrage abgelehnt."
 msgid "Review import"
 msgstr "Import prüfen"
 
+#: empulse/templates/partials/display_choice.html
+#, python-format
+msgid "Same as the browser (%(language)s)"
+msgstr "Wie im Browser (%(language)s)"
+
+#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+msgid "Save"
+msgstr "Speichern"
+
+#: empulse/templates/settings.html
+msgid "Saved."
+msgstr "Gespeichert."
+
 #: empulse/templates/base.html
 msgid "Scroll to top"
 msgstr "Nach oben"
@@ -467,6 +530,10 @@ msgstr "Diesen Stream beenden?"
 msgid "Subtitle codec not supported"
 msgstr "Untertitel-Codec nicht unterstützt"
 
+#: empulse/formatting.py
+msgid "Sunday"
+msgstr "Sonntag"
+
 #: empulse/formatting.py empulse/static/js/app.js empulse/templates/dashboard.html
 msgid "TV Shows"
 msgstr "Serien"
@@ -478,6 +545,14 @@ msgstr "Diese Seite gibt es nicht, oder sie wurde verschoben."
 #: empulse/templates/partials/review_banner.html
 msgid "The year in review is here"
 msgstr "Der Jahresrückblick ist da"
+
+#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+msgid "Time format"
+msgstr "Zeitformat"
+
+#: empulse/templates/settings.html
+msgid "Timezone"
+msgstr "Zeitzone"
 
 #: empulse/templates/base.html
 msgid "Toggle theme"
@@ -571,6 +646,10 @@ msgstr "Statistik"
 #: empulse/templates/partials/playback_import_timeline.html
 msgid "Watch Time"
 msgstr "Wiedergabezeit"
+
+#: empulse/templates/partials/display_choice.html empulse/templates/settings.html
+msgid "Week starts on"
+msgstr "Wochenbeginn"
 
 #: empulse/templates/partials/review_banner.html
 #, python-format

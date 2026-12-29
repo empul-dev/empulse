@@ -68,6 +68,40 @@ function tn(one, many, count) {
     };
 })();
 
+// The dialog "Language & formats" of the user menu
+(function() {
+    var dialog = document.getElementById("display-choice"), opener = document.querySelector(".nav-display-choice");
+    if (!dialog || !opener) return;
+    var form = dialog.querySelector("form"), problem = form.querySelector("[role=alert]");
+
+    // What someone gets without a choice can depend on the language
+    function showDefaults() {
+        var labels = form.elements.language.selectedOptions[0].dataset.defaults.split("|");
+        ["date_format", "time_format", "week_start"].forEach(function(name, i) { form.elements[name].options[0].text = labels[i]; });
+    }
+
+    form.elements.language.addEventListener("change", showDefaults);
+    opener.addEventListener("click", function() {
+        opener.closest(".nav-user").classList.remove("open");
+        form.reset();
+        showDefaults();
+        problem.hidden = true;
+        dialog.showModal();
+    });
+    form.querySelector("[data-close]").addEventListener("click", function() { dialog.close(); });
+    form.addEventListener("submit", function(e) {
+        e.preventDefault();
+        fetch("/api/display-choice", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(Object.fromEntries(new FormData(form)))
+        }).then(function(answer) {
+            if (!answer.ok) throw new Error();
+            location.reload();
+        }).catch(function() { problem.hidden = false; });
+    });
+})();
+
 // Browser WebSocket for push updates
 (function() {
     let ws;

@@ -2022,6 +2022,36 @@ article header {
     font-family: var(--font-body);
 }
 
+.display-choice form {
+    width: min(22rem, 94vw);
+    margin: 0;
+    padding: 1.2rem;
+}
+
+.display-choice h2 {
+    margin-bottom: 1rem;
+    font-size: 1.1rem;
+}
+
+.display-choice .settings-input,
+#display-settings-form .settings-input {
+    margin-bottom: 0;
+}
+
+.display-choice .settings-btn,
+#display-settings-form .settings-btn {
+    width: auto;
+    margin: 0;
+}
+
+.display-choice .settings-actions {
+    margin-top: 1rem;
+}
+
+#display-settings-form {
+    margin: 0;
+}
+
 .settings-input[readonly] {
     opacity: 0.7;
 }
@@ -3457,22 +3487,11 @@ html[data-theme="light"] .login-poster-wall {
     right: auto;
 }
 
-.nav-user-menu .nav-languages {
-    display: block;  /* the languages are one below the other, unlike in the groups of Pico */
-    margin-bottom: 0.25rem;
-    padding-bottom: 0.25rem;
-    border-bottom: 1px solid var(--border);
-}
-
-.nav-user-menu .nav-languages button {
-    display: block;
-    width: 100%;
-    margin: 0;
-}
-
-.nav-languages button[aria-pressed="true"] {
-    color: var(--accent);
-    font-weight: 600;
+.nav-user-menu .nav-display-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
 }
 
 .nav-user-menu button:hover,

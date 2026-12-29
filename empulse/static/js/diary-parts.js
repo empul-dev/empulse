@@ -1,6 +1,8 @@
 /* The diary: what its parts draw with. */
 (function() {
-    var display = window.EMPULSE_DISPLAY || {}, LOCALE = display.date_format === "MM/DD/YYYY" ? "en-US" : "en-GB";
+    var display = window.EMPULSE_DISPLAY || {}, LANGUAGE = document.documentElement.lang;
+    // English has two orders for a date with a written month. The other languages have one
+    var LOCALE = LANGUAGE !== "en" ? LANGUAGE : display.date_format === "MM/DD/YYYY" ? "en-US" : "en-GB";
     var REST_DELAY = 120;  // milliseconds on an entry before the pictures are loaded that are not needed to pass it
 
     // The place in time of a diary without entries: no title and no day, so in no month either
@@ -30,7 +32,7 @@
     }
 
     // Without the year or the day, for which the display settings have no order
-    function shortDate(day, shown) { return noon(day).toLocaleDateString("en-GB", shown); }
+    function shortDate(day, shown) { return noon(day).toLocaleDateString(LANGUAGE === "en" ? "en-GB" : LANGUAGE, shown); }
 
     function daysInMonth(day) { return new Date(+day.slice(0, 4), +day.slice(5, 7), 0).getDate(); }
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Everyone chooses their own language, date format, time format and start of the week,** under "Language & formats" in the user menu. The choice is the same on every device. Without one, the language is that of the browser.
+- Settings: the date format, time format and start of the week are defaults now, for everyone who has not chosen. They can also be "Automatic", which fits the language and region of each user. Saved settings stay as they are. If nobody has ever saved any, all three start as "Automatic". The timezone still applies to everyone.
 - **Diary: changing between the views is smoother, above all in Safari and on slower computers.** The colours behind the posters are only blurred once instead of for every frame, and look almost the same.
 - Diary: the calendar opens sooner, because its posters are loaded before, and so are those of the months beside the open one. A slow poster holds up the change for 80 milliseconds at most, instead of 400, and fades in later.
 - Diary: if the change still stutters, only the poster of the current entry flies, and if that is too much, the views change without an animation. This lasts until the tab is closed.

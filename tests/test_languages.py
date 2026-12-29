@@ -11,7 +11,6 @@ from empulse.db.cached import cached
 from empulse.formatting import format_date, format_date_short, format_hours, format_last_seen, format_month, format_size
 from empulse.models import SessionInfo
 from empulse.web.api import cached_response
-from empulse.web.display import LANGUAGE_COOKIE, preferred_language
 from tests.test_web import client  # noqa: F401
 
 ROOT = Path(__file__).parent.parent
@@ -103,19 +102,13 @@ def test_scripts_in_templates_do_not_use_the_functions_of_the_static_ones():
     ("", "en"), ("de-DE,de;q=0.9,en;q=0.8", "de"), ("en-US,en;q=0.9,de;q=0.8", "en"), ("fr,de;q=0.5", "de"), ("fr", "en"),
     ("en;q=0.2, DE;q=0.7", "de"), ("de;q=0,en;q=0.1", "en"), ("de;q=x", "en"), ("*", "en"),
 ])
-def test_the_language_of_the_browser(header, expected):
-    assert preferred_language(header) == expected
+async def test_the_language_of_the_browser(client, header, expected):  # noqa: F811
+    assert f'<html lang="{expected}"' in (await client.get("/", headers={"Accept-Language": header})).text
 
 
-async def test_the_chosen_language_wins_over_the_browser(client):  # noqa: F811
-    browser = {"Accept-Language": "de"}
-    page = (await client.get("/", headers=browser)).text
+async def test_a_page_has_all_texts_in_its_language(client):  # noqa: F811
+    page = (await client.get("/", headers={"Accept-Language": "de"})).text
     assert '<html lang="de"' in page and ">Tagebuch</a>" in page and "Vor %(num)s Tag hinzugef" in page
-    answer = await client.put("/api/language?language=en", headers=ORIGIN)
-    assert f"{LANGUAGE_COOKIE}=en" in answer.headers["set-cookie"]
-    page = (await client.get("/", headers=browser)).text
-    assert '<html lang="en"' in page and ">Diary</a>" in page
-    assert (await client.put("/api/language?language=xx", headers=ORIGIN)).status_code == 400
 
 
 async def test_the_login_page_is_in_the_language_of_the_browser(client, monkeypatch):  # noqa: F811

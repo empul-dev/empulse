@@ -18,11 +18,13 @@ from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
-from empulse.web.display import LanguageMiddleware, display_of
+from empulse.web.display import LanguageMiddleware, display_choice, display_of
 from empulse.play_scope import EVERYONE
 from empulse import i18n
 from empulse.stream_kind import STREAM_KINDS
 from empulse.formatting import (
+    FORMAT_EXAMPLES,
+    FORMATS,
     format_date,
     format_time,
     format_datetime,
@@ -87,6 +89,9 @@ templates.env.filters["translate"] = i18n.t
 templates.env.filters["number"] = i18n.number
 templates.env.globals["language"] = i18n.language
 templates.env.globals["languages"] = i18n.LANGUAGES
+templates.env.globals["formats"] = FORMATS
+templates.env.globals["format_examples"] = FORMAT_EXAMPLES
+templates.env.globals["display_choice"] = display_choice
 templates.env.globals["script_texts"] = i18n.script_texts
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
@@ -315,7 +320,6 @@ def create_app() -> FastAPI:
 
     from empulse.web.router import router as web_router
     from empulse.web.api import router as api_router
-    from empulse.web.display import router as display_router
     from empulse.web.linked_users import router as linked_users_router
     from empulse.web.play_time import router as play_time_router
     from empulse.web.playback_import import router as playback_import_router
@@ -329,7 +333,6 @@ def create_app() -> FastAPI:
     app.include_router(cleanup_router)
     app.include_router(transcoding_router)
     app.include_router(api_router, prefix="/api")
-    app.include_router(display_router, prefix="/api")
     app.include_router(linked_users_router, prefix="/api")
     app.include_router(play_time_router, prefix="/api")
     app.include_router(playback_import_router, prefix="/api")

@@ -18,6 +18,7 @@ from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import persons as persons_db, users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
+from empulse.db.display import get_own_choice
 from empulse.formatting import LIBRARY_LABELS
 from empulse.i18n import mark, t
 from empulse.models import PersonInfo, HistoryRecord
@@ -28,7 +29,7 @@ from empulse.web.auth import (
     check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, LOCAL_ADMIN, SESSION_MAX_AGE,
 )
 from empulse.web.deps import admin_only, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
-from empulse.web.display import display_tz
+from empulse.web.display import choice_in_browser, display_defaults, display_tz, keep_language_for_login
 from empulse.web.playback_import import offers_import
 from empulse.web.review import review_banner
 
@@ -589,6 +590,8 @@ async def _open_session(request: Request, sign_in: SignIn | None, fallback_name:
         httponly=True, samesite="lax", max_age=SESSION_MAX_AGE,
         secure=request.url.scheme == "https",
     )
+    choice = await get_own_choice(db, sign_in.user_id) if sign_in else choice_in_browser(request)
+    keep_language_for_login(response, choice["language"])
     return response
 
 
@@ -630,6 +633,7 @@ async def settings_page(request: Request):
         "active": "settings",
         "settings": SettingsView.from_settings(), "server_info": server_info,
         "servers": await connections.status() if connections else [],
+        "display_defaults": display_defaults(request),
         "update_info": update_info,
         "update_check_enabled": bool(update_checker),
     })

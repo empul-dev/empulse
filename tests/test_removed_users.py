@@ -13,6 +13,7 @@ from empulse import database
 from empulse.activity.poller import SessionPoller
 from empulse.backups import backup_root, validate_backup
 from empulse.db import users as users_db
+from empulse.db.display import get_own_choice, save_own_choice
 from empulse.emby.client import EmbyClient
 from empulse.emby.models import EmbyUser
 from empulse.emby.server import EmbyServer
@@ -185,6 +186,8 @@ async def fill(db):
 class TestDelete:
     async def test_deletes_everything_of_this_user_only(self, live, removed, tmp_path):  # noqa: F811
         plays = await fill(live)
+        for user in ("ann", "ben"):
+            await save_own_choice(live, user, {"language": "de"})
         await users_db.get_all_users(live, EVERYONE)  # remembered result must not survive
 
         await removed.delete("ben")
@@ -195,6 +198,7 @@ class TestDelete:
         assert [r["emby_user_id"] for r in await rows(live, "login_sessions")] == ["ann"]
         assert [r["id"] for r in await rows(live, "play_time_repairs")] == [1]
         assert [r["history_id"] for r in await rows(live, "play_time_changes")] == [plays["ann"]]
+        assert [(await get_own_choice(live, user))["language"] for user in ("ann", "ben")] == ["de", None]
         [backup] = backups(tmp_path)
         validate_backup(backup)
         saved = sqlite3.connect(backup / "database.sqlite3")

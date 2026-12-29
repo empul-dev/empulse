@@ -3,6 +3,7 @@
     uv run --locked --extra dev --with playwright==1.60.0 pytest tests/test_browser.py tests/test_browser_diary.py
 """
 
+import re
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -19,7 +20,7 @@ from demo import demo, sign_in  # noqa: E402
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
     with demo(tmp_path_factory.mktemp("demo")) as (browser, base_url):
-        context = browser.new_context()
+        context = browser.new_context(locale="en-GB")
         sign_in(context, base_url)
         yield context, base_url
 
@@ -47,7 +48,7 @@ def page(site):
 
 @pytest.fixture
 def phone(site):
-    context = site[0].browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    context = site[0].browser.new_context(locale="en-GB", viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     sign_in(context, site[1])
     with open_page(context, site[1]) as page:
         yield page
@@ -115,20 +116,37 @@ def test_longer_entries_of_the_menu_go_behind_the_button(page):
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
 
 
-def test_the_language_can_be_chosen_in_the_user_menu(site):
-    context = site[0].browser.new_context(locale="de-DE")
+def test_language_and_formats_can_be_chosen_in_the_user_menu(site):
+    context = site[0].browser.new_context(locale="en-US")
     sign_in(context, site[1])
     with open_page(context, site[1]) as page:
-        page.goto(page.base, wait_until="networkidle")
-        assert page.locator("nav a.active").inner_text() == "Dashboard"
+        page.goto(f"{page.base}/graphs", wait_until="networkidle")
+        assert page.evaluate("empulseFormat.formatDate('2026-02-28')") == "02/28/2026"
+        page.locator(".nav-user-btn").click()
+        page.get_by_role("button", name="Language & formats").click()
+        dialog = page.get_by_role("dialog", name="Language & formats")
+        default = dialog.get_by_label("Date format").locator("option").first
+        assert default.inner_text() == "Default (02/28/2026)"
+        dialog.get_by_label("Language", exact=True).select_option(label="Deutsch")
+        assert default.inner_text() == "Default (28.02.2026)"
+        page.keyboard.press("Escape")
+        page.locator(".nav-user-btn").click()
+        page.get_by_role("button", name="Language & formats").click()
+        assert dialog.get_by_label("Language", exact=True).input_value() == "", "what was not saved is gone"
+        dialog.get_by_label("Language", exact=True).select_option(label="Deutsch")
+        dialog.get_by_label("Date format").select_option(label="28/02/2026")
+        dialog.get_by_role("button", name="Save").click()
+
+        page.locator("html[lang=de]").wait_for()
+        page.wait_for_load_state("networkidle")
         assert page.locator("nav a[href='/diary']").inner_text() == "Tagebuch"
         assert page.evaluate("[tn('Added %(num)s day ago', 'Added %(num)s days ago', 1), tn('Added %(num)s day ago', 'Added %(num)s days ago', 2)]") == [
             "Vor 1 Tag hinzugefügt", "Vor 2 Tagen hinzugefügt"]
         assert page.evaluate("empulseFormat.getDowLabels(true)") == ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
-        page.locator(".nav-user-btn").click()
-        page.get_by_role("button", name="English").click()
-        page.locator("html[lang=en]").wait_for()
-        assert page.locator("nav a[href='/diary']").inner_text() == "Diary"
-        assert page.evaluate("empulseFormat.getDowLabels()") == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        labels = page.evaluate("[...document.querySelectorAll('canvas')].flatMap(c => Chart.getChart(c)?.data.labels ?? []).map(String)")
+        assert any(re.fullmatch(r"\d\d/\d\d", label) for label in labels) and "Mo" in {label[:2] for label in labels}
+        page.goto(f"{page.base}/history", wait_until="networkidle")
+        assert re.fullmatch(r"\d\d/\d\d/\d{4}", page.locator("td.col-date").first.inner_text())
+        page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
+        assert re.search(r"(Mon|Diens|Mitt|Donners|Frei|Sams|Sonn)(tag|woch), \d+\. \w+ 20\d\d", page.locator("main").inner_text())
     context.close()
-

@@ -12,7 +12,9 @@ from urllib.parse import urlparse
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
+from empulse.db.display import CHOICES
 from empulse.db.users import name_key
+from empulse.web.display import apply_choice
 
 COOKIE_NAME = "empulse_session"
 SESSION_MAX_AGE = 7 * 24 * 3600  # 7 days
@@ -264,7 +266,8 @@ class AuthMiddleware:
         db = get_db()
         token_h = hash_token(token)
         cursor = await db.execute(
-            "SELECT username, revoked FROM login_sessions WHERE token_hash = ?",
+            f"""SELECT s.username, s.revoked, {', '.join(f'u.{name}' for name in CHOICES)}
+                FROM login_sessions s LEFT JOIN users u ON u.emby_user_id = s.emby_user_id WHERE s.token_hash = ?""",
             [token_h],
         )
         row = await cursor.fetchone()
@@ -273,6 +276,7 @@ class AuthMiddleware:
 
         # Fill in username from DB
         session_user.username = row["username"] or session_user.user_id
+        apply_choice(request, None if session_user.user_id == LOCAL_ADMIN else row)
 
         # CSRF origin check for state-changing methods
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):

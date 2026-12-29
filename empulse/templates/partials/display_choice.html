@@ -1,0 +1,41 @@
+{# The dialog "Language & formats" of the user menu. The settings of the installation offer the same formats. #}
+{% macro format_options(name, selected) %}
+{% for value in formats[name] %}
+<option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ format_examples[value] | translate }}</option>
+{% endfor %}
+{% endmacro %}
+
+{% macro field(id, name, label) %}
+<div class="settings-field">
+    <label class="settings-label" for="{{ id }}">{{ label }}</label>
+    <select id="{{ id }}" name="{{ name }}" class="settings-input" autocomplete="off">{{ caller() }}</select>
+</div>
+{% endmacro %}
+
+{% macro dialog(choice) %}
+{% macro default_label(name, language) %}{{ _("Default (%(value)s)", value=format_examples[choice.defaults[language][name]] | translate) }}{% endmacro %}
+{% macro labels(language) %}{% for name in formats %}{{ default_label(name, language) }}{% if not loop.last %}|{% endif %}{% endfor %}{% endmacro %}
+{% set reads = choice.chosen.language or choice.browser_language %}
+<dialog id="display-choice" class="review-dialog display-choice" aria-labelledby="display-choice-title">
+    <form>
+        <h2 id="display-choice-title">{{ _("Language & formats") }}</h2>
+        {% call field("dc-language", "language", _("Language")) %}
+        <option value="" data-defaults="{{ labels(choice.browser_language) }}">{{ _("Same as the browser (%(language)s)", language=languages[choice.browser_language]) }}</option>
+        {% for code, name in languages.items() %}
+        <option value="{{ code }}" lang="{{ code }}" data-defaults="{{ labels(code) }}"{% if code == choice.chosen.language %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+        {% endcall %}
+        {% for name, label in {"date_format": _("Date format"), "time_format": _("Time format"), "week_start": _("Week starts on")}.items() %}
+        {% call field("dc-" ~ name, name, label) %}
+        <option value="">{{ default_label(name, reads) }}</option>
+        {{ format_options(name, choice.chosen[name]) }}
+        {% endcall %}
+        {% endfor %}
+        <p class="error" role="alert" hidden>{{ _("Could not be saved.") }}</p>
+        <div class="settings-actions">
+            <button type="submit" class="settings-btn settings-btn-primary">{{ _("Save") }}</button>
+            <button type="button" class="settings-btn settings-btn-secondary" data-close>{{ _("Cancel") }}</button>
+        </div>
+    </form>
+</dialog>
+{% endmacro %}

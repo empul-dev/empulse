@@ -13,12 +13,14 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel
 from empulse.web.servers import SERVER_COOKIE, choosable_servers, client_for, client_for_server, clients_for, connections_of
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
 from empulse.db import history as history_db, stats as stats_db, users as users_db
 from empulse.db.cached import remember
+from empulse.db.display import CHOICES, save_display_settings, save_own_choice
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyImageError
@@ -38,6 +40,8 @@ from empulse.web.deps import (
     require_self_or_admin,
     require_visible,
 )
+from empulse.web.auth import LOCAL_ADMIN
+from empulse.web.display import display_defaults, keep_choice_in_browser, keep_language_for_login
 from empulse.web.poster_cache import POSTER_WIDTH
 from empulse.web.unwatched import fetch_unwatched_items
 
@@ -1036,9 +1040,7 @@ async def login_poster(request: Request, item_id: str):
 
 @router.get("/display-settings")
 async def get_display_settings_api(request: Request):
-    from empulse.formatting import DEFAULT_DISPLAY
-    display = getattr(request.app.state, "display_settings", DEFAULT_DISPLAY)
-    return JSONResponse(display)
+    return JSONResponse(display_defaults(request))
 
 
 @router.post("/display-settings")
@@ -1049,11 +1051,32 @@ async def save_display_settings_api(request: Request):
 
     data = await request.json()
     db = get_db()
-    from empulse.db.display import save_display_settings
-
     saved = await save_display_settings(db, data)
     request.app.state.display_settings = saved
     return JSONResponse(saved)
+
+
+class DisplayChoice(BaseModel):
+    """An empty value takes the choice back."""
+    language: str
+    date_format: str
+    time_format: str
+    week_start: str
+
+
+@router.put("/display-choice")
+async def save_display_choice(request: Request, choice: DisplayChoice):
+    """Always of whoever is signed in, so that nobody can change that of someone else."""
+    values = choice.model_dump()
+    if any(value and value not in CHOICES[name] for name, value in values.items()):
+        return Response(status_code=400)
+    response = JSONResponse({"status": "ok"})
+    if request.state.user.user_id == LOCAL_ADMIN:
+        keep_choice_in_browser(response, values)
+    else:
+        await save_own_choice(get_db(), request.state.user.user_id, values)
+    keep_language_for_login(response, values["language"])
+    return response
 
 
 @router.get("/timezones")
