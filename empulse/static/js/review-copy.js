@@ -1,5 +1,5 @@
 /* Year in review: every text of the video, in German and English.
-   The pages around it are in English like the rest of Empulse. */
+   The texts of the pages around it are in empulse/locales. */
 (function () {
     "use strict";
 

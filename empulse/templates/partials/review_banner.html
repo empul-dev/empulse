@@ -1,12 +1,12 @@
-<section id="review-banner" class="review-banner" aria-label="Year in review {{ review_banner.year }}" hidden>
+<section id="review-banner" class="review-banner" aria-label="{{ _("Year in review %(year)s", year=review_banner.year) }}" hidden>
     <div class="review-beams" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="review-fan" aria-hidden="true"></div>
     <strong>{{ review_banner.year }}</strong>
     <div>
-        <p>{{ "The year in review is here" if current_user.role == "admin" else "Your year in review is here" }}</p>
-        <a class="settings-btn settings-btn-primary" href="{{ review_banner.url }}">Watch</a>
+        <p>{{ _("The year in review is here") if current_user.role == "admin" else _("Your year in review is here") }}</p>
+        <a class="settings-btn settings-btn-primary" href="{{ review_banner.url }}">{{ _("Watch") }}</a>
     </div>
-    <button type="button" aria-label="Hide until next December">&times;</button>
+    <button type="button" aria-label="{{ _("Hide until next December") }}">&times;</button>
 </section>
 <script nonce="{{ csp_nonce }}">
 (function () {

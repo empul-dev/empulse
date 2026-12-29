@@ -6,7 +6,7 @@ import aiosqlite
 
 from empulse.formatting import DEFAULT_DISPLAY
 
-VALID_DATE_FORMATS = {"YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"}
+VALID_DATE_FORMATS = {"YYYY-MM-DD", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY"}
 VALID_TIME_FORMATS = {"24h", "12h"}
 VALID_WEEK_STARTS = {"monday", "sunday"}
 

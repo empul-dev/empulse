@@ -10,6 +10,8 @@ from weakref import WeakKeyDictionary
 
 import aiosqlite
 
+from empulse.i18n import untranslated
+
 MAX_RESULTS = 512  # a dashboard and the graphs take about 30, for each user
 _results: WeakKeyDictionary[aiosqlite.Connection, OrderedDict[tuple, tuple]] = WeakKeyDictionary()
 
@@ -40,12 +42,15 @@ async def remember(db: aiosqlite.Connection, key: tuple, compute: Callable[[], A
 def cached(query: Callable) -> Callable:
     """Remember the results of a query, for each combination of arguments.
 
-    Not for queries that depend on the time of day, such as the last 24 hours.
+    Not for queries that depend on the time of day, such as the last 24 hours. Texts in them stay
+    English, because the result is for every language: translate them after the query.
     """
 
     @functools.wraps(query)
     async def wrapper(db: aiosqlite.Connection, *args, **kwargs):
         key = (query.__module__, query.__name__, args, tuple(sorted(kwargs.items())))
-        return copy.deepcopy(await remember(db, key, lambda: query(db, *args, **kwargs)))
+        with untranslated():
+            result = await remember(db, key, lambda: query(db, *args, **kwargs))
+        return copy.deepcopy(result)
 
     return wrapper

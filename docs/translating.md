@@ -1,0 +1,35 @@
+# Translating
+
+English is the text in the code. Every other language is one file in `empulse/locales/`, such as `de.po`. What it does not translate stays English.
+
+A request gets the language chosen in the user menu (cookie `empulse_language`), or else the one of the browser.
+
+## Texts in the code
+
+| Where | How |
+|---|---|
+| Template | `{{ _("Paused") }}`, `{{ _("Ends at %(time)s", time=...) }}`, `{{ ngettext("%(num)s play", "%(num)s plays", count) }}` |
+| Python | `t("Unknown")`, `tn("%(num)s play", "%(num)s plays", count)` from `empulse/i18n.py` |
+| Script in `static/js` | the same `t()` and `tn()`, from `app.js` |
+| Script in a template | `{{ _("Unknown") \| tojson }}` |
+| Constant | `mark("Direct Play")`, translated when it is shown: `t(value)`, or `{{ value \| translate }}` in a template |
+| Same word, different meaning | `{{ pgettext("before a number of days", "Last") }}` |
+
+- Translate whole sentences with placeholders. Do not put them together from parts or add an "s": the order and the plural differ in other languages.
+- `_()` in a template trusts its text as HTML, so it only takes a text written there. A value goes through `| translate`.
+- In a template, a percent sign inside `_()` is written `%%`.
+- Texts of the log, and names from Emby, stay as they are.
+- `@cached` remembers results for every language, so texts inside it stay English. Translate after it.
+- Numbers go through `number()`, dates through `formatting.py`. The date format is a setting for everyone and does not depend on the language.
+
+After a change, run `make translations`. It adds new texts to the files and removes unused ones. Then fill in the empty `msgstr`. `tests/test_languages.py` fails while one is missing, or if a template has a text outside `_()`. Pages that are still in English are listed there in `NOT_TRANSLATED_YET`. Texts in the scripts of a template and in Python are not checked, so look at the page with `look.py --language de`.
+
+## Another language
+
+1. Add it to `LANGUAGES` in `empulse/i18n.py`, with its own name: `"fr": "Français"`.
+2. `make translations` creates the file. Translate it.
+3. `look.py / /graphs --language fr` takes pictures of the pages.
+
+## Words in German
+
+People are addressed with "du". Play: Wiedergabe. Watch time: Wiedergabezeit. Diary: Tagebuch. History: Verlauf. Graphs: Diagramme. Cleanup: Aufräumen. Transcode: Transkodierung. TV Shows: Serien. Watched: gesehen.

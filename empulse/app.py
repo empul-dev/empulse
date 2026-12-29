@@ -18,7 +18,9 @@ from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
+from empulse.web.language import LanguageMiddleware
 from empulse.play_scope import EVERYONE
+from empulse import i18n
 from empulse.stream_kind import STREAM_KINDS
 from empulse.formatting import (
     format_date,
@@ -83,6 +85,13 @@ class EmpulseTemplates(Jinja2Templates):
 
 
 templates = EmpulseTemplates(directory=str(BASE_DIR / "templates"))
+templates.env.add_extension("jinja2.ext.i18n")
+templates.env.install_gettext_callables(i18n.t, i18n.ngettext, newstyle=True, pgettext=i18n.pgettext)
+# For values: _() is only for texts in the template, because it trusts them as HTML
+templates.env.filters["translate"] = i18n.t
+templates.env.globals["language"] = i18n.language
+templates.env.globals["languages"] = i18n.LANGUAGES
+templates.env.globals["script_texts"] = i18n.script_texts
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
 templates.env.globals["server_cookie"] = SERVER_COOKIE
@@ -310,6 +319,7 @@ def create_app() -> FastAPI:
 
     from empulse.web.router import router as web_router
     from empulse.web.api import router as api_router
+    from empulse.web.language import router as language_router
     from empulse.web.linked_users import router as linked_users_router
     from empulse.web.play_time import router as play_time_router
     from empulse.web.playback_import import router as playback_import_router
@@ -323,6 +333,7 @@ def create_app() -> FastAPI:
     app.include_router(cleanup_router)
     app.include_router(transcoding_router)
     app.include_router(api_router, prefix="/api")
+    app.include_router(language_router, prefix="/api")
     app.include_router(linked_users_router, prefix="/api")
     app.include_router(play_time_router, prefix="/api")
     app.include_router(playback_import_router, prefix="/api")
@@ -352,6 +363,7 @@ def create_app() -> FastAPI:
         secret=settings.secret_key,
     )
 
+    app.add_middleware(LanguageMiddleware)  # before the login, whose pages have texts too
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=5)
     return app

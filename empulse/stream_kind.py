@@ -4,14 +4,16 @@ import json
 import re
 from collections.abc import Mapping
 
-# From the cheapest to the most expensive. "Transcode" is one of which nothing else is known.
+from empulse.i18n import mark
+
+# The texts are translated when shown. From the cheapest to the most expensive. "Transcode" is one of which nothing else is known.
 STREAM_KINDS = {
-    "DirectPlay": "Direct Play",
-    "DirectStream": "Direct Stream",
-    "Transcode": "Transcode",
-    "Remux": "Remux",
-    "AudioTranscode": "Audio transcode",
-    "VideoTranscode": "Video transcode",
+    "DirectPlay": mark("Direct Play"),
+    "DirectStream": mark("Direct Stream"),
+    "Transcode": mark("Transcode"),
+    "Remux": mark("Remux"),
+    "AudioTranscode": mark("Audio transcode"),
+    "VideoTranscode": mark("Video transcode"),
 }
 # What the kind of a play depends on
 KIND_COLUMNS = ("play_method", "video_decision", "audio_decision", "stream_info", "item_type")

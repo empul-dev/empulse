@@ -286,7 +286,7 @@ async def test_a_normal_user_can_change_nothing(client, alice):  # noqa: F811
     client.cookies.set(COOKIE_NAME, alice)
     for route in api_routes(client._test_app):
         for method, path in product(route.methods - {"GET", "HEAD"}, paths(route)):
-            if path not in ("/login", "/logout"):
+            if path not in ("/login", "/logout", "/api/language"):
                 assert (await client.request(method, path)).status_code == 403, f"{method} {path}"
 
 

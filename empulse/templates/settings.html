@@ -91,6 +91,7 @@
                             <label class="settings-label">Date Format</label>
                             <select id="ds-date-format" class="settings-input">
                                 <option value="YYYY-MM-DD" {% if display.date_format == 'YYYY-MM-DD' %}selected{% endif %}>2026-02-28 (ISO)</option>
+                                <option value="DD.MM.YYYY" {% if display.date_format == 'DD.MM.YYYY' %}selected{% endif %}>28.02.2026 (DE)</option>
                                 <option value="DD/MM/YYYY" {% if display.date_format == 'DD/MM/YYYY' %}selected{% endif %}>28/02/2026 (EU)</option>
                                 <option value="MM/DD/YYYY" {% if display.date_format == 'MM/DD/YYYY' %}selected{% endif %}>02/28/2026 (US)</option>
                             </select>

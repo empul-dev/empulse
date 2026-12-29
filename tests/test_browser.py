@@ -98,5 +98,37 @@ def test_menu_does_not_overlap_the_name(page, path):
     assert len({round(box["y"]) for box in page.locator("nav.container-fluid > ul:last-child > li > a").evaluate_all("links => links.map(a => a.getBoundingClientRect().toJSON())")}) == 1
     assert page.locator(".nav-hamburger").is_hidden()
     page.set_viewport_size({"width": 1255, "height": 800})
+    page.locator(".nav-hamburger").wait_for()  # visible
+
+
+def test_longer_entries_of_the_menu_go_behind_the_button(page):
+    page.set_viewport_size({"width": 1400, "height": 800})
+    page.goto(page.base, wait_until="networkidle")
+    page.evaluate("document.querySelector('.nav-user-menu').style.width = '900px'; dispatchEvent(new Event('resize'))")
+    assert page.locator(".nav-hamburger").is_hidden()  # the closed menu of the user takes no room
+    page.evaluate("""() => {
+        document.querySelector('.nav-user-menu').style.width = '';
+        document.querySelectorAll('nav.container-fluid > ul:last-child a').forEach(a => { a.textContent += ' and more'; });
+        dispatchEvent(new Event('resize'));
+    }""")
     assert page.locator(".nav-hamburger").is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+
+
+def test_the_language_can_be_chosen_in_the_user_menu(site):
+    context = site[0].browser.new_context(locale="de-DE")
+    sign_in(context, site[1])
+    with open_page(context, site[1]) as page:
+        page.goto(page.base, wait_until="networkidle")
+        assert page.locator("nav a.active").inner_text() == "Dashboard"
+        assert page.locator("nav a[href='/diary']").inner_text() == "Tagebuch"
+        assert page.evaluate("[tn('Added %(num)s day ago', 'Added %(num)s days ago', 1), tn('Added %(num)s day ago', 'Added %(num)s days ago', 2)]") == [
+            "Vor 1 Tag hinzugefügt", "Vor 2 Tagen hinzugefügt"]
+        assert page.evaluate("empulseFormat.getDowLabels(true)") == ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+        page.locator(".nav-user-btn").click()
+        page.get_by_role("button", name="English").click()
+        page.locator("html[lang=en]").wait_for()
+        assert page.locator("nav a[href='/diary']").inner_text() == "Diary"
+        assert page.evaluate("empulseFormat.getDowLabels()") == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    context.close()
 

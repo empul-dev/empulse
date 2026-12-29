@@ -19,6 +19,7 @@ from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import persons as persons_db, users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.formatting import LIBRARY_LABELS
+from empulse.i18n import mark, t
 from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -428,15 +429,15 @@ async def library_detail(request: Request, item_type: str, scope: PlayScope = De
 
 
 _LOGIN_ERRORS = {
-    "invalid": "Invalid username or password.",
-    "rate_limited": "Too many attempts. Please try again later.",
-    "rejected": "Request rejected.",
-    "expired": "Please sign in again.",
-    "emby_down": "Emby is unavailable right now. Try again later.",
+    "invalid": mark("Invalid username or password."),
+    "rate_limited": mark("Too many attempts. Please try again later."),
+    "rejected": mark("Request rejected."),
+    "expired": mark("Please sign in again."),
+    "emby_down": mark("Emby is unavailable right now. Try again later."),
     # For every name, also one that is on no server
-    "partly_down": "Sign-in failed. Check your username and password, or try again later: Emby is not fully available.",
-    "unknown_server": "Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY.",
-    "disabled": "Your account has not been enabled yet. Ask an admin to enable it.",
+    "partly_down": mark("Sign-in failed. Check your username and password, or try again later: Emby is not fully available."),
+    "unknown_server": mark("Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY."),
+    "disabled": mark("Your account has not been enabled yet. Ask an admin to enable it."),
 }
 
 
@@ -459,7 +460,7 @@ def _client_ip(request: Request) -> str:
 
 @router.get("/login")
 async def login_page(request: Request, error: str = ""):
-    return _login_page(request, error=_LOGIN_ERRORS.get(error, ""))
+    return _login_page(request, error=t(_LOGIN_ERRORS.get(error, "")))
 
 
 @router.post("/login")

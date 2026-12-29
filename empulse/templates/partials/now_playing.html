@@ -9,24 +9,24 @@
         </div>
         <div class="now-playing-info">
             <div>
-                <span class="user-name">{{ s.user_name or "Unknown" }}</span>
+                <span class="user-name">{{ s.user_name or _("Unknown") }}</span>
                 <span class="device-info">{{ s.client or "" }} · {{ s.device_name or "" }}{{ server_suffix.get(s.server_id, "") }}</span>
             </div>
             <p class="title">{{ s.display_title }}</p>
             <div class="progress-info">
                 <progress value="{{ s.progress_percent }}" max="100"></progress>
                 <small>{{ s.progress_minutes }}m / {{ s.runtime_minutes }}m ({{ s.progress_percent }}%)</small>
-                {% if s.ends_at > now %}{# not while Emby is unreachable for long #}<small>Ends at {{ s.ends_at | fmt_time(display) }}</small>{% endif %}
+                {% if s.ends_at > now %}{# not while Emby is unreachable for long #}<small>{{ _("Ends at %(time)s", time=s.ends_at | fmt_time(display)) }}</small>{% endif %}
             </div>
             <div class="now-playing-footer">
                 <span class="play-method" data-kind="{{ s.stream_kind }}">
-                    {{ stream_kinds.get(s.stream_kind, "Unknown") }}
+                    {{ stream_kinds.get(s.stream_kind, "Unknown") | translate }}
                 </span>
                 {% if s.is_paused %}
-                <span class="paused-badge">Paused</span>
+                <span class="paused-badge">{{ _("Paused") }}</span>
                 {% endif %}
                 {% if current_user and current_user.role == 'admin' %}
-                <button class="stop-session-btn" data-session-key="{{ s.session_key }}" title="Stop Stream" aria-label="Stop stream">
+                <button class="stop-session-btn" data-session-key="{{ s.session_key }}" title="{{ _("Stop stream") }}" aria-label="{{ _("Stop stream") }}">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
                 </button>
                 {% endif %}
@@ -49,6 +49,6 @@
 {% else %}
 <div class="empty-state">
     <svg class="empty-state-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-    <div class="empty-state-text">Nothing is currently being played.</div>
+    <div class="empty-state-text">{{ _("Nothing is currently being played.") }}</div>
 </div>
 {% endif %}

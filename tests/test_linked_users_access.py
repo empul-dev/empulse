@@ -107,12 +107,12 @@ async def test_a_linked_user_sees_both_servers_on_every_route_until_unlinked(two
         assert {url for url in for_admin if admin_after[url] != for_admin[url]} <= {"/api/backup"}  # the file itself
 
 
-async def test_a_linked_user_can_change_nothing_but_the_chosen_server(two, ask_all):  # noqa: F811
+async def test_a_linked_user_can_change_nothing_but_the_chosen_server_and_the_language(two, ask_all):  # noqa: F811
     async with two() as (admin, ben):
         await link(admin, "ann", "s2-ben")
         for route in own_data.api_routes(admin.app):
             for method, path in product(route.methods - {"GET", "HEAD"}, own_data.paths(route)):
-                if path not in ("/login", "/logout", "/api/chosen-server"):
+                if path not in ("/login", "/logout", "/api/chosen-server", "/api/language"):
                     assert (await ben.request(method, path)).status_code == 403, f"{method} {path}"
 
 

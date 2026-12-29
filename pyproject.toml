@@ -13,6 +13,7 @@ dependencies = [
     "jinja2~=3.1",
     "python-dotenv~=1.2",
     "python-multipart~=0.0.34",
+    "babel~=2.19",
     "tzdata",  # zoneinfo fallback when the OS lacks tz data (e.g. US/* on Ubuntu 24.04)
 ]
 

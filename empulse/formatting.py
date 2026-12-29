@@ -11,6 +11,10 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from babel.dates import format_date as babel_date
+
+from empulse.i18n import language, mark, number, t
+
 
 # ── Defaults ────────────────────────────────────────────────────────────────
 
@@ -23,13 +27,15 @@ DEFAULT_DISPLAY = {
 
 
 # The item types that have a library page
-LIBRARY_LABELS = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
+LIBRARY_LABELS = {"Movie": mark("Movies"), "Episode": mark("TV Shows"), "Audio": mark("Music")}
 # The charts have the same names in TYPE_LABELS of app.js
-TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": "Live TV"}
+TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": mark("Live TV")}
+# What Emby calls a new title, which is shown as it is in English
+_ITEM_TYPES = (mark("Movie"), mark("Series"), mark("Episode"), mark("Audio"), mark("MusicAlbum"))
 
 
 def type_label(item_type: str | None) -> str:
-    return TYPE_LABELS.get(item_type) or item_type or "Other"
+    return t(TYPE_LABELS.get(item_type) or item_type or mark("Other"))
 
 
 # ── Timezone conversion ────────────────────────────────────────────────────
@@ -52,11 +58,13 @@ def _to_dt(iso_str: str, settings: dict) -> datetime:
 
 
 def format_date(iso_str: str, settings: dict) -> str:
-    """Full date: ``2026-02-28`` / ``28/02/2026`` / ``02/28/2026``."""
+    """Full date: ``2026-02-28`` / ``28.02.2026`` / ``28/02/2026`` / ``02/28/2026``."""
     if not iso_str:
         return ""
     dt = _to_dt(iso_str, settings)
     fmt = settings.get("date_format", "YYYY-MM-DD")
+    if fmt == "DD.MM.YYYY":
+        return dt.strftime("%d.%m.%Y")
     if fmt == "DD/MM/YYYY":
         return dt.strftime("%d/%m/%Y")
     if fmt == "MM/DD/YYYY":
@@ -65,11 +73,13 @@ def format_date(iso_str: str, settings: dict) -> str:
 
 
 def format_date_short(iso_str: str, settings: dict) -> str:
-    """Short date for chart labels: ``02-28`` / ``28/02`` / ``02/28``."""
+    """Short date for chart labels: ``02-28`` / ``28.02.`` / ``28/02`` / ``02/28``."""
     if not iso_str:
         return ""
     dt = _to_dt(iso_str, settings)
     fmt = settings.get("date_format", "YYYY-MM-DD")
+    if fmt == "DD.MM.YYYY":
+        return dt.strftime("%d.%m.")
     if fmt == "DD/MM/YYYY":
         return dt.strftime("%d/%m")
     if fmt == "MM/DD/YYYY":
@@ -79,7 +89,7 @@ def format_date_short(iso_str: str, settings: dict) -> str:
 
 def format_month(iso_str: str, settings: dict) -> str:
     """Month only: ``Feb 2026``."""
-    return _to_dt(iso_str, settings).strftime("%b %Y") if iso_str else ""
+    return babel_date(_to_dt(iso_str, settings), "LLL yyyy", language()) if iso_str else ""
 
 
 # ── Sizes ───────────────────────────────────────────────────────────────────
@@ -90,9 +100,9 @@ def format_size(size: int) -> str:
     value = float(size)
     for unit in ("B", "KB", "MB", "GB"):
         if value < 999.95:
-            return f"{value:.0f} B" if unit == "B" else f"{value:.1f} {unit}"
+            return f"{number(value, 0 if unit == 'B' else 1)} {unit}"
         value /= 1000
-    return f"{value:.1f} TB"
+    return f"{number(value, 1)} TB"
 
 
 # ── Durations ───────────────────────────────────────────────────────────────
@@ -103,7 +113,7 @@ def format_hours(seconds: int) -> str:
     if (minutes := round(seconds / 60)) < 60:
         return f"{minutes} min"
     hours = seconds / 3600
-    return f"{hours:,.0f} h" if hours >= 10 else f"{hours:.1f}".removesuffix(".0") + " h"
+    return f"{number(hours, 0 if hours >= 10 or round(hours, 1).is_integer() else 1)} h"
 
 
 # ── Time formatting ─────────────────────────────────────────────────────────
@@ -129,11 +139,9 @@ def format_datetime(iso_str: str, settings: dict) -> str:
 def format_last_seen(iso_str: str, settings: dict) -> str:
     """Friendly last-seen: ``Feb 28, 2026 14:30``."""
     if not iso_str:
-        return "Never"
+        return t("Never")
     dt = _to_dt(iso_str, settings)
-    if settings.get("time_format") == "12h":
-        return dt.strftime("%b %d, %Y %-I:%M %p")
-    return dt.strftime("%b %d, %Y %H:%M")
+    return f"{babel_date(dt, 'medium', language())} {format_time(iso_str, settings)}"
 
 
 # ── Day-of-week helpers ─────────────────────────────────────────────────────
@@ -185,28 +193,28 @@ def get_hour_label(hour: int, settings: dict) -> str:
 # Known Emby TranscodeReasons values, mapped to a readable label. Anything not
 # in this dict falls back to splitting the PascalCase code into words.
 _TRANSCODE_REASON_LABELS = {
-    "ContainerNotSupported": "Container not supported",
-    "VideoCodecNotSupported": "Video codec not supported",
-    "AudioCodecNotSupported": "Audio codec not supported",
-    "SubtitleCodecNotSupported": "Subtitle codec not supported",
-    "ContainerBitrateExceedsLimit": "Bitrate exceeds limit",
-    "AudioBitrateNotSupported": "Audio bitrate not supported",
-    "AudioChannelsNotSupported": "Audio channel count not supported",
-    "VideoResolutionNotSupported": "Video resolution not supported",
-    "VideoBitDepthNotSupported": "Video bit depth not supported",
-    "VideoFramerateNotSupported": "Video framerate not supported",
-    "VideoLevelNotSupported": "Video level not supported",
-    "VideoProfileNotSupported": "Video profile not supported",
-    "VideoRangeNotSupported": "Video range (HDR/SDR) not supported",
-    "VideoRangeTypeNotSupported": "Video range (HDR/SDR) not supported",
-    "RefFramesNotSupported": "Reference frame count not supported",
-    "AnamorphicVideoNotSupported": "Anamorphic video not supported",
-    "InterlacedVideoNotSupported": "Interlaced video not supported",
-    "SecondaryAudioNotSupported": "Secondary audio not supported",
-    "DirectPlayError": "Direct play error",
-    "UnknownVideoStreamInfo": "Unknown video stream info",
-    "UnknownAudioStreamInfo": "Unknown audio stream info",
-    "AudioIsExternal": "External audio track",
+    "ContainerNotSupported": mark("Container not supported"),
+    "VideoCodecNotSupported": mark("Video codec not supported"),
+    "AudioCodecNotSupported": mark("Audio codec not supported"),
+    "SubtitleCodecNotSupported": mark("Subtitle codec not supported"),
+    "ContainerBitrateExceedsLimit": mark("Bitrate exceeds limit"),
+    "AudioBitrateNotSupported": mark("Audio bitrate not supported"),
+    "AudioChannelsNotSupported": mark("Audio channel count not supported"),
+    "VideoResolutionNotSupported": mark("Video resolution not supported"),
+    "VideoBitDepthNotSupported": mark("Video bit depth not supported"),
+    "VideoFramerateNotSupported": mark("Video framerate not supported"),
+    "VideoLevelNotSupported": mark("Video level not supported"),
+    "VideoProfileNotSupported": mark("Video profile not supported"),
+    "VideoRangeNotSupported": mark("Video range (HDR/SDR) not supported"),
+    "VideoRangeTypeNotSupported": mark("Video range (HDR/SDR) not supported"),
+    "RefFramesNotSupported": mark("Reference frame count not supported"),
+    "AnamorphicVideoNotSupported": mark("Anamorphic video not supported"),
+    "InterlacedVideoNotSupported": mark("Interlaced video not supported"),
+    "SecondaryAudioNotSupported": mark("Secondary audio not supported"),
+    "DirectPlayError": mark("Direct play error"),
+    "UnknownVideoStreamInfo": mark("Unknown video stream info"),
+    "UnknownAudioStreamInfo": mark("Unknown audio stream info"),
+    "AudioIsExternal": mark("External audio track"),
 }
 
 _PASCAL_CASE_SPLIT = re.compile(r"(?<!^)(?=[A-Z])")
@@ -219,7 +227,7 @@ def format_transcode_reason(reason: str) -> str:
     if not reason:
         return ""
     if reason in _TRANSCODE_REASON_LABELS:
-        return _TRANSCODE_REASON_LABELS[reason]
+        return t(_TRANSCODE_REASON_LABELS[reason])
     words = _PASCAL_CASE_SPLIT.split(reason)
     return " ".join(words[:1] + [w.lower() for w in words[1:]])
 
@@ -323,7 +331,8 @@ def _bitrate(bits_per_second: int | None) -> str:
         return ""
     if (kbps := round(bits_per_second / 1000)) < 1000:
         return f"{kbps}\u00a0kbps"
-    return f"{bits_per_second / 1_000_000:.1f}".removesuffix(".0") + "\u00a0Mbps"
+    mbps = round(bits_per_second / 1_000_000, 1)
+    return f"{number(mbps, 0 if mbps.is_integer() else 1)}\u00a0Mbps"
 
 
 def _join(separator: str, *parts: str | None) -> str:

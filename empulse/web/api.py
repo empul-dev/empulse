@@ -23,6 +23,7 @@ from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyImageError
 from empulse.formatting import LIBRARY_LABELS, type_label
+from empulse.i18n import language, t
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -103,11 +104,11 @@ router = APIRouter()
 def cached_response(handler: Callable) -> Callable:
     """Remember the finished response of a chart or of the diary, for each combination of arguments.
 
-    What depends on who is asking must be one of them, like the scope."""
+    What depends on who is asking must be one of them, like the scope. The language is always part of it."""
 
     @functools.wraps(handler)
     async def wrapper(*args, **kwargs) -> Response:
-        key = (handler.__name__, args, tuple(sorted(kwargs.items())))
+        key = (handler.__name__, language(), args, tuple(sorted(kwargs.items())))
         response = await remember(get_db(), key, lambda: handler(*args, **kwargs))
         # A new one each time, since middleware changes the headers
         return Response(response.body, media_type=response.media_type)
@@ -143,7 +144,7 @@ async def stop_session(session_key: str, request: Request):
 
     state_tracker = getattr(request.app.state, "state_tracker", None)
     if not state_tracker:
-        return JSONResponse({"error": "State tracker unavailable"}, status_code=503)
+        return JSONResponse({"error": t("State tracker unavailable")}, status_code=503)
 
     sessions = state_tracker.get_all_sessions()
     target = None
@@ -153,11 +154,11 @@ async def stop_session(session_key: str, request: Request):
             break
 
     if not target:
-        return JSONResponse({"error": "Session not found"}, status_code=404)
+        return JSONResponse({"error": t("Session not found")}, status_code=404)
 
     emby_session_id = target.get("emby_session_id")
     if not emby_session_id:
-        return JSONResponse({"error": "No Emby session ID available"}, status_code=400)
+        return JSONResponse({"error": t("No Emby session ID available")}, status_code=400)
 
     emby_client = client_for_server(request, target.get("server_id"))
     if not emby_client:
@@ -202,7 +203,7 @@ async def stats_cards(
         return await _stats_cards(request, scope, period, metric)
     except Exception:
         logger.exception("stats-cards error")
-        return HTMLResponse('<p class="empty-state">An internal error occurred.</p>')
+        return HTMLResponse(f'<p class="empty-state">{t("An internal error occurred.")}</p>')
 
 
 async def _stats_cards(request: Request, scope: PlayScope, period: Period, metric: str):
@@ -241,7 +242,7 @@ async def _stats_cards(request: Request, scope: PlayScope, period: Period, metri
         elif item.get("item_name") and item.get("year"):
             item["display_title"] = f"{item['item_name']} ({item['year']})"
         else:
-            item["display_title"] = item.get("item_name") or "Unknown"
+            item["display_title"] = item.get("item_name") or t("Unknown")
 
     # Map library types to readable names
     for lib in most_active_libraries:

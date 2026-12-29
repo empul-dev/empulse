@@ -259,40 +259,44 @@ nav.container-fluid ul:has(.nav-server) {
     display: block;
 }
 
-/* Until all nine entries for admins fit beside the name, also with a long user name */
-@media (max-width: 1255px) {
-    .nav-hamburger {
-        display: flex;
-        align-items: center;
-    }
+nav.container-fluid > ul:last-child {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
 
-    nav.container-fluid ul:last-child {
-        display: none;
-        position: absolute;
-        top: 100%;
-        left: 0;
-        right: 0;
-        flex-direction: column;
-        background: var(--bg-secondary);
-        border-bottom: 1px solid var(--border);
-        padding: 0.5rem;
-        gap: 0;
-        z-index: 101;
-    }
+/* The entries behind a button. base.html decides, because their width depends on the language */
+.nav-compact .nav-hamburger {
+    display: flex;
+    align-items: center;
+}
 
-    nav.container-fluid ul:last-child li {
-        width: 100%;
-    }
+nav.container-fluid.nav-compact ul:last-child {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin: 0;  /* Pico moves it 8px out of the window */
+    flex-direction: column;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border);
+    padding: 0.5rem;
+    gap: 0;
+    z-index: 101;
+}
 
-    nav.container-fluid ul:last-child li a {
-        display: block;
-        padding: 0.6rem 1rem;
-        border-radius: 6px;
-    }
+nav.container-fluid.nav-compact ul:last-child li {
+    width: 100%;
+}
 
-    nav.container-fluid.nav-open ul:last-child {
-        display: flex;
-    }
+nav.container-fluid.nav-compact ul:last-child li a {
+    display: block;
+    padding: 0.6rem 1rem;
+    border-radius: 6px;
+}
+
+nav.container-fluid.nav-compact.nav-open ul:last-child {
+    display: flex;
 }
 
 /* === Section Headers === */
@@ -3446,6 +3450,29 @@ html[data-theme="light"] .login-poster-wall {
     font-weight: 400;
     text-align: left;
     cursor: pointer;
+}
+
+.nav-compact .nav-user-menu {
+    left: 0;
+    right: auto;
+}
+
+.nav-user-menu .nav-languages {
+    display: block;  /* the languages are one below the other, unlike in the groups of Pico */
+    margin-bottom: 0.25rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.nav-user-menu .nav-languages button {
+    display: block;
+    width: 100%;
+    margin: 0;
+}
+
+.nav-languages button[aria-pressed="true"] {
+    color: var(--accent);
+    font-weight: 600;
 }
 
 .nav-user-menu button:hover,
