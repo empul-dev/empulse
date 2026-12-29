@@ -207,7 +207,7 @@ async def stats_cards(
         return await _stats_cards(request, scope, period, metric)
     except Exception:
         logger.exception("stats-cards error")
-        return HTMLResponse(f'<p class="empty-state">{t("An internal error occurred.")}</p>')
+        return HTMLResponse('<p class="empty-state">' + t("An internal error occurred.") + "</p>")
 
 
 async def _stats_cards(request: Request, scope: PlayScope, period: Period, metric: str):
@@ -352,7 +352,7 @@ async def history_detail(request: Request, history_id: int, scope: PlayScope = D
     if (forbidden := require_self_or_admin(request, scope, (row or {}).get("user_id") or "")) is not None:
         return forbidden
     if not row:
-        return HTMLResponse(f'<p class="empty-state">{t("Record not found")}</p>')
+        return HTMLResponse('<p class="empty-state">' + t("Record not found") + "</p>")
 
     record = HistoryRecord(**row)
     try:
