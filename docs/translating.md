@@ -19,6 +19,7 @@ A request gets the language that the user has chosen under "Language & formats" 
 - Translate whole sentences with placeholders. Do not put them together from parts or add an "s": the order and the plural differ in other languages. The only exception is a sentence around an input field, such as "Last [30] days".
 - `_()` in a template trusts its text as HTML, so it only takes a text written there. A value goes through `| translate`.
 - In a template, a percent sign inside `_()` is written `%%`.
+- The pages are compiled once per language with their texts in them (`empulse/translated_templates.py`), so a text without values costs no time. The texts of the static scripts are a file of their own that browsers keep, `/static/texts-de.js`.
 - Texts of the log, and names from Emby, stay as they are.
 - `@cached` remembers results for every language, so texts inside it stay English. Translate after it. What a script uses as a key or for a colour stays English too, and the translated text goes beside it.
 - Numbers go through `number()`, or `| number` in a template, dates through `formatting.py`. In a script, that is `empulseFormat.number()`. `exact_number()` keeps all decimal places. The formats are in `display` in a template and in `EMPULSE_DISPLAY` in a script. Do not derive them from the language, because everyone can choose them on their own.

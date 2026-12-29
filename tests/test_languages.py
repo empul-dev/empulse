@@ -104,7 +104,7 @@ async def test_the_language_of_the_browser(client, header, expected):  # noqa: F
 
 async def test_a_page_has_all_texts_in_its_language(client):  # noqa: F811
     page = (await client.get("/", headers={"Accept-Language": "de"})).text
-    assert '<html lang="de"' in page and ">Tagebuch</a>" in page and "Vor %(num)s Tag hinzugef" in page
+    assert '<html lang="de"' in page and ">Tagebuch</a>" in page
 
 
 async def test_the_login_page_is_in_the_language_of_the_browser(client, monkeypatch):  # noqa: F811
@@ -369,3 +369,23 @@ def test_numbers_and_dates_in_english():
     settings = {"timezone": "UTC", "time_format": "12h"}
     assert [format_month("2026-02-08T14:30:00", settings), format_last_seen("2026-02-08T14:30:00", settings)] == ["Feb 2026", "Feb 8, 2026 2:30 PM"]
     assert [format_hours(9000), format_hours(7200), format_hours(3600 * 1234), format_size(999)] == ["2.5 h", "2 h", "1,234 h", "999 B"]
+
+
+async def test_the_texts_of_the_scripts_are_a_file_that_browsers_keep(client):  # noqa: F811
+    page = (await client.get("/history", headers={"Accept-Language": "de"})).text
+    url = re.search(r'src="(/static/texts-de\.js\?v=\w+)"', page)[1]
+    script = await client.get(url)
+    assert "Vor %(num)s Tag hinzugefügt" in script.text
+    assert "immutable" in script.headers["cache-control"] and "javascript" in script.headers["content-type"]
+    assert "texts-" not in (await client.get("/history", headers={"Accept-Language": "en"})).text
+    assert (await client.get("/static/texts-xx.js?v=1")).status_code == 404
+
+
+async def test_a_page_has_the_language_of_each_request_in_turn(client):  # noqa: F811
+    for language, title in (("de", "Verlauf"), ("en", "History"), ("de", "Verlauf")):
+        assert title in _text((await client.get("/history", headers={"Accept-Language": language})).text)
+
+
+@pytest.mark.parametrize("path, has_charts", [("/", True), ("/graphs", True), ("/transcoding", True), ("/history", False), ("/settings", False)])
+async def test_only_pages_with_charts_load_their_library(client, path, has_charts):  # noqa: F811
+    assert ("chart.umd" in (await client.get(path)).text) is has_charts

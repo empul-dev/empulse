@@ -84,6 +84,8 @@
 </div>
 {% endblock %}
 
+{% block libraries %}{% include "partials/chart_library.html" %}{% endblock %}
+
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
 function setToggle(btn) {

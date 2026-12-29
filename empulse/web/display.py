@@ -22,10 +22,15 @@ LOCAL_CHOICE_COOKIE = "empulse_local_choice"  # of the local admin, who is no us
 COOKIE_SECONDS = 365 * 24 * 3600
 
 
-def _wanted_languages(request: Request) -> list[tuple[str, str]]:
+def _wanted_languages(request: Request) -> tuple[tuple[str, str], ...]:
+    return _parse_languages(request.headers.get("accept-language", ""))
+
+
+@lru_cache
+def _parse_languages(header: str) -> tuple[tuple[str, str], ...]:
     """Those of the browser with their region or "", the best first: ``de-AT,de;q=0.9,en;q=0.8``."""
     wanted = []
-    for part in request.headers.get("accept-language", "").replace(" ", "").split(","):
+    for part in header.replace(" ", "").split(","):
         tag, _, weight = part.partition(";q=")
         try:
             weight = float(weight or 1)
@@ -36,7 +41,7 @@ def _wanted_languages(request: Request) -> list[tuple[str, str]]:
         if name and weight > 0:
             wanted.append((weight, name.lower(), region.upper()))
     wanted.sort(key=lambda entry: -entry[0])  # equal ones keep their order
-    return [(name, region) for _, name, region in wanted]
+    return tuple((name, region) for _, name, region in wanted)
 
 
 def _browser_language(request: Request) -> str:

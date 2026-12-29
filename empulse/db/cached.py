@@ -22,8 +22,9 @@ async def _version(db: aiosqlite.Connection) -> tuple:
     # A rollback does not lower the count, so writes must not be rolled back on this connection.
     # Do not use db.total_changes instead: it waits for the connection in the event loop, while
     # the connection may be waiting for the event loop to run local_date. That is a deadlock.
-    cursor = await db.execute("SELECT total_changes(), data_version FROM pragma_data_version")
-    return *(await cursor.fetchone()), int(time.time() // 900)
+    # Read to the end at once: an open statement keeps the connection on an old state, which hides the writes of others.
+    [version] = await db.execute_fetchall("SELECT total_changes(), data_version FROM pragma_data_version")
+    return *version, int(time.time() // 900)
 
 
 async def remember(db: aiosqlite.Connection, key: tuple, compute: Callable[[], Awaitable[Any]]) -> Any:

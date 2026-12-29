@@ -265,12 +265,13 @@ class AuthMiddleware:
         from empulse.database import get_db
         db = get_db()
         token_h = hash_token(token)
-        cursor = await db.execute(
+        # Every request asks this. Fetched at once, because each call waits for the thread of the database
+        rows = await db.execute_fetchall(
             f"""SELECT s.username, s.revoked, {', '.join(f'u.{name}' for name in CHOICES)}
                 FROM login_sessions s LEFT JOIN users u ON u.emby_user_id = s.emby_user_id WHERE s.token_hash = ?""",
             [token_h],
         )
-        row = await cursor.fetchone()
+        row = next(iter(rows), None)
         if not row or row["revoked"]:
             return self._redirect_login(request)
 

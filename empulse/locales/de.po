@@ -809,10 +809,6 @@ msgstr "Gelöschte Wiedergabe"
 msgid "Details"
 msgstr "Details"
 
-#: empulse/templates/settings.html
-msgid "Details reported by the connected Emby instance."
-msgstr "Was der verbundene Emby-Server über sich mitteilt."
-
 #: empulse/templates/base.html empulse/templates/diaries.html empulse/templates/diary.html empulse/templates/user.html
 msgid "Diary"
 msgstr "Tagebuch"

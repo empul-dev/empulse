@@ -7,6 +7,8 @@
 - Settings: the date format, time format and start of the week are defaults now, for everyone who has not chosen. They can also be "Automatic", which fits the language and region of each user. Saved settings stay as they are. If nobody has ever saved any, all three start as "Automatic". The timezone still applies to everyone.
 - Unwatched and the pages of titles show dates in the chosen format, instead of always as 2026-02-28. "Last Seen" in the list of users has the day first if the date format has.
 - Large numbers have a separator on every page, such as 14,108 or, in German, 14.108. On phones, a number stays beside its unit.
+- Every page and request takes a little less time on the server, and pages without charts no longer load the chart library.
+- Settings: the line below "Server Info" is gone, because it said nothing.
 - **Diary: changing between the views is smoother, above all in Safari and on slower computers.** The colours behind the posters are only blurred once instead of for every frame, and look almost the same.
 - Diary: the calendar opens sooner, because its posters are loaded before, and so are those of the months beside the open one. A slow poster holds up the change for 80 milliseconds at most, instead of 400, and fades in later.
 - Diary: if the change still stutters, only the poster of the current entry flies, and if that is too much, the views change without an animation. This lasts until the tab is closed.

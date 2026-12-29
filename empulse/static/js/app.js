@@ -1,4 +1,4 @@
-// === Texts: the same as t() and tn() in i18n.py. base.html has the translations ===
+// === Texts: the same as t() and tn() in i18n.py. base.html loads the translations, English has none ===
 function t(text, values) {
     var found = (window.EMPULSE_TEXTS || {})[text] || text;
     return values ? found.replace(/%\((\w+)\)s/g, function(_, name) { return values[name]; }) : found;
@@ -6,7 +6,7 @@ function t(text, values) {
 
 function tn(one, many, count) {
     var forms = (window.EMPULSE_TEXTS || {})[one] || [one, many];
-    return (forms[window.EMPULSE_PLURAL(count)] || many).replace("%(num)s", window.empulseFormat.number(count));
+    return (forms[window.EMPULSE_PLURAL ? window.EMPULSE_PLURAL(count) : +(count !== 1)] || many).replace("%(num)s", window.empulseFormat.number(count));
 }
 
 // === Display format helpers (reads from window.EMPULSE_DISPLAY) ===
@@ -59,14 +59,20 @@ function tn(one, many, count) {
         return [0, 1, 2, 3, 4, 5, 6];
     }
 
+    // Kept, because creating one takes much longer than using it
+    var monthName, numberFormat;
+
     // "2026-02" as "Feb 26"
     function formatMonth(isoMonth) {
-        var name = new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short' });
-        return name.format(new Date(+isoMonth.slice(0, 4), isoMonth.slice(5, 7) - 1)) + ' ' + isoMonth.slice(2, 4);
+        monthName = monthName || new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short' });
+        return monthName.format(new Date(+isoMonth.slice(0, 4), isoMonth.slice(5, 7) - 1)) + ' ' + isoMonth.slice(2, 4);
     }
 
     // 1,234.5, or 1.234,5 in German
-    function number(value) { return value.toLocaleString(document.documentElement.lang); }
+    function number(value) {
+        numberFormat = numberFormat || new Intl.NumberFormat(document.documentElement.lang);
+        return numberFormat.format(value);
+    }
 
     window.empulseFormat = {
         number: number,
@@ -82,36 +88,47 @@ function tn(one, many, count) {
 
 // The dialog "Language & formats" of the user menu
 (function() {
-    var dialog = document.getElementById("display-choice"), opener = document.querySelector(".nav-display-choice");
-    if (!dialog || !opener) return;
-    var form = dialog.querySelector("form"), problem = form.querySelector("[role=alert]");
+    var opener = document.querySelector(".nav-display-choice"), dialog = null;
+    if (!opener) return;
 
-    // What someone gets without a choice can depend on the language
-    function showDefaults() {
-        var labels = form.elements.language.selectedOptions[0].dataset;
-        Object.keys(labels).forEach(function(name) { form.elements[name].options[0].text = labels[name]; });
-    }
-
-    form.elements.language.addEventListener("change", showDefaults);
+    // Loaded each time, so that no page has to bring it along and it shows what is saved
     opener.addEventListener("click", function() {
         opener.closest(".nav-user").classList.remove("open");
-        form.reset();
-        showDefaults();
-        problem.hidden = true;
-        dialog.showModal();
+        fetch("/api/display-choice").then(function(answer) {
+            if (!answer.ok || answer.redirected) throw new Error();
+            return answer.text();
+        }).then(function(html) {
+            if (dialog) dialog.remove();
+            document.body.insertAdjacentHTML("beforeend", html);
+            dialog = document.getElementById("display-choice");
+            connect(dialog.querySelector("form"));
+            dialog.showModal();
+        }).catch(function() { location.reload(); });  // signed out, or the server restarts
     });
-    form.querySelector("[data-close]").addEventListener("click", function() { dialog.close(); });
-    form.addEventListener("submit", function(e) {
-        e.preventDefault();
-        fetch("/api/display-choice", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(Object.fromEntries(new FormData(form)))
-        }).then(function(answer) {
-            if (!answer.ok) throw new Error();
-            location.reload();
-        }).catch(function() { problem.hidden = false; });
-    });
+
+    function connect(form) {
+        var problem = form.querySelector("[role=alert]");
+
+        // What someone gets without a choice can depend on the language
+        function showDefaults() {
+            var labels = form.elements.language.selectedOptions[0].dataset;
+            Object.keys(labels).forEach(function(name) { form.elements[name].options[0].text = labels[name]; });
+        }
+
+        form.elements.language.addEventListener("change", showDefaults);
+        form.querySelector("[data-close]").addEventListener("click", function() { dialog.close(); });
+        form.addEventListener("submit", function(e) {
+            e.preventDefault();
+            fetch("/api/display-choice", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(Object.fromEntries(new FormData(form)))
+            }).then(function(answer) {
+                if (!answer.ok) throw new Error();
+                location.reload();
+            }).catch(function() { problem.hidden = false; });
+        });
+    }
 })();
 
 // Browser WebSocket for push updates

@@ -83,6 +83,7 @@ Three patterns:
 | `empulse/activity/processor.py` | State transition detection |
 | `empulse/i18n.py`, `empulse/locales/` | Texts and numbers in the language of the request, and the translations. `web/display.py` picks the language |
 | `empulse/play_scope.py` | Whose plays someone may see, and what of which servers; every statistics query takes it |
+| `empulse/translated_templates.py` | Compiles each template once per language, with its texts already in it |
 | `empulse/web/display.py` | Language and formats of a request: own display choice, display default, or what fits the browser. `db/display.py` stores them |
 | `empulse/stream_kind.py` | What Emby did to a stream (video or audio transcode, remux, direct). The only rule for it; the history stores the result as `stream_kind` |
 | `empulse/transcode_causes.py` | Page "Transcoding": groups video transcodes into causes, with the facts and the steps to check of each. `db/transcoding.py` has the query, `web/transcoding.py` the page |

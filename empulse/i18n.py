@@ -1,6 +1,7 @@
 """The language of a request: its texts and numbers. See docs/translating.md."""
 
 import gettext as gettext_module
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -97,23 +98,18 @@ def ngettext(one: str, many: str, count: int) -> str:
 
 
 @cache
-def _script_texts(name: str) -> dict:
-    if name == DEFAULT_LANGUAGE:
-        return {"plural": "n != 1", "texts": {}}
-    catalog = read_catalog(name)
-    return {
-        "plural": catalog.plural_expr,
-        "texts": {
-            message.id[0] if message.pluralizable else message.id: message.string
-            for message in catalog
-            if message.id and any(path.endswith(".js") for path, _ in message.locations)
-        },
+def script_texts(name: str) -> str:
+    """The script with what t() and tn() in app.js look up: the texts, and which plural form a number has."""
+    catalog = read_catalog(name) if name != DEFAULT_LANGUAGE else Catalog(locale=name)
+    texts = {
+        message.id[0] if message.pluralizable else message.id: message.string
+        for message in catalog
+        if message.id and any(path.endswith(".js") for path, _ in message.locations)
     }
-
-
-def script_texts() -> dict:
-    """What t() and tn() in app.js look up: the texts of the static scripts, and which plural form a number has."""
-    return _script_texts(language())
+    return (
+        f"window.EMPULSE_TEXTS={json.dumps(texts, ensure_ascii=False)};"
+        f"window.EMPULSE_PLURAL=function(n){{return Number({catalog.plural_expr})}};"
+    )
 
 
 def number(value: float, digits: int = 0) -> str:

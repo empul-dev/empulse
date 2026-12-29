@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -6,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from jinja2 import FileSystemLoader, Template, select_autoescape
 from pathlib import Path
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
@@ -18,10 +20,11 @@ from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
-from empulse.web.display import LanguageMiddleware, choice_dialog, display_of
+from empulse.web.display import LanguageMiddleware, display_of
 from empulse.play_scope import EVERYONE
 from empulse import i18n
 from empulse.stream_kind import STREAM_KINDS
+from empulse.translated_templates import TranslatedEnvironment
 from empulse.formatting import (
     FORMAT_EXAMPLES,
     FORMATS,
@@ -56,6 +59,12 @@ def asset_url(path: str) -> str:
     return f"/static/{path}?v={VERSION}-{changed}"
 
 
+def texts_url() -> str:
+    """The texts of the static scripts in the language of the request. Like asset_url, it changes with them."""
+    name = i18n.language()
+    return f"/static/texts-{name}.js?v={hashlib.sha256(i18n.script_texts(name).encode()).hexdigest()[:12]}"
+
+
 class EmpulseTemplates(Jinja2Templates):
     """Auto-inject current_user, CSP nonce, and display settings into all template contexts."""
 
@@ -82,8 +91,15 @@ class EmpulseTemplates(Jinja2Templates):
             context["display"] = display_of(request)
         return super().TemplateResponse(request, name, context, **kwargs)
 
+    def get_template(self, name: str) -> Template:
+        return self.env.for_language(i18n.language()).get_template(name)
 
-templates = EmpulseTemplates(directory=str(BASE_DIR / "templates"))
+
+templates = EmpulseTemplates(env=TranslatedEnvironment(
+    loader=FileSystemLoader(BASE_DIR / "templates"), autoescape=select_autoescape(),
+))
+
+
 templates.env.add_extension("jinja2.ext.i18n")
 templates.env.install_gettext_callables(i18n.t, i18n.ngettext, newstyle=True, pgettext=i18n.pgettext)
 # For values: _() is only for texts in the template, because it trusts them as HTML
@@ -94,8 +110,7 @@ templates.env.globals["language"] = i18n.language
 templates.env.globals["languages"] = i18n.LANGUAGES
 templates.env.globals["formats"] = FORMATS
 templates.env.globals["format_examples"] = FORMAT_EXAMPLES
-templates.env.globals["choice_dialog"] = choice_dialog
-templates.env.globals["script_texts"] = i18n.script_texts
+templates.env.globals["texts_url"] = texts_url
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
 templates.env.globals["server_cookie"] = SERVER_COOKIE
@@ -321,6 +336,9 @@ def create_app() -> FastAPI:
 
     app.state.emby_server = EmbyServer(settings.emby_url, settings.emby_api_key)
     app.state.media_cache = MediaCache.beside_database(settings.db_path, app.state.emby_server)
+    for name in i18n.LANGUAGES.keys() - {i18n.DEFAULT_LANGUAGE}:
+        texts = Response(i18n.script_texts(name), media_type="text/javascript")
+        app.add_route(f"/static/texts-{name}.js", lambda _, texts=texts: texts)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     from empulse.web.router import router as web_router
@@ -369,5 +387,5 @@ def create_app() -> FastAPI:
 
     app.add_middleware(LanguageMiddleware)  # before the login, whose pages have texts too
     app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=5)
+    app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=3)  # 5 takes twice as long for 7 % less
     return app

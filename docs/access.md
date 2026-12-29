@@ -14,7 +14,7 @@ Who may sign in, and who may see what. For changes to login, roles or visibility
 
 ## Own display choice
 
-`PUT /api/display-choice` saves the language and formats of whoever is signed in. It takes no user ID, so nobody can change those of others, not even an admin. The login check reads them together with the session. The local admin has no row in `users`, so theirs are in a cookie, whose values are checked with every request.
+`PUT /api/display-choice` saves the language and formats of whoever is signed in. It takes no user ID, so nobody can change those of others, not even an admin. `GET` answers with the dialog, also only for whoever asks. The login check reads them together with the session. The local admin has no row in `users`, so theirs are in a cookie, whose values are checked with every request.
 
 ## Several servers
 

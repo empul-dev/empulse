@@ -202,6 +202,8 @@
 </div>
 {% endblock %}
 
+{% block libraries %}{% include "partials/chart_library.html" %}{% endblock %}
+
 {% block scripts %}
 {% include "partials/stream_charts_script.html" %}
 <script nonce="{{ csp_nonce }}">

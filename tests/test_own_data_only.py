@@ -95,7 +95,7 @@ QUERY_VALUES = {
     "server": [None, "key"],
 }
 # Not from a router of Empulse: static files, the API description, and the WebSocket, which only says "refresh"
-OTHER_ROUTES = {"/static", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"}
+OTHER_ROUTES = {"/static", "/static/texts-de.js", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"}
 
 
 def api_routes(app) -> list[RouteContext]:

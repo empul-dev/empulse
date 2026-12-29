@@ -11,7 +11,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" crossorigin="anonymous">
     <link rel="stylesheet" href="{{ asset_url('css/style.css') }}">
     <script nonce="{{ csp_nonce }}" src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
-    <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
+    {% if language() != "en" %}<script nonce="{{ csp_nonce }}" src="{{ texts_url() }}"></script>{% endif %}
+    {% block libraries %}{% endblock %}
 </head>
 <body>
     <nav class="container-fluid">
@@ -78,7 +79,7 @@
     </nav>
     <script nonce="{{ csp_nonce }}">
     (function(){
-        // Before the first paint, and again when the font is there or the window changes
+        // With the first frame, whose layout it can use, and again when the font is there or the window changes
         var nav=document.querySelector('nav'),menu=nav.querySelector('ul:last-child');
         function fit(){
             var compact=innerWidth<=1255;  // a phone also resizes while scrolling, so it does not measure
@@ -88,7 +89,7 @@
             }
             nav.classList.toggle('nav-compact',compact);
         }
-        fit();
+        requestAnimationFrame(fit);
         window.addEventListener('resize',fit);
         if(document.fonts)document.fonts.ready.then(fit);
     })();
@@ -106,13 +107,6 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
     </button>
 
-    {% if current_user %}
-    {% import "partials/display_choice.html" as display_parts with context %}
-    {{ display_parts.dialog(choice_dialog(request)) }}
-    {% endif %}
-
-    {% set texts = script_texts() %}
-    <script nonce="{{ csp_nonce }}">window.EMPULSE_TEXTS={{ texts.texts | tojson }};window.EMPULSE_PLURAL=function(n){return Number({{ texts.plural | safe }})};</script>
     <script nonce="{{ csp_nonce }}">window.EMPULSE_DISPLAY={{ display | tojson }};</script>
     <script nonce="{{ csp_nonce }}" src="{{ asset_url('js/app.js') }}"></script>
     {% block scripts %}{% endblock %}

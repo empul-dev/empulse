@@ -112,7 +112,7 @@ async def test_users_with_different_choices_ask_for_the_same_in_turn(two):  # no
 
         async def ask(browser):
             answers = {url: (await browser.get(url)).text for url in pages}
-            return {url: re.sub(r'<dialog.*?</dialog>|nonce="[^"]*"', "", text, flags=re.S) for url, text in answers.items()}
+            return {url: re.sub(r'nonce="[^"]*"', "", text) for url, text in answers.items()}
 
         in_american, in_german = await ask(sam), await ask(ann)
         for _ in range(2):
@@ -259,7 +259,7 @@ async def test_a_sync_and_another_login_keep_the_choice(two):  # noqa: F811
 
 async def test_the_dialog_names_what_one_gets_without_a_choice(two):  # noqa: F811
     async def options(browser, name, accept_language="de"):
-        page = (await browser.get("/", headers={"Accept-Language": accept_language})).text
+        page = (await browser.get("/api/display-choice", headers={"Accept-Language": accept_language})).text
         select = re.search(rf'<select id="dc-{name}".*?</select>', page, re.S)[0]
         return re.findall(r"<option.*?>(.*?)</option>", select), re.findall(r"<option[^>]* selected>(.*?)</option>", select)
 

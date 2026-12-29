@@ -41,7 +41,7 @@ from empulse.web.deps import (
     require_visible,
 )
 from empulse.web.auth import LOCAL_ADMIN
-from empulse.web.display import display_defaults, keep_choice_in_browser, keep_language_for_login
+from empulse.web.display import choice_dialog, display_defaults, keep_choice_in_browser, keep_language_for_login
 from empulse.web.poster_cache import POSTER_WIDTH
 from empulse.web.unwatched import fetch_unwatched_items
 
@@ -1065,6 +1065,11 @@ class DisplayChoice(BaseModel):
     date_format: str
     time_format: str
     week_start: str
+
+
+@router.get("/display-choice")
+async def display_choice_dialog(request: Request):
+    return templates.TemplateResponse(request, "partials/display_choice_dialog.html", {"choice": choice_dialog(request)})
 
 
 @router.put("/display-choice")
