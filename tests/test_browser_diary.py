@@ -1,7 +1,6 @@
 """The diary in a browser. Skipped without Playwright, see test_browser.py."""
 # ruff: noqa: F811 (the fixtures)
 
-import time
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 
@@ -9,7 +8,7 @@ import pytest
 
 pytest.importorskip("playwright")
 
-from tests.test_browser import open_page, page, phone, sign_in, site  # noqa: E402, F401
+from tests.test_browser import open_page, page, phone, sign_in, site, wait_until  # noqa: E402, F401
 
 
 def stage(page) -> tuple[str, str]:
@@ -138,14 +137,6 @@ def many_entries(count: int) -> list[dict]:
 
 def middle_of(box) -> tuple[float, float]:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
-
-def wait_until(page, expression: str, arg=None) -> None:
-    """Playwright's own wait_for_function needs eval, which the pages forbid."""
-    end = time.monotonic() + 5
-    while not page.evaluate(expression, arg):
-        assert time.monotonic() < end, f"Still not: {expression}"
-        page.wait_for_timeout(30)
 
 
 def wait_for_day(page, text: str) -> None:

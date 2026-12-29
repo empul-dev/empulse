@@ -59,9 +59,11 @@ def asset_url(path: str) -> str:
     return f"/static/{path}?v={VERSION}-{changed}"
 
 
-def texts_url() -> str:
-    """The texts of the static scripts in the language of the request. Like asset_url, it changes with them."""
+def texts_url() -> str | None:
+    """The texts of the static scripts in the language of the request, if they need any. Like asset_url, it changes with them."""
     name = i18n.language()
+    if name == i18n.DEFAULT_LANGUAGE:
+        return None
     return f"/static/texts-{name}.js?v={hashlib.sha256(i18n.script_texts(name).encode()).hexdigest()[:12]}"
 
 
@@ -387,5 +389,5 @@ def create_app() -> FastAPI:
 
     app.add_middleware(LanguageMiddleware)  # before the login, whose pages have texts too
     app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=3)  # 5 takes twice as long for 7 % less
+    app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=3)  # for a page, 5 takes twice as long for 7 % less
     return app

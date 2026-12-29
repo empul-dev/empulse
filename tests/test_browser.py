@@ -56,6 +56,14 @@ def phone(site):
     context.close()
 
 
+def wait_until(page, expression: str, arg=None) -> None:
+    """Playwright's own wait_for_function needs eval, which the pages forbid."""
+    end = time.monotonic() + 10
+    while not page.evaluate(expression, arg):
+        assert time.monotonic() < end, f"Still not: {expression}"
+        page.wait_for_timeout(30)
+
+
 def asked(page, path: str, action) -> dict[str, str]:
     """The parameters of the request that *action* leads to."""
     with page.expect_request(lambda request: urlsplit(request.url).path == path) as request:
@@ -153,6 +161,34 @@ def test_language_and_formats_can_be_chosen_in_the_user_menu(site):
     context.close()
 
 
+def test_a_failed_dialog_of_the_user_menu_does_not_reload_the_page(page):
+    """That would lose what someone has typed. Only someone who is signed out gets the login page."""
+    messages = []
+    page.on("dialog", lambda dialog: (messages.append(dialog.message), dialog.accept()))
+    page.goto(f"{page.base}/settings")
+    page.evaluate("window.notReloaded = true")
+
+    def open_dialog():
+        page.locator(".nav-user .nav-user-btn").click()
+        page.locator(".nav-display-choice").click()
+
+    for problem in (lambda route: route.fulfill(status=503), lambda route: route.abort()):
+        page.route("**/api/display-choice", problem)
+        with page.expect_event("dialog"):
+            open_dialog()
+        assert page.evaluate("window.notReloaded")
+        assert messages.pop() == "Could not be loaded. Try again."
+        page.unroute("**/api/display-choice")
+
+    open_dialog()
+    page.locator("#display-choice[open]").wait_for()
+    page.locator("#display-choice [data-close]").click()
+    page.route("**/api/display-choice", lambda route: route.fulfill(status=401))
+    with page.expect_event("load"):
+        open_dialog()
+    assert not messages
+
+
 def test_charts_in_german_keep_their_colours(site):
     def charts(locale, path, names):
         context = site[0].browser.new_context(locale=locale)
@@ -195,10 +231,7 @@ def test_a_review_without_names_has_each_text_in_its_own_language(site):
         page.locator("#review-canvas[aria-label*='von Unbekannt']").wait_for()
         page.evaluate("drawn.length = 0")
         page.locator("#review-lang").select_option("en")
-        until = time.monotonic() + 10
-        while "Unknown" not in page.evaluate("drawn") and time.monotonic() < until:
-            page.wait_for_timeout(50)
-        assert "Unknown" in page.evaluate("drawn")
+        wait_until(page, "drawn.includes('Unknown')")
         assert "Unbekannt" not in page.evaluate("drawn")
         assert "Unbekannt" in page.locator("#review-titles-list").text_content()
     context.close()

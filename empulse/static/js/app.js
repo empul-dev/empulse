@@ -95,16 +95,19 @@ function tn(one, many, count) {
     opener.addEventListener("click", function() {
         opener.closest(".nav-user").classList.remove("open");
         fetch("/api/display-choice").then(function(answer) {
-            if (!answer.ok || answer.redirected) throw new Error();
-            return answer.text();
-        }).then(function(html) {
-            if (dialog) dialog.remove();
-            document.body.insertAdjacentHTML("beforeend", html);
-            dialog = document.getElementById("display-choice");
-            connect(dialog.querySelector("form"));
-            dialog.showModal();
-        }).catch(function() { location.reload(); });  // signed out, or the server restarts
+            if (answer.redirected || answer.status === 401) return location.reload();  // signed out
+            if (!answer.ok) throw new Error();
+            return answer.text().then(show);
+        }).catch(function() { alert(t("Could not be loaded. Try again.")); });
     });
+
+    function show(html) {
+        if (dialog) dialog.remove();
+        document.body.insertAdjacentHTML("beforeend", html);
+        dialog = document.getElementById("display-choice");
+        connect(dialog.querySelector("form"));
+        dialog.showModal();
+    }
 
     function connect(form) {
         var problem = form.querySelector("[role=alert]");

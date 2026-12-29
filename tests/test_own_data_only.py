@@ -15,6 +15,7 @@ from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from empulse.activity.session_state import SessionStateTracker
 from empulse.db import history as history_db, libraries as libraries_db, users as users_db
 from empulse.emby.models import EmbyStoredItem, EmbyUsedItem, EmbyUser
+from empulse.i18n import LANGUAGES
 from empulse.web.auth import COOKIE_NAME
 from empulse.web.rate_limit import api_limiter
 from tests.test_web import _create_viewer_session, client  # noqa: F401
@@ -95,7 +96,8 @@ QUERY_VALUES = {
     "server": [None, "key"],
 }
 # Not from a router of Empulse: static files, the API description, and the WebSocket, which only says "refresh"
-OTHER_ROUTES = {"/static", "/static/texts-de.js", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"}
+OTHER_ROUTES = {"/static", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"} | {
+    f"/static/texts-{name}.js" for name in LANGUAGES}
 
 
 def api_routes(app) -> list[RouteContext]:

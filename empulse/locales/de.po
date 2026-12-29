@@ -691,6 +691,10 @@ msgstr "Gesehen / gesamte Laufzeit"
 msgid "Continue"
 msgstr "Weiter"
 
+#: empulse/static/js/app.js
+msgid "Could not be loaded. Try again."
+msgstr "Konnte nicht geladen werden. Versuche es noch einmal."
+
 #: empulse/templates/partials/display_choice.html empulse/templates/settings.html
 msgid "Could not be saved."
 msgstr "Konnte nicht gespeichert werden."

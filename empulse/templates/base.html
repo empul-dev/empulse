@@ -11,7 +11,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" crossorigin="anonymous">
     <link rel="stylesheet" href="{{ asset_url('css/style.css') }}">
     <script nonce="{{ csp_nonce }}" src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
-    {% if language() != "en" %}<script nonce="{{ csp_nonce }}" src="{{ texts_url() }}"></script>{% endif %}
+    {% set texts = texts_url() %}
+    {% if texts %}<script nonce="{{ csp_nonce }}" src="{{ texts }}"></script>{% endif %}
     {% block libraries %}{% endblock %}
 </head>
 <body>
