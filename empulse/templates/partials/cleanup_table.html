@@ -1,5 +1,5 @@
 {% macro size_of(size) -%}
-{% if size.known %}{{ size.known | fmt_size }}{% if size.has_unknown %} + unknown{% endif %}{% else %}Unknown{% endif %}
+{% if not size.known %}{{ _("Unknown") }}{% elif size.has_unknown %}{{ _("%(size)s + unknown", size=size.known | fmt_size) }}{% else %}{{ size.known | fmt_size }}{% endif %}
 {%- endmacro %}
 
 {% macro sort_header(label, column, first, class="") %}
@@ -15,29 +15,29 @@
 {% endmacro %}
 
 {% for server, problem in problems.items() %}
-<p class="item-notice">{{ server }} is not included. {{ problem }}{% if titles %} Titles that were only played there can appear as unused.{% endif %}</p>
+<p class="item-notice">{{ _("%(server)s is not included.", server=server) }} {{ problem | translate }}{% if titles %} {{ _("Titles that were only played there can appear as unused.") }}{% endif %}</p>
 {% endfor %}
 {% if not has_servers %}
 <div class="empty-state">
-    <div class="empty-state-title">Emby is not connected</div>
+    <div class="empty-state-title">{{ _("Emby is not connected") }}</div>
 </div>
 {% elif titles %}
 {% if plays == "unknown" %}
-<p class="chart-desc cleanup-hint">Emby has these marked as played, but not when.</p>
+<p class="chart-desc cleanup-hint">{{ _("Emby has these marked as played, but not when.") }}</p>
 {% endif %}
 <div class="unwatched-meta">
-    <span>{{ count }} title{{ "" if count == 1 else "s" }} · {{ size_of(total) }}</span>
-    <span>Page {{ page }} of {{ total_pages }}</span>
+    <span>{{ ngettext("%(num)s title", "%(num)s titles", count, num=count | number) }} · {{ size_of(total) }}</span>
+    <span>{{ _("Page %(page)s of %(pages)s", page=page, pages=total_pages) }}</span>
 </div>
 
 <div class="history-table-wrap">
 <table class="unwatched-table cleanup-table">
     <thead>
         <tr>
-            {{ sort_header("Title", "name", "asc") }}
-            <th class="cleanup-type">Type</th>
-            {{ sort_header("Last use", "unused", "asc") }}
-            {{ sort_header("Size", "size", "desc", "cleanup-size") }}
+            {{ sort_header(_("Title"), "name", "asc") }}
+            <th class="cleanup-type">{{ _("Type") }}</th>
+            {{ sort_header(_("Last use"), "unused", "asc") }}
+            {{ sort_header(_("Size"), "size", "desc", "cleanup-size") }}
         </tr>
     </thead>
     <tbody>
@@ -45,18 +45,18 @@
         <tr>
             <td>
                 <a href="{{ (links.values() | list)[0] }}" class="title-link" target="_blank" rel="noopener">
-                    <span class="title-text">{{ title.name or "Unknown item" }}</span>
+                    <span class="title-text">{{ title.name or _("Unknown item") }}</span>
                 </a>
                 {% if title.year %}<span class="cleanup-year">{{ title.year }}</span>{% endif %}
             </td>
-            <td class="cleanup-type">{{ title.kind }}</td>
+            <td class="cleanup-type">{{ title.kind | translate }}</td>
             <td>
                 {% if title.last_played %}
-                <span title="{{ title.last_played.isoformat() | fmt_date(display) }}">Last played {{ title.last_played.isoformat() | fmt_month(display) }}</span>
+                <span title="{{ title.last_played.isoformat() | fmt_date(display) }}">{{ _("Last played %(month)s", month=title.last_played.isoformat() | fmt_month(display)) }}</span>
                 {% elif title.is_played %}
-                Played, date unknown
+                {{ _("Played, date unknown") }}
                 {% else %}
-                <span title="{{ title.added.isoformat() | fmt_date(display) }}">Never played, added {{ title.added.isoformat() | fmt_month(display) }}</span>
+                <span title="{{ title.added.isoformat() | fmt_date(display) }}">{{ _("Never played, added %(month)s", month=title.added.isoformat() | fmt_month(display)) }}</span>
                 {% endif %}
             </td>
             <td class="cleanup-size">
@@ -76,9 +76,9 @@
 {% if total_pages > 1 %}
 <nav class="history-pagination">
     <ul>
-        {% for number, text in ((page - 1, "« Prev"), (page, None), (page + 1, "Next »")) %}
+        {% for number, text in ((page - 1, "« " ~ _("Prev")), (page, None), (page + 1, _("Next") ~ " »")) %}
         {% if not text %}
-        <li><small>Page {{ page }} of {{ total_pages }}</small></li>
+        <li><small>{{ _("Page %(page)s of %(pages)s", page=page, pages=total_pages) }}</small></li>
         {% elif 1 <= number <= total_pages %}
         <li><a href="#" hx-get="/api/cleanup-table" hx-vals='{"page": {{ number }}}'>{{ text }}</a></li>
         {% endif %}
@@ -88,7 +88,7 @@
 {% endif %}
 {% elif not problems %}
 <div class="empty-state">
-    <div class="empty-state-title">No titles found</div>
+    <div class="empty-state-title">{{ _("No titles found") }}</div>
     {% if nothing_found %}<div class="empty-state-text">{{ nothing_found }}</div>{% endif %}
 </div>
 {% endif %}

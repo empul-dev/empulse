@@ -3,10 +3,10 @@
 <div class="charts-grid">
     <div class="chart-card wide">
         <div class="chart-header">
-            <span class="chart-title">Stream Type by Date</span>
-            <span class="chart-desc">Plays per day by what Emby converted. A remux only changes the container.</span>
+            <span class="chart-title">{{ _("Stream Type by Date") }}</span>
+            <span class="chart-desc">{{ _("Plays per day by what Emby converted. A remux only changes the container.") }}</span>
         </div>
-        <div class="chart-body chart-body-tall"><canvas id="g-stream-time" role="img" aria-label="Stream Type by Date chart"></canvas></div>
+        <div class="chart-body chart-body-tall"><canvas id="g-stream-time" role="img" aria-label="{{ _("Stream Type by Date") }}"></canvas></div>
     </div>
 </div>
 {% endmacro %}
@@ -15,10 +15,10 @@
 <div class="charts-grid">
     <div class="chart-card wide">
         <div class="chart-header">
-            <span class="chart-title">Transcode Reasons by Client</span>
-            <span class="chart-desc">Why each client transcodes — one segment per Emby transcode reason.</span>
+            <span class="chart-title">{{ _("Transcode Reasons by Client") }}</span>
+            <span class="chart-desc">{{ _("Why each client transcodes — one segment per Emby transcode reason.") }}</span>
         </div>
-        <div class="chart-body chart-body-med"><canvas id="g-transcode-reasons" role="img" aria-label="Transcode Reasons by Client chart"></canvas></div>
+        <div class="chart-body chart-body-med"><canvas id="g-transcode-reasons" role="img" aria-label="{{ _("Transcode Reasons by Client") }}"></canvas></div>
     </div>
 </div>
 {% endmacro %}

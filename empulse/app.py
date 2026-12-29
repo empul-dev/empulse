@@ -29,6 +29,7 @@ from empulse.formatting import (
     format_day,
     format_time,
     format_datetime,
+    format_duration,
     format_date_short,
     format_last_seen,
     format_month,
@@ -88,6 +89,7 @@ templates.env.install_gettext_callables(i18n.t, i18n.ngettext, newstyle=True, pg
 # For values: _() is only for texts in the template, because it trusts them as HTML
 templates.env.filters["translate"] = i18n.t
 templates.env.filters["number"] = i18n.number
+templates.env.filters["exact_number"] = i18n.exact_number
 templates.env.globals["language"] = i18n.language
 templates.env.globals["languages"] = i18n.LANGUAGES
 templates.env.globals["formats"] = FORMATS
@@ -106,6 +108,7 @@ templates.env.filters["fmt_datetime"] = format_datetime
 templates.env.filters["fmt_month"] = format_month
 templates.env.filters["fmt_size"] = format_size
 templates.env.filters["fmt_hours"] = format_hours
+templates.env.filters["fmt_duration"] = format_duration
 templates.env.filters["fmt_date_short"] = format_date_short
 templates.env.filters["fmt_last_seen"] = format_last_seen
 templates.env.filters["fmt_transcode_reason"] = format_transcode_reason

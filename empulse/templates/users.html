@@ -1,26 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Users — Empulse{% endblock %}
+{% block title %}{{ _("Users") }} — Empulse{% endblock %}
 
-{% from "partials/play_time_macros.html" import play_count_label %}
 {% import "partials/user_cells.html" as user_cells with context %}
 
 {% macro delete_question(user) -%}
-Delete all data of {{ user.username or "Unknown" }} from Empulse?
-{%- if user.total_plays %} {{ play_count_label(user.total_plays) }} will also disappear from the statistics.{% endif %}
-{%- if user.username and user.username.casefold() in names_in_emby %} Another user named {{ user.username }} still exists in Emby and is not affected.{% endif %}
+{{ _("Delete all data of %(name)s from Empulse?", name=user.username or _("Unknown")) }}
+{%- if user.total_plays %} {{ ngettext("%(num)s play will also disappear from the statistics.", "%(num)s plays will also disappear from the statistics.", user.total_plays, num=user.total_plays | number) }}{% endif %}
+{%- if user.username and user.username.casefold() in names_in_emby %} {{ _("Another user named %(name)s still exists in Emby and is not affected.", name=user.username) }}{% endif %}
 {%- endmacro %}
 
 {% macro login(user) %}
 {% if user.presence == 'removed' %}
 <button class="delete-user" data-user-id="{{ user.emby_user_id }}"
-        data-question="{{ delete_question(user) }}">Delete data</button>
+        data-question="{{ delete_question(user) }}">{{ _("Delete data") }}</button>
 {% elif user.is_admin %}
-<small>Admin</small>
+<small>{{ _("Admin") }}</small>
 {% else %}
 <button class="toggle-enabled {% if user.enabled %}enabled{% else %}disabled{% endif %}"
         data-user-id="{{ user.emby_user_id }}"
         data-enabled="{{ 'true' if user.enabled else 'false' }}">
-    {{ "Enabled" if user.enabled else "Disabled" }}
+    {{ _("Enabled") if user.enabled else _("Disabled") }}
 </button>
 {% endif %}
 {% endmacro %}
@@ -39,14 +38,14 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
 
 {% block content %}
 <div class="section-header">
-    <h2>Users</h2>
+    <h2>{{ _("Users") }}</h2>
     {% if users %}
-    <a class="settings-btn settings-btn-primary" href="/reviews">Year in review</a>
+    <a class="settings-btn settings-btn-primary" href="/reviews">{{ _("Year in review") }}</a>
     {% endif %}
 </div>
 
 {% if server_changed %}
-<p>None of the earlier users exist in Emby. Is this another server?</p>
+<p>{{ _("None of the earlier users exist in Emby. Is this another server?") }}</p>
 {% endif %}
 
 {% if users %}
@@ -54,23 +53,23 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
 <table>
     <thead>
         <tr>
-            {{ sort_header('User', 'user') }}
-            {% if server_names %}<th>Server</th>{% endif %}
-            {{ sort_header('Total Plays', 'plays') }}
-            {{ sort_header('Total Duration', 'duration') }}
-            {{ sort_header('Last Seen', 'last_seen') }}
-            <th>Login</th>
+            {{ sort_header(_('User'), 'user') }}
+            {% if server_names %}<th>{{ _("Server") }}</th>{% endif %}
+            {{ sort_header(_('Total Plays'), 'plays') }}
+            {{ sort_header(_('Total Duration'), 'duration') }}
+            {{ sort_header(_('Last Seen'), 'last_seen') }}
+            <th>{{ _("Login") }}</th>
         </tr>
     </thead>
     <tbody>
         {% for person in users %}{% set only = person.users[0] if person.users | length == 1 else none %}
         <tr>
-            <td><a href="/users/{{ person.emby_user_id }}">{{ person.username or "Unknown" }}</a>
+            <td><a href="/users/{{ person.emby_user_id }}">{{ person.username or _("Unknown") }}</a>
                 {{ user_cells.not_in_emby(person) }}</td>
             {% if server_names %}<td>{{ user_cells.servers(person) }}</td>{% endif %}
-            <td>{{ person.total_plays }}</td>
+            <td>{{ person.total_plays | number }}</td>
             <td>{{ person.total_duration_display }}</td>
-            <td>{{ person.last_seen | fmt_last_seen(display) if person.last_seen else "Never" }}</td>
+            <td>{{ person.last_seen | fmt_last_seen(display) if person.last_seen else _("Never") }}</td>
             <td>
                 {% if only %}
                     {{ login(only) }}
@@ -78,8 +77,8 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
                     {% for u in person.users %}
                     <div class="linked-user">
                         {{ login(u) }}
-                        {% if not server_names %}<small>{{ u.username or "Unknown" }}</small>{% endif %}
-                        {% if u.presence == 'removed' %}<span class="badge">Not in Emby</span>{% endif %}
+                        {% if not server_names %}<small>{{ u.username or _("Unknown") }}</small>{% endif %}
+                        {% if u.presence == 'removed' %}<span class="badge">{{ _("Not in Emby") }}</span>{% endif %}
                     </div>
                     {% endfor %}
                 {% endif %}
@@ -92,9 +91,9 @@ Delete all data of {{ user.username or "Unknown" }} from Empulse?
 {% else %}
 <div class="empty-state">
     <svg class="empty-state-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
-    <div class="empty-state-title">No users found</div>
-    <div class="empty-state-text">Connect to your Emby server to sync user data.</div>
-    <a href="/settings" class="empty-state-action">Go to Settings</a>
+    <div class="empty-state-title">{{ _("No users found") }}</div>
+    <div class="empty-state-text">{{ _("Connect to your Emby server to sync user data.") }}</div>
+    <a href="/settings" class="empty-state-action">{{ _("Go to Settings") }}</a>
 </div>
 {% endif %}
 {% endblock %}
@@ -115,7 +114,7 @@ document.addEventListener('click', function(e) {
     }).then(function(r) {
         if (r.ok) {
             btn.dataset.enabled = newEnabled ? 'true' : 'false';
-            btn.textContent = newEnabled ? 'Enabled' : 'Disabled';
+            btn.textContent = newEnabled ? {{ _("Enabled") | tojson }} : {{ _("Disabled") | tojson }};
             btn.className = 'toggle-enabled ' + (newEnabled ? 'enabled' : 'disabled');
         }
     }).finally(function() {
@@ -134,9 +133,9 @@ document.addEventListener('click', async function(e) {
             return;
         }
         var data = await r.json().catch(function() { return {}; });
-        alert(data.error || 'Could not delete the data (status ' + r.status + ')');
+        alert(data.error || {{ _("Could not delete the data (status %(status)s)", status="{}") | tojson }}.replace('{}', r.status));
     } catch (err) {
-        alert('Network error. Reload the page to see whether the data was deleted.');
+        alert({{ _("Network error. Reload the page to see whether the data was deleted.") | tojson }});
     }
     btn.disabled = false;
 });

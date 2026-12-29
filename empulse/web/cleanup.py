@@ -14,6 +14,7 @@ from empulse.db import cleanup as cleanup_db, libraries as libraries_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.client import EmbyClient, describe_problem
 from empulse.emby.storage import load_storage
+from empulse.i18n import mark, t
 from empulse.play_scope import PlayScope
 from empulse.titles import canonical_name
 from empulse.web.deps import admin_only, get_scope
@@ -25,15 +26,17 @@ logger = logging.getLogger("empulse.cleanup")
 router = APIRouter(dependencies=[Depends(admin_only)])
 
 WAIT_SECONDS = 10  # then the page asks again, because a proxy may not wait as long as Emby takes
-UNUSED_FOR = {6: "6 months", 12: "1 year", 24: "2 years", 36: "3 years", 60: "5 years"}
-PLAYS = {"": "Played or not", "never": "Never played", "played": "Played before", "unknown": "Played, date unknown"}
-NOTHING_FOUND = {
-    "": "Every title was played or added in the last {time}.",
-    "never": "There is no title that was added more than {time} ago and never played.",
-    "played": "There is no title that was last played more than {time} ago.",
-    "unknown": "For every played title, Emby knows when that was.",
+UNUSED_FOR = {6: mark("6 months"), 12: mark("1 year"), 24: mark("2 years"), 36: mark("3 years"), 60: mark("5 years")}
+PLAYS = {
+    "": mark("Played or not"), "never": mark("Never played"), "played": mark("Played before"),
+    "unknown": mark("Played, date unknown"),
 }
-KINDS = {"": "Movies and series", "Movie": "Movies", "Series": "Series"}
+NOTHING_FOUND = {
+    "": mark("Every title was played or added in the last %(time)s."),
+    "never": mark("There is no title that was added more than %(time)s ago and never played."),
+    "played": mark("There is no title that was last played more than %(time)s ago."),
+    "unknown": mark("For every played title, Emby knows when that was."),
+}
 PAGE_SIZES = (25, 50, 100)
 NO_LIBRARIES_OF = ("music", "audiobooks", "books", "photos", "livetv", "playlists", "boxsets")
 
@@ -131,7 +134,7 @@ async def cleanup_page(
         "active": "cleanup",
         "libraries": by_server(request, [lib for lib in libraries if lib["library_type"] not in NO_LIBRARIES_OF]),
         "library_id": library_id, "search": search,
-        "unused_for": UNUSED_FOR, "plays": PLAYS, "kinds": KINDS, "page_sizes": PAGE_SIZES,
+        "unused_for": UNUSED_FOR, "plays": PLAYS, "page_sizes": PAGE_SIZES,
     })
 
 
@@ -169,5 +172,5 @@ async def cleanup_table(
         "count": len(found), "total": total, "page": page, "total_pages": total_pages,
         "problems": problems, "has_servers": bool(clients or problems), "plays": plays, "sort": sort,
         # With a search, a library or a type, that it matches nothing is no surprise
-        "nothing_found": "" if wanted or library_id or kind else NOTHING_FOUND[plays].format(time=UNUSED_FOR[unused_for]),
+        "nothing_found": "" if wanted or library_id or kind else t(NOTHING_FOUND[plays], time=t(UNUSED_FOR[unused_for])),
     })

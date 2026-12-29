@@ -13,14 +13,15 @@ A request gets the language that the user has chosen under "Language & formats" 
 | Script in `static/js` | the same `t()` and `tn()`, from `app.js` |
 | Script in a template | `{{ _("Unknown") \| tojson }}` |
 | Constant | `mark("Direct Play")`, translated when it is shown: `t(value)`, or `{{ value \| translate }}` in a template |
+| Constant with a value | `mark("Emby answered with status %(status)s.", status=503)`: English in the log, `t(value)` still translates it |
 | Same word, different meaning | `{{ pgettext("before a number of days", "Last") }}` |
 
 - Translate whole sentences with placeholders. Do not put them together from parts or add an "s": the order and the plural differ in other languages. The only exception is a sentence around an input field, such as "Last [30] days".
 - `_()` in a template trusts its text as HTML, so it only takes a text written there. A value goes through `| translate`.
 - In a template, a percent sign inside `_()` is written `%%`.
 - Texts of the log, and names from Emby, stay as they are.
-- `@cached` remembers results for every language, so texts inside it stay English. Translate after it.
-- Numbers go through `number()`, or `| number` in a template, dates through `formatting.py`. Their formats are in `display` in a template and in `EMPULSE_DISPLAY` in a script. Do not derive them from the language, because everyone can choose them on their own.
+- `@cached` remembers results for every language, so texts inside it stay English. Translate after it. What a script uses as a key or for a colour stays English too, and the translated text goes beside it.
+- Numbers go through `number()`, or `| number` in a template, dates through `formatting.py`. In a script, that is `empulseFormat.number()`. `exact_number()` keeps all decimal places. The formats are in `display` in a template and in `EMPULSE_DISPLAY` in a script. Do not derive them from the language, because everyone can choose them on their own.
 
 After a change, run `make translations`. It adds new texts to the files and removes unused ones. Then fill in the empty `msgstr`. `tests/test_languages.py` fails while one is missing, or if a template has a text outside `_()`. Pages that are still in English are listed there in `NOT_TRANSLATED_YET`. Texts in the scripts of a template and in Python are not checked, so look at the page with `look.py --language de`.
 
@@ -32,4 +33,4 @@ After a change, run `make translations`. It adds new texts to the files and remo
 
 ## Words in German
 
-People are addressed with "du". Play: Wiedergabe. Watch time: Wiedergabezeit. Diary: Tagebuch. History: Verlauf. Graphs: Diagramme. Cleanup: Aufräumen. Transcode: Transkodierung. TV Shows: Serien. Watched: gesehen.
+People are addressed with "du". Play: Wiedergabe. Watch time: Wiedergabezeit. Diary: Tagebuch. History: Verlauf. Graphs: Diagramme. Cleanup: Aufräumen. Transcode: Transkodierung. TV Shows: Serien. Watched: gesehen. Unwatched: ungesehen. Unused: ungenutzt. Title or item: Titel. Library: Bibliothek. Episode: Folge. Runtime: Laufzeit. Count and duration, as a choice: Anzahl, Dauer. Direct Play: Direktwiedergabe. Direct Stream: Direktstream. To convert: umwandeln. Reason, from Emby: Grund. Cause, on the page Transcoding: Ursache. Remote: extern. Unknown: Unbekannt. Device: Gerät. Minutes and days, where there is little room: Min., T.

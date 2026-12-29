@@ -150,3 +150,23 @@ def test_language_and_formats_can_be_chosen_in_the_user_menu(site):
         page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
         assert re.search(r"(Mon|Diens|Mitt|Donners|Frei|Sams|Sonn)(tag|woch), \d+\. \w+ 20\d\d", page.locator("main").inner_text())
     context.close()
+
+
+def test_charts_in_german_keep_their_colours(site):
+    def charts(locale, path, names):
+        context = site[0].browser.new_context(locale=locale)
+        sign_in(context, site[1])
+        with open_page(context, site[1]) as page:
+            page.goto(f"{page.base}{path}", wait_until="networkidle")
+            sets = page.evaluate("""[...document.querySelectorAll('canvas')].map(c => Chart.getChart(c)).filter(Boolean)
+                .flatMap(chart => chart.data.datasets.map(set => [set.label, set.backgroundColor]))""")
+        context.close()
+        return [colour for name in names for label, colour in sets if label == name]
+
+    for path, english, german in (
+        ("/graphs", ("TV Shows", "Direct Play", "Video transcode"), ("Serien", "Direktwiedergabe", "Video-Transkodierung")),
+        ("/transcoding", ("Video codec not supported", "Direct Play"), ("Video-Codec nicht unterstützt", "Direktwiedergabe")),
+    ):
+        colours = charts("en-GB", path, english)
+        assert len(colours) >= len(english)
+        assert charts("de-DE", path, german) == colours

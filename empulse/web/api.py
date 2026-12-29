@@ -352,7 +352,7 @@ async def history_detail(request: Request, history_id: int, scope: PlayScope = D
     if (forbidden := require_self_or_admin(request, scope, (row or {}).get("user_id") or "")) is not None:
         return forbidden
     if not row:
-        return HTMLResponse('<p class="empty-state">Record not found</p>')
+        return HTMLResponse(f'<p class="empty-state">{t("Record not found")}</p>')
 
     record = HistoryRecord(**row)
     try:
@@ -798,7 +798,8 @@ async def chart_transcode_ratio(scope: PlayScope = Depends(get_scope), period: P
 async def chart_transcode_reasons(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
     data = await stats_db.get_transcode_reasons_by_client(db, scope, period=period)
-    return JSONResponse(data)
+    # The page has a colour for "Unknown" and "Other", so these stay as they are
+    return JSONResponse({**data, "labels": [t(reason) for reason in data["reasons"]]})
 
 
 @router.get("/charts/top-platforms-stream-type")
@@ -1122,7 +1123,7 @@ async def delete_removed_user(request: Request, user_id: str):
     try:
         await removed_users.delete(user_id)
     except ChangeError as error:
-        return JSONResponse({"error": str(error)}, status_code=409)
+        return JSONResponse({"error": t(str(error))}, status_code=409)
     return JSONResponse({"status": "deleted"})
 
 

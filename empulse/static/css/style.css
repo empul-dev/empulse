@@ -1427,8 +1427,13 @@ table a {
 .ds-decision {
     font-weight: 500;
     color: var(--text-muted);
-    text-transform: lowercase;
+    text-transform: none;
     margin-left: 0.3rem;
+}
+
+/* A German noun keeps its capital */
+.ds-decision:lang(en) {
+    text-transform: lowercase;
 }
 
 .detail-meta {
@@ -1844,10 +1849,15 @@ a.title-link:hover .title-text {
     margin-bottom: 0.4rem;
 }
 
-.item-stat-values {
+.item-stat-values,
+.stat-pair {
     display: flex;
     align-items: baseline;
     gap: 0.3rem;
+}
+
+/* A number stays with its unit */
+.item-stat-values {
     flex-wrap: wrap;
 }
 
@@ -2397,6 +2407,10 @@ input[readonly] {
     background: none;
 }
 
+.cause-plays td:nth-child(2) {
+    white-space: nowrap;
+}
+
 .cause-plays td:last-child {
     padding-right: 0;
     text-align: right;
@@ -2610,7 +2624,8 @@ input[readonly] {
 
 .user-stat-row {
     display: flex;
-    gap: 2rem;
+    flex-wrap: wrap;
+    gap: 0.5rem 2rem;
     margin-top: 0.5rem;
 }
 
@@ -2678,6 +2693,10 @@ input[readonly] {
     font-size: 0.72em;
     color: var(--accent);
     font-weight: 700;
+}
+
+.user-watched-item .watched-plays span {
+    display: inline-block;
 }
 
 /* === Unwatched === */

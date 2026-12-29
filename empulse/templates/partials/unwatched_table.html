@@ -1,29 +1,29 @@
 {% if not catalog_available %}
 <div class="empty-state">
-    <div class="empty-state-title">Emby is not connected</div>
-    <div class="empty-state-text">This view needs direct access to your Emby catalog.</div>
+    <div class="empty-state-title">{{ _("Emby is not connected") }}</div>
+    <div class="empty-state-text">{{ _("This view needs direct access to your Emby catalog.") }}</div>
 </div>
 {% elif load_error %}
 <div class="empty-state">
-    <div class="empty-state-title">Items could not be loaded</div>
+    <div class="empty-state-title">{{ _("Items could not be loaded") }}</div>
     <div class="empty-state-text">{{ load_error }}</div>
 </div>
 {% elif items %}
 <div class="unwatched-meta">
-    <span>{{ total }} unwatched items found</span>
+    <span>{{ ngettext("%(num)s unwatched item found", "%(num)s unwatched items found", total, num=total | number) }}</span>
     <span>{{ scope_label }}</span>
-    <span>Page {{ page }} of {{ total_pages }}</span>
+    <span>{{ _("Page %(page)s of %(pages)s", page=page, pages=total_pages) }}</span>
 </div>
 
 <div class="history-table-wrap">
 <table class="unwatched-table">
     <thead>
         <tr>
-            <th>Title</th>
-            <th>Year</th>
-            <th>Premiered</th>
-            <th>Added</th>
-            <th>Overview</th>
+            <th>{{ _("Title") }}</th>
+            <th>{{ _("Year") }}</th>
+            <th>{{ _("Premiered") }}</th>
+            <th>{{ _("Added") }}</th>
+            <th>{{ _("Overview") }}</th>
         </tr>
     </thead>
     <tbody>
@@ -37,7 +37,7 @@
             <td>{{ item.year or "—" }}</td>
             <td>{{ item.premiere_date | fmt_day(display) or "—" }}</td>
             <td>{{ item.date_created | fmt_day(display) or "—" }}</td>
-            <td class="unwatched-overview-cell">{{ item.overview or "No playback history yet." }}</td>
+            <td class="unwatched-overview-cell">{{ item.overview or _("No playback history yet.") }}</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -50,26 +50,39 @@
         {% if page > 1 %}
         <li><a href="#"
                hx-get="/api/unwatched-table?page={{ page - 1 }}{{ filter_params }}"
-               hx-target="#unwatched-results">&laquo; Prev</a></li>
+               hx-target="#unwatched-results">&laquo; {{ _("Prev") }}</a></li>
         {% endif %}
-        <li><small>Page {{ page }} of {{ total_pages }}</small></li>
+        <li><small>{{ _("Page %(page)s of %(pages)s", page=page, pages=total_pages) }}</small></li>
         {% if page < total_pages %}
         <li><a href="#"
                hx-get="/api/unwatched-table?page={{ page + 1 }}{{ filter_params }}"
-               hx-target="#unwatched-results">Next &raquo;</a></li>
+               hx-target="#unwatched-results">{{ _("Next") }} &raquo;</a></li>
         {% endif %}
     </ul>
 </nav>
 {% endif %}
 {% else %}
+{# Whole sentences for each kind, because the words around it change with it in other languages #}
+{% set nothing_found, nothing_matched, all_watched = {
+    "movie": (
+        _("No unwatched movie found"), _("No unwatched movie matched your current filters."),
+        _("Every movie in %(library)s already appears in playback history.", library=scope_label),
+    ),
+    "series": (
+        _("No unwatched series found"), _("No unwatched series matched your current filters."),
+        _("Every series in %(library)s already appears in playback history.", library=scope_label),
+    ),
+    "track": (
+        _("No unwatched track found"), _("No unwatched track matched your current filters."),
+        _("Every track in %(library)s already appears in playback history.", library=scope_label),
+    ),
+    "items": (
+        _("No unwatched items found"), _("No unwatched items matched your current filters."),
+        _("Every item in your libraries already appears in playback history."),
+    ),
+}[empty_label] %}
 <div class="empty-state">
-    <div class="empty-state-title">No unwatched {{ empty_label }} found</div>
-    <div class="empty-state-text">
-        {% if search %}
-        No unwatched {{ empty_label }} matched your current filters.
-        {% else %}
-        Every {{ empty_label }} in {{ scope_label }} already appears in playback history.
-        {% endif %}
-    </div>
+    <div class="empty-state-title">{{ nothing_found }}</div>
+    <div class="empty-state-text">{{ nothing_matched if search else all_watched }}</div>
 </div>
 {% endif %}

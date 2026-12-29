@@ -9,6 +9,7 @@ from empulse.db import libraries as libraries_db, stats as stats_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import LIBRARY_ITEM_TYPES, DEFAULT_ITEM_TYPES
+from empulse.i18n import t
 from empulse.play_scope import PlayScope
 from empulse.titles import canonical_name
 from empulse.web.servers import client_for, clients_for, has_several_servers
@@ -102,14 +103,14 @@ async def _load_library_scope(db, scope: PlayScope, library_id: str) -> dict:
             return {
                 "include_item_types": mapping[0],
                 "history_item_type": mapping[1],
-                "scope_label": selected.get("name") or mapping[2],
+                "scope_label": selected.get("name") or t(mapping[2]),
                 "empty_label": mapping[3],
                 "library": selected,
             }
     return {
         "include_item_types": DEFAULT_ITEM_TYPES,
         "history_item_type": "",
-        "scope_label": "All libraries",
+        "scope_label": t("All libraries"),
         "empty_label": "items",
         "library": selected,
     }
@@ -147,7 +148,7 @@ async def fetch_unwatched_items(
             "search": normalized_search,
             "sort": normalized_sort,
             "library_id": normalized_library_id,
-            "scope_label": "All libraries",
+            "scope_label": t("All libraries"),
             "empty_label": "items",
             "error": "",
         }
@@ -209,7 +210,7 @@ async def fetch_unwatched_items(
 
             candidate = {
                 "item_id": item_id,
-                "name": name or "Unknown item",
+                "name": name or t("Unknown item"),
                 "year": item.get("ProductionYear"),
                 "overview": (item.get("Overview") or "").strip(),
                 "premiere_date": premiere_date,
@@ -219,7 +220,7 @@ async def fetch_unwatched_items(
                 "link": _link_for_item(
                     {
                         "item_id": item_id,
-                        "name": name or "Unknown item",
+                        "name": name or t("Unknown item"),
                         "catalog_type": catalog_type,
                     }
                 ),
@@ -240,7 +241,7 @@ async def fetch_unwatched_items(
             "library_id": normalized_library_id,
             "scope_label": library_scope["scope_label"],
             "empty_label": library_scope["empty_label"],
-            "error": "Unable to load items from Emby right now.",
+            "error": t("Unable to load items from Emby right now."),
         }
 
     sorted_items = _sort_items(list(matched_by_key.values()), normalized_sort)

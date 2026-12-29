@@ -42,7 +42,14 @@ LIBRARY_LABELS = {"Movie": mark("Movies"), "Episode": mark("TV Shows"), "Audio":
 # The charts have the same names in TYPE_LABELS of app.js
 TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": mark("Live TV")}
 # What Emby calls a new title, which is shown as it is in English
-_ITEM_TYPES = (mark("Movie"), mark("Series"), mark("Episode"), mark("Audio"), mark("MusicAlbum"))
+_ITEM_TYPES = (
+    mark("Movie"), mark("Series"), mark("Episode"), mark("Audio"), mark("MusicAlbum"), mark("MusicVideo"), mark("TvChannel"),
+)
+# The same for the types of libraries
+_LIBRARY_TYPES = (
+    mark("movies"), mark("tvshows"), mark("music"), mark("musicvideos"), mark("homevideos"), mark("audiobooks"), mark("books"),
+    mark("photos"), mark("livetv"), mark("playlists"), mark("boxsets"), mark("unknown"),
+)
 
 
 def type_label(item_type: str | None) -> str:
@@ -135,6 +142,14 @@ def format_hours(seconds: int) -> str:
     return f"{number(hours, 0 if hours >= 10 or round(hours, 1).is_integer() else 1)} h"
 
 
+def format_duration(seconds: int) -> str:
+    """The time of a play: ``1h 5m``, or ``5m 3s`` below an hour."""
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return t("%(minutes)sm %(seconds)ss", minutes=minutes, seconds=seconds)
+    return t("%(hours)sh %(minutes)sm", hours=minutes // 60, minutes=minutes % 60)
+
+
 # ── Time formatting ─────────────────────────────────────────────────────────
 
 
@@ -223,6 +238,7 @@ _TRANSCODE_REASON_LABELS = {
     "AudioBitrateNotSupported": mark("Audio bitrate not supported"),
     "AudioChannelsNotSupported": mark("Audio channel count not supported"),
     "VideoResolutionNotSupported": mark("Video resolution not supported"),
+    "VideoBitrateNotSupported": mark("Video bitrate not supported"),
     "VideoBitDepthNotSupported": mark("Video bit depth not supported"),
     "VideoFramerateNotSupported": mark("Video framerate not supported"),
     "VideoLevelNotSupported": mark("Video level not supported"),
@@ -236,6 +252,10 @@ _TRANSCODE_REASON_LABELS = {
     "DirectPlayError": mark("Direct play error"),
     "UnknownVideoStreamInfo": mark("Unknown video stream info"),
     "UnknownAudioStreamInfo": mark("Unknown audio stream info"),
+    "AudioBitDepthNotSupported": mark("Audio bit depth not supported"),
+    "AudioProfileNotSupported": mark("Audio profile not supported"),
+    "AudioSampleRateNotSupported": mark("Audio sample rate not supported"),
+    "SubtitleContentOptionsEnabled": mark("Subtitle content options enabled"),
     "AudioIsExternal": mark("External audio track"),
 }
 
@@ -243,13 +263,17 @@ _PASCAL_CASE_SPLIT = re.compile(r"(?<!^)(?=[A-Z])")
 
 
 def format_transcode_reason(reason: str) -> str:
+    return t(english_transcode_reason(reason))
+
+
+def english_transcode_reason(reason: str) -> str:
     """Humanize an Emby TranscodeReasons code, e.g. ``VideoBitrateNotSupported``
     -> ``Video bitrate not supported``. Unknown codes fall back to splitting
     the PascalCase into words rather than showing the raw code."""
     if not reason:
         return ""
     if reason in _TRANSCODE_REASON_LABELS:
-        return t(_TRANSCODE_REASON_LABELS[reason])
+        return _TRANSCODE_REASON_LABELS[reason]
     words = _PASCAL_CASE_SPLIT.split(reason)
     return " ".join(words[:1] + [w.lower() for w in words[1:]])
 
@@ -270,11 +294,11 @@ def derive_transcode_summary(info: dict) -> list[dict]:
     src_c = (media.get("container") or "").upper()
     dst_c = (tc.get("container") or "").upper()
     if src_c and dst_c and src_c != dst_c:
-        out.append({"kind": "Remux", "text": f"Container: {src_c} → {dst_c}"})
+        out.append({"kind": "Remux", "text": t("Container: %(source)s → %(target)s", source=src_c, target=dst_c)})
 
     if video:
         if tc.get("is_video_direct"):
-            out.append({"kind": "direct", "text": "Video: Direct Stream"})
+            out.append({"kind": "direct", "text": t("Video: %(changes)s", changes=t("Direct Stream"))})
         else:
             changes = []
             sc = (video.get("codec") or "").upper()
@@ -283,17 +307,17 @@ def derive_transcode_summary(info: dict) -> list[dict]:
                 changes.append(f"{sc} → {dc}")
             sh, dh = video.get("height"), tc.get("height")
             if sh and dh and dh < sh:
-                changes.append(f"Downscale {sh}p → {dh}p")
+                changes.append(t("Downscale %(source)sp → %(target)sp", source=sh, target=dh))
             sb, db = video.get("bitrate"), tc.get("video_bitrate")
             if sb and db and db < sb:
-                changes.append(f"Bitrate {sb // 1000} → {db // 1000} kbps")
-            text = "Video: " + (", ".join(changes) if changes else "Transcode")
+                changes.append(t("Bitrate %(source)s → %(target)s kbps", source=sb // 1000, target=db // 1000))
+            text = t("Video: %(changes)s", changes=", ".join(changes) or t("Transcode"))
             kind = "VideoTranscode" if tc.get("is_video_direct") is False else "Transcode"
             out.append({"kind": kind, "text": text})
 
     if audio:
         if tc.get("is_audio_direct"):
-            out.append({"kind": "direct", "text": "Audio: Direct"})
+            out.append({"kind": "direct", "text": t("Audio: %(changes)s", changes=t("Direct"))})
         else:
             changes = []
             sc = (audio.get("codec") or "").upper()
@@ -302,16 +326,16 @@ def derive_transcode_summary(info: dict) -> list[dict]:
                 changes.append(f"{sc} → {dc}")
             sch, dch = audio.get("channels"), tc.get("audio_channels")
             if sch and dch and dch != sch:
-                changes.append(f"Downmix {sch} → {dch}ch")
+                changes.append(t("Downmix %(source)s → %(target)sch", source=sch, target=dch))
             sb, db = audio.get("bitrate"), tc.get("audio_bitrate")
             if sb and db and db < sb:
-                changes.append(f"Bitrate {sb // 1000} → {db // 1000} kbps")
+                changes.append(t("Bitrate %(source)s → %(target)s kbps", source=sb // 1000, target=db // 1000))
             # Same codec/channels/bitrate but still transcoding -> Emby did it for
             # container/track/compatibility reasons it didn't spell out.
             if not changes:
-                changes.append("compatibility / track")
+                changes.append(t("compatibility / track"))
             kind = "AudioTranscode" if tc.get("is_audio_direct") is False else "Transcode"
-            out.append({"kind": kind, "text": "Audio: " + ", ".join(changes)})
+            out.append({"kind": kind, "text": t("Audio: %(changes)s", changes=", ".join(changes))})
 
     return out
 
@@ -345,7 +369,7 @@ def _resolution(width: int | None, height: int | None) -> str:
 def _channels(count: int | None) -> str:
     if not count:
         return ""
-    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count, f"{count}ch")
+    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count) or t("%(count)sch", count=count)
 
 
 def _bitrate(bits_per_second: int | None) -> str:

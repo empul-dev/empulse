@@ -1,6 +1,6 @@
 {# Of a person with their users, import it with context #}
 {% macro not_in_emby(person) -%}
-{% if person.users | length == 1 and person.users[0].presence == 'removed' %} <span class="badge">Not in Emby</span>{% endif %}
+{% if person.users | length == 1 and person.users[0].presence == 'removed' %} <span class="badge">{{ _("Not in Emby") }}</span>{% endif %}
 {%- endmacro %}
 
 {% macro servers(person) -%}

@@ -35,7 +35,7 @@ async def test_most_watched_lead_to_their_pages(client):  # noqa: F811
     movies, shows = [(await client.get(f"/libraries/{kind}")).text for kind in ("Movie", "Episode")]
     assert 'class="user-watched-item" href="/item/m1"' in movies
     assert f'class="user-watched-item" {series}' in shows
-    assert "1 play · 1 user<" in movies
+    assert "1 play ·</span> <span>1 user<" in movies
     for page in (user_page, movies, shows):
         assert "Last 30 days" in page
 

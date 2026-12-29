@@ -1,8 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Libraries — Empulse{% endblock %}
+{% block title %}{{ _("Libraries") }} — Empulse{% endblock %}
+
+{% macro count(value) %}<span class="library-type-count">{{ value | number }}</span>{% endmacro %}
 
 {% block content %}
-<h2>Libraries</h2>
+<h2>{{ _("Libraries") }}</h2>
 
 {% set type_map = {"movies": "Movie", "tvshows": "Episode", "music": "Audio"} %}
 {% if libraries %}
@@ -27,16 +29,16 @@
             <div class="library-type-name">{{ lib.name }}</div>
             <div class="library-type-meta">
                 {% if lib.library_type == 'tvshows' and lib.child_count is not none %}
-                <span class="library-type-count">{{ lib.item_count }}</span> series
-                / <span class="library-type-count">{{ lib.child_count }}</span> episodes
+                {{ ngettext("%(num)s series", "%(num)s series", lib.item_count, num=count(lib.item_count)) }}
+                / {{ ngettext("%(num)s episode", "%(num)s episodes", lib.child_count, num=count(lib.child_count)) }}
                 {% else %}
-                <span class="library-type-count">{{ lib.item_count }}</span> items
+                {{ ngettext("%(num)s item", "%(num)s items", lib.item_count, num=count(lib.item_count)) }}
                 {% endif %}
-                <span class="library-type-badge">{{ lib.library_type }}</span>
+                <span class="library-type-badge">{{ lib.library_type | translate }}</span>
             </div>
         </div>
         {% if item_type %}
-        <a href="/libraries/{{ item_type }}" class="library-type-link">View Stats →</a>
+        <a href="/libraries/{{ item_type }}" class="library-type-link">{{ _("View Stats") }} →</a>
         {% endif %}
     </div>
     {% endfor %}
@@ -45,9 +47,9 @@
 {% else %}
 <div class="empty-state">
     <svg class="empty-state-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>
-    <div class="empty-state-title">No libraries found</div>
-    <div class="empty-state-text">Connect to your Emby server to sync your media libraries.</div>
-    <a href="/settings" class="empty-state-action">Go to Settings</a>
+    <div class="empty-state-title">{{ _("No libraries found") }}</div>
+    <div class="empty-state-text">{{ _("Connect to your Emby server to sync your media libraries.") }}</div>
+    <a href="/settings" class="empty-state-action">{{ _("Go to Settings") }}</a>
 </div>
 {% endif %}
 {% endblock %}

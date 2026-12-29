@@ -54,13 +54,26 @@ def _translations(name: str) -> gettext_module.NullTranslations:
     return gettext_module.GNUTranslations(compiled)
 
 
-def mark(text: str) -> str:
-    """Only lets the tool find a text that is translated later, such as a constant: ``t(LABELS[key])``."""
-    return text
+class Message(str):
+    """An English text with its values, which t() can still translate. A value can be a message too."""
+
+    def __new__(cls, text: str, **values):
+        message = super().__new__(cls, text % values)
+        message.text, message.values = text, values
+        return message
+
+
+def mark(text: str, **values) -> str:
+    """Lets the tool find a text that is translated later, such as a constant: ``t(LABELS[key])``.
+
+    With *values*, for a message that is kept, such as the last problem of a server: English until ``t(message)``."""
+    return Message(text, **values) if values else text
 
 
 def t(text: str, **values) -> str:
     """The text in the language of the request, with *values* for ``%(name)s``."""
+    if isinstance(text, Message):
+        text, values = text.text, {name: t(value) if isinstance(value, Message) else value for name, value in text.values.items()}
     translated = _translations(language()).gettext(text) if text else ""  # "" would give the head of the file
     return translated % values if values else translated
 
@@ -102,3 +115,8 @@ def number(value: float, digits: int = 0) -> str:
     """``1,234.5``, or ``1.234,5`` in German."""
     symbols = {ord(","): get_group_symbol(language()), ord("."): get_decimal_symbol(language())}
     return f"{value:,.{digits}f}".translate(symbols)
+
+
+def exact_number(value: float) -> str:
+    """With the digits it has, and without groups: ``23.976``, or ``23,976`` in German."""
+    return str(value).replace(".", get_decimal_symbol(language()))

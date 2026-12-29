@@ -16,7 +16,9 @@ var STREAM_COLORS = {
     VideoTranscode: '#e57373'
 };
 // From the cheapest to the most expensive, then plays of which Empulse does not know the kind
-var STREAM_KINDS = {{ stream_kinds.items() | list | tojson }}.concat([[null, 'Unknown']]);
+var STREAM_KINDS = [
+    {%- for kind, label in stream_kinds.items() %}[{{ kind | tojson }}, {{ label | translate | tojson }}], {% endfor -%}
+    [null, {{ _("Unknown") | tojson }}]];
 var STREAM_LABELS = Object.fromEntries(STREAM_KINDS);
 
 function streamColor(kind) { return STREAM_COLORS[kind] || '#546e7a'; }
@@ -60,7 +62,7 @@ function loadStreamTypeByDate(days) {
                 plugins: {
                     legend: legendOpts('top'),
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.y; } }
+                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; } }
                     })
                 }
             })
@@ -84,7 +86,7 @@ function loadTranscodeReasons(days) {
                 labels: data.clients,
                 datasets: data.reasons.map(function(reason, i) {
                     return {
-                        label: reason,
+                        label: data.labels[i],
                         data: data.counts[reason],
                         backgroundColor: soften(REASON_COLORS[reason] || REASON_PALETTE[i % REASON_PALETTE.length]),
                         borderRadius: 2
@@ -100,7 +102,7 @@ function loadTranscodeReasons(days) {
                 plugins: {
                     legend: legendOpts('top'),
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.x; } }
+                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; } }
                     })
                 }
             })
@@ -125,7 +127,7 @@ function addExportButtons() {
             if (!header) return;
             var btn = document.createElement('button');
             btn.className = 'chart-export-btn';
-            btn.title = 'Save as PNG';
+            btn.title = {{ _("Save as PNG") | tojson }};
             var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             svg.setAttribute('width', '14');
             svg.setAttribute('height', '14');

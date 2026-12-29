@@ -6,7 +6,7 @@ function t(text, values) {
 
 function tn(one, many, count) {
     var forms = (window.EMPULSE_TEXTS || {})[one] || [one, many];
-    return (forms[window.EMPULSE_PLURAL(count)] || many).replace("%(num)s", count);
+    return (forms[window.EMPULSE_PLURAL(count)] || many).replace("%(num)s", window.empulseFormat.number(count));
 }
 
 // === Display format helpers (reads from window.EMPULSE_DISPLAY) ===
@@ -59,7 +59,19 @@ function tn(one, many, count) {
         return [0, 1, 2, 3, 4, 5, 6];
     }
 
+    // "2026-02" as "Feb 26"
+    function formatMonth(isoMonth) {
+        var name = new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short' });
+        return name.format(new Date(+isoMonth.slice(0, 4), isoMonth.slice(5, 7) - 1)) + ' ' + isoMonth.slice(2, 4);
+    }
+
+    // 1,234.5, or 1.234,5 in German
+    function number(value) { return value.toLocaleString(document.documentElement.lang); }
+
     window.empulseFormat = {
+        number: number,
+        playCount: function(count) { return tn('%(num)s play', '%(num)s plays', count); },
+        formatMonth: formatMonth,
         formatDateShort: formatDateShort,
         formatDate: formatDate,
         formatHourLabel: formatHourLabel,

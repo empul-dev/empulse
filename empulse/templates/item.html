@@ -1,7 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ item.get('Name', 'Item') }} — Empulse{% endblock %}
+{% block title %}{{ item.get('Name', _('Item')) }} — Empulse{% endblock %}
 
 {% from "partials/play_time_macros.html" import play_unit %}
+
+{% macro strong(text) %}<strong>{{ text }}</strong>{% endmacro %}
 
 {% block content %}
 {% if notice %}
@@ -24,7 +26,7 @@
                 <span class="badge">{{ video_stream.get('Height') }}p</span>
                 {% endif %}
                 {% if audio_stream.get('Channels') %}
-                <span class="badge">{% if audio_stream.get('Channels') >= 6 %}{{ audio_stream.get('Channels') - 1 }}.1{% elif audio_stream.get('Channels') == 2 %}Stereo{% else %}{{ audio_stream.get('Channels') }}ch{% endif %}</span>
+                <span class="badge">{% if audio_stream.get('Channels') >= 6 %}{{ audio_stream.get('Channels') - 1 }}.1{% elif audio_stream.get('Channels') == 2 %}{{ _("Stereo") }}{% else %}{{ _("%(count)sch", count=audio_stream.get('Channels')) }}{% endif %}</span>
                 {% endif %}
             </div>
             {% endif %}
@@ -36,7 +38,7 @@
             <h2 class="item-subtitle">{{ item.get('Name', '') }}</h2>
             {% endif %}
             {% else %}
-            <h1 class="item-title accent">{{ item.get('Name', 'Unknown') }}</h1>
+            <h1 class="item-title accent">{{ item.get('Name', _('Unknown')) }}</h1>
             {% if original_title and original_title != item.get('Name', '') %}
             <div class="item-original-title">{{ original_title }}</div>
             {% endif %}
@@ -54,13 +56,13 @@
             {% if community_rating or critic_rating or official_rating %}
             <div class="item-ratings">
                 {% if community_rating %}
-                <span class="item-rating" title="TMDB Rating">
+                <span class="item-rating" title="{{ _("TMDB Rating") }}">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    {{ "%.1f" | format(community_rating) }}
+                    {{ community_rating | number(1) }}
                 </span>
                 {% endif %}
                 {% if critic_rating %}
-                <span class="item-rating item-rating--critic" title="Critic Rating">
+                <span class="item-rating item-rating--critic" title="{{ _("Critic Rating") }}">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z"/></svg>
                     {{ critic_rating }}%
                 </span>
@@ -73,18 +75,18 @@
 
             <div class="item-meta-row">
                 {% if directors %}
-                <span>Directed by <strong>{{ directors | join(', ') }}</strong></span>
+                <span>{{ _("Directed by %(names)s", names=strong(directors | join(', '))) }}</span>
                 {% endif %}
                 {% if studios %}
-                <span>Studio <strong>{{ studios | join(', ') }}</strong></span>
+                <span>{{ _("Studio %(names)s", names=strong(studios | join(', '))) }}</span>
                 {% endif %}
                 {% if aired %}
-                <span>Aired <strong>{{ aired | fmt_day(display) }}</strong></span>
+                <span>{{ _("Aired %(date)s", date=strong(aired | fmt_day(display))) }}</span>
                 {% elif year %}
-                <span>Year <strong>{{ year }}</strong></span>
+                <span>{{ _("Year %(year)s", year=strong(year)) }}</span>
                 {% endif %}
                 {% if runtime_mins %}
-                <span>Runtime <strong>{{ runtime_mins }} mins</strong></span>
+                <span>{{ _("Runtime %(time)s", time=strong(_("%(count)s mins", count=runtime_mins))) }}</span>
                 {% endif %}
             </div>
 
@@ -95,19 +97,19 @@
             <div class="item-details-grid">
                 {% if writers %}
                 <div>
-                    <span class="detail-label">Written by</span>
+                    <span class="detail-label">{{ _("Written by") }}</span>
                     {% for w in writers %}<span class="detail-value">{{ w }}</span>{% endfor %}
                 </div>
                 {% endif %}
                 {% if actors %}
                 <div>
-                    <span class="detail-label">Starring</span>
+                    <span class="detail-label">{{ _("Starring") }}</span>
                     {% for a in actors %}<span class="detail-value">{{ a }}</span>{% endfor %}
                 </div>
                 {% endif %}
                 {% if genres %}
                 <div>
-                    <span class="detail-label">Genres</span>
+                    <span class="detail-label">{{ _("Genres") }}</span>
                     {% for g in genres %}<span class="detail-value">{{ g }}</span>{% endfor %}
                 </div>
                 {% endif %}
@@ -141,19 +143,23 @@
 
 <!-- Global Stats -->
 <div class="section-header">
-    <h2>{% if current_user.role == 'admin' %}Global Stats{% else %}My Stats{% endif %}</h2>
+    <h2>{% if current_user.role == 'admin' %}{{ _("Global Stats") }}{% else %}{{ _("My Stats") }}{% endif %}</h2>
 </div>
 
 <div class="item-stats-grid">
-    {% for label, key in [('Last 24 hours', 'last_24h'), ('Last 7 days', 'last_7d'), ('Last 30 days', 'last_30d'), ('All Time', 'all_time')] %}
+    {% for label, key in [(_('Last 24 hours'), 'last_24h'), (_('Last %(days)s days', days=7), 'last_7d'), (_('Last %(days)s days', days=30), 'last_30d'), (_('All Time'), 'all_time')] %}
     <div class="item-stat-box">
         <div class="item-stat-label">{{ label }}</div>
         <div class="item-stat-values">
-            <span class="stat-big accent">{{ play_stats.get(key, {}).get('plays', 0) }}</span>
-            <span class="stat-unit">{{ play_unit(play_stats.get(key, {}).get('plays', 0)) }}</span>
-            <span class="stat-sep">/</span>
-            <span class="stat-big accent">{{ (play_stats.get(key, {}).get('duration', 0) // 60) }}</span>
-            <span class="stat-unit">mins</span>
+            <span class="stat-pair">
+                <span class="stat-big accent">{{ play_stats.get(key, {}).get('plays', 0) | number }}</span>
+                <span class="stat-unit">{{ play_unit(play_stats.get(key, {}).get('plays', 0)) }}</span>
+                <span class="stat-sep">/</span>
+            </span>
+            <span class="stat-pair">
+                <span class="stat-big accent">{{ (play_stats.get(key, {}).get('duration', 0) // 60) | number }}</span>
+                <span class="stat-unit">{{ pgettext("after a number", "mins") }}</span>
+            </span>
         </div>
     </div>
     {% endfor %}
@@ -162,7 +168,7 @@
 <!-- User Stats -->
 {% if user_stats %}
 <div class="section-header">
-    <h2>User Stats</h2>
+    <h2>{{ _("User Stats") }}</h2>
 </div>
 
 <div class="item-user-stats">
@@ -174,8 +180,8 @@
             <div class="avatar-fallback" style="display:none">{{ (u.user_name or '?')[0] | upper }}</div>
         </div>
         <div class="item-user-info">
-            <a href="/users/{{ u.user_id }}" class="item-user-name">{{ u.user_name or 'Unknown' }}</a>
-            <div><span class="stat-big accent">{{ u.plays }}</span> <span class="stat-unit">{{ play_unit(u.plays) }}</span></div>
+            <a href="/users/{{ u.user_id }}" class="item-user-name">{{ u.user_name or _('Unknown') }}</a>
+            <div><span class="stat-big accent">{{ u.plays | number }}</span> <span class="stat-unit">{{ play_unit(u.plays) }}</span></div>
         </div>
     </div>
     {% endfor %}

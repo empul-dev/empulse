@@ -1,15 +1,22 @@
 """Texts in other languages: complete translations, and no language that gets into the answer for someone else."""
 
+import html
+import json
 import re
 import sys
 from pathlib import Path
 
+import httpx
 import pytest
 
 from empulse import i18n
+from empulse.db import history as history_db
 from empulse.db.cached import cached
+from empulse.emby.client import describe_problem
+from empulse.emby.server import UnknownServerError
 from empulse.formatting import format_date, format_date_short, format_hours, format_last_seen, format_month, format_size
 from empulse.models import SessionInfo
+from empulse.safe_write import ChangeError
 from empulse.web.api import cached_response
 from tests.test_web import client  # noqa: F401
 
@@ -60,14 +67,11 @@ def test_templates_only_trust_their_own_texts():
 
 # Pages that are still in English. Take one off the list when it is translated, and add none
 NOT_TRANSLATED_YET = {
-    "cleanup.html", "diaries.html", "diary.html", "graphs.html", "history.html", "item.html", "libraries.html", "library.html",
-    "review.html", "reviews.html", "settings.html", "transcoding.html", "unwatched.html", "user.html", "users.html",
-    "partials/cleanup_loading.html", "partials/cleanup_table.html", "partials/history_detail.html", "partials/history_table.html",
-    "partials/linked_users.html", "partials/play_time_check.html", "partials/play_time_macros.html", "partials/play_time_plays.html",
-    "partials/play_time_repairs.html", "partials/play_time_result.html", "partials/playback_import_check.html",
-    "partials/playback_import_list.html", "partials/playback_import_result.html", "partials/review_controls.html",
-    "partials/review_options.html", "partials/review_titles.html", "partials/servers.html", "partials/stream_charts.html",
-    "partials/transcode_causes.html", "partials/unwatched_table.html", "partials/update_status.html", "partials/user_cells.html",
+    "diaries.html", "diary.html", "review.html", "reviews.html", "settings.html", "partials/linked_users.html",
+    "partials/play_time_check.html", "partials/play_time_plays.html", "partials/play_time_repairs.html",
+    "partials/play_time_result.html", "partials/playback_import_check.html", "partials/playback_import_list.html",
+    "partials/playback_import_result.html", "partials/review_controls.html", "partials/review_options.html",
+    "partials/review_titles.html", "partials/servers.html", "partials/update_status.html",
 }
 
 
@@ -76,7 +80,8 @@ def _fixed_texts(template: str) -> list[str]:
     rest = re.sub(r"\{#.*?#\}|<(script|style|svg)\b.*?</\1>", "", template, flags=re.S)
     rest = re.sub(r"\{%.*?%\}|\{\{.*?\}\}", "\0", rest, flags=re.S)
     found = re.findall(r'\b(?:title|aria-label|placeholder|alt)="([^"]*)"', rest) + re.split(r"<[^>]*>|\0", rest)
-    words = (" ".join(re.sub(r"&\w+;|\bEmpulse\b", "", text).split()) for text in found)
+    same_everywhere = r"&\w+;|\b(Empulse|CSV|JSON|IMDb|TMDB|kbps|fps|kHz)\b"
+    words = (" ".join(re.sub(same_everywhere, "", text).split()) for text in found)
     return [text for text in words if re.search(r"[^\W\d_]{2}", text) and not text.startswith("/")]  # an address
 
 
@@ -178,6 +183,99 @@ async def test_error_pages_are_in_the_language_of_the_browser(client, monkeypatc
     client._transport.raise_app_exceptions = False
     answer = await client.get("/history", headers=german)
     assert answer.status_code == 500 and "Etwas ist schiefgelaufen" in answer.text
+
+
+async def _play(db, **fields):
+    await history_db.insert_history(db, {
+        "session_key": "s1", "user_id": "ann", "user_name": None, "client": "Emby Web", "device_name": "Laptop", "item_id": "heat",
+        "item_name": "Heat", "item_type": "Movie", "started_at": "2026-05-08T14:30:00", "stopped_at": "2026-05-08T16:35:00",
+        "duration_seconds": 7500, "percent_complete": 87.5, "paused_seconds": 300, "play_method": "Transcode",
+        "stream_info": json.dumps({
+            "video": {"codec": "HEVC", "height": 2160, "width": 3840, "framerate": 59.9, "bit_depth": 10},
+            "audio": {"codec": "DTS", "channels": 6, "sample_rate": 44100},
+            "transcode": {"is_video_direct": False, "is_audio_direct": False, "video_codec": "H264", "height": 1080, "width": 1920,
+                          "audio_codec": "AAC", "audio_channels": 2, "reasons": ["VideoCodecNotSupported"]},
+        }), **fields,
+    })
+
+
+def _text(page: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<script.*?</script>|<[^>]*>", " ", page, flags=re.S)).split())
+
+
+async def test_the_history_and_its_details(client):  # noqa: F811
+    await _play(client._test_db)
+    german = {"Accept-Language": "de"}
+    table = _text((await client.get("/api/history-table", headers=german)).text)
+    assert "Datum" in table and "Unbekannt" in table and "2 h 5 min" in table
+    details = _text((await client.get("/api/history-detail/1", headers=german)).text)
+    for text in ("87,5%", "Pausiert 5 Min.", "Video-Codec nicht unterstützt", "Video: HEVC → H264, Verkleinert 2160p → 1080p",
+                 "Audio: DTS → AAC, Downmix 6 → 2 Kanäle", "59,9 fps", "10 Bit → Unbekannt", "44,1 kHz", "Video Transkodierung"):
+        assert text in details, text
+    assert "nicht gefunden" in (await client.get("/api/history-detail/99", headers=german)).text
+    assert "Keine Einträge" in (await client.get("/api/history-table?search=zzz", headers=german)).text
+    english = _text((await client.get("/api/history-detail/1")).text)
+    for text in ("87.5%", "Paused 5 mins", "Downscale 2160p → 1080p", "Downmix 6 → 2ch", "59.9 fps", "10-bit → Unknown", "44.1 kHz"):
+        assert text in english, text
+
+
+async def test_a_user_without_a_name_and_the_question_before_deleting(client):  # noqa: F811
+    db = client._test_db
+    await _play(db, user_id="ben", user_name='B"en')
+    await db.execute("INSERT INTO users (emby_user_id, username, presence) VALUES ('ben', 'B\"en', 'removed')")
+    await db.commit()
+    page = (await client.get("/users", headers={"Accept-Language": "de"})).text
+    question, = re.findall(r'data-question="([^"]*)"', page)
+    assert html.unescape(question) == 'Alle Daten von B"en aus Empulse löschen? Auch 1 Wiedergabe verschwindet aus der Statistik.'
+
+
+async def test_why_data_was_not_deleted(client, monkeypatch):  # noqa: F811
+    class Refuses:
+        async def delete(self, _):
+            raise ChangeError(i18n.mark("Still streaming. Try again later."))
+
+    monkeypatch.setattr(client._transport.app.state, "removed_users", Refuses(), raising=False)
+    answer = await client.delete("/api/users/ben", headers={**ORIGIN, "Accept-Language": "de"})
+    assert (answer.status_code, answer.json()["error"]) == (409, "Es läuft noch ein Stream. Versuche es später noch einmal.")
+
+
+@pytest.mark.parametrize("library_type, search, expected", [
+    ("movies", "", "Jeder Film in Mine ist schon in deinem Verlauf."), ("tvshows", "x", "Keine ungesehene Serie passt zu deinen Filtern."),
+    ("music", "", "Jeder Musiktitel in Mine ist schon in deinem Verlauf."), (None, "", "Alles in deinen Bibliotheken ist schon in deinem Verlauf."),
+])
+async def test_nothing_unwatched(client, monkeypatch, library_type, search, expected):  # noqa: F811
+    class Emby:
+        base_url, problem = "http://emby", None
+
+        def owns(self, _):
+            return True
+
+        async def get_catalog(self, *_, **__):
+            return []
+
+    async def nothing(*_):
+        return []
+
+    monkeypatch.setattr(client._transport.app.state, "emby_client", Emby(), raising=False)
+    monkeypatch.setattr("empulse.web.unwatched.emby_cache.get_catalog", nothing)
+    library = ""
+    if library_type:
+        library = "lib"
+        await client._test_db.execute(
+            "INSERT INTO libraries (emby_library_id, name, library_type) VALUES ('lib', 'Mine', ?)", [library_type])
+        await client._test_db.commit()
+    answer = await client.get(f"/api/unwatched-table?library_id={library}&search={search}", headers={"Accept-Language": "de"})
+    assert expected in _text(answer.text)
+
+
+def test_a_problem_that_is_kept_can_be_shown_in_every_language(german):
+    answer = httpx.Response(503, request=httpx.Request("GET", "http://emby"))
+    problem = describe_problem(httpx.HTTPStatusError("", request=answer.request, response=answer))
+    assert problem == "Emby answered with status 503.", "the log is English"
+    assert i18n.t(problem) == "Emby hat mit Status 503 geantwortet."
+    outer = describe_problem(UnknownServerError(i18n.mark(
+        "Its earlier plays could not be taken over, so it is not connected. %(reason)s", reason=i18n.Message("Still streaming. Try again later."))))
+    assert i18n.t(outer).endswith("deshalb ist er nicht verbunden. Es läuft noch ein Stream. Versuche es später noch einmal.")
 
 
 def test_numbers_and_dates(german):

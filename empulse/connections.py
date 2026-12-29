@@ -20,6 +20,7 @@ from empulse.db import libraries as libraries_db, servers as servers_db, users a
 from empulse.emby import client as emby_client
 from empulse.emby.client import EmbyClient
 from empulse.emby.server import DuplicateServerError, EmbyServer, KnownServer, ServerUsers, UnknownServerError
+from empulse.i18n import Message, mark
 from empulse.safe_write import ChangeError
 
 logger = logging.getLogger("empulse.connections")
@@ -130,10 +131,11 @@ class Connections:
                 self.clients[twin].forget_server()
             elif twin is not None:
                 self._refused.add(position)
-                raise DuplicateServerError(
-                    f"It has the same Emby server ID as {self.clients[twin].server_name} "
-                    f"({self._configs[twin].base_url}). Both are the same server, or one is a copy of the other."
-                )
+                raise DuplicateServerError(mark(
+                    "It has the same Emby server ID as %(name)s (%(address)s). "
+                    "Both are the same server, or one is a copy of the other.",
+                    name=self.clients[twin].server_name, address=self._configs[twin].base_url,
+                ))
             self._refused.discard(position)
             failed = self._takeover_failed.get(position)
             if failed and time.monotonic() < failed[0]:
@@ -151,7 +153,8 @@ class Connections:
                     give_prefix=self._give_prefix,
                 )
             except ChangeError as error:
-                message = f"Its earlier plays could not be taken over, so it is not connected. {error}"
+                message = mark(
+                    "Its earlier plays could not be taken over, so it is not connected. %(reason)s", reason=Message(str(error)))
                 self._takeover_failed[position] = time.monotonic() + TAKEOVER_RETRY_SECONDS, message
                 raise UnknownServerError(message) from error
             self._recognised[position] = emby_id, known
@@ -247,7 +250,7 @@ class Connections:
             if number is None and not self.are_several and len(known) == 1:
                 [number] = known  # nothing else it could be, unless its address changed
             details = known.pop(number, {})
-            problem = client.problem if self._configs[position].api_key else "The API key is missing."
+            problem = client.problem if self._configs[position].api_key else mark("The API key is missing.")
             state: ServerState = "unreachable" if problem else "connected"
             if position in self._refused:
                 state = "refused"

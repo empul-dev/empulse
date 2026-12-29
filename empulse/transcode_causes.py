@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from statistics import median
 
 from empulse.formatting import _arrow, _bitrate, _channels, _join, _resolution
+from empulse.i18n import exact_number, mark, t
 
 MIN_PLAYS = 3  # of a cause, or it is only counted
 MIN_DEVICES = 3  # with the same app and reasons, to be one cause
@@ -16,12 +17,20 @@ BITRATE = "ContainerBitrateExceedsLimit"
 
 
 @dataclass
+class Fact:
+    """What was converted from and to. A query remembers it for every language, so describe() makes the text later."""
+    aspect: Callable[[dict], tuple]
+    examples: list[dict]  # details of a play for each of the most frequent conversions, for bitrates only the medians
+    has_others: bool = False
+
+
+@dataclass
 class Cause:
     app: str | None
     devices: tuple[str | None, ...]  # the names, the one with the longest plays first, like the users
     users: tuple[tuple[str | None, int | None], ...]  # name and server, None if it is unknown or there are several
     reasons: tuple[str, ...]  # of Emby, empty if it gave none
-    facts: tuple[str, ...]  # what the reasons are about, as far as it was recorded
+    facts: tuple[Fact, ...]  # what the reasons are about, as far as it was recorded
     plays: int
     seconds: int
     latest: list[Mapping]  # the last plays, newest first
@@ -75,11 +84,13 @@ def _size(info: dict) -> tuple[str, str]:
     return tuple(_resolution(part.get("width"), part.get("height")) for part in (info["video"], info["transcode"]))
 
 
-def _framerate(info: dict) -> tuple[str, str]:
+def _fps(rate: float | None) -> str:
     # That of the file is recorded with one decimal
-    return tuple(
-        f"{round(part['framerate'], 1):g} fps" if part.get("framerate") else "" for part in (info["video"], info["transcode"])
-    )
+    return exact_number(f"{rate:.1f}".removesuffix(".0")) + " fps" if rate else ""
+
+
+def _framerate(info: dict) -> tuple[str, str]:
+    return _fps(info["video"].get("framerate")), _fps(info["transcode"].get("framerate"))
 
 
 def _sound(info: dict) -> tuple[str, str]:
@@ -102,22 +113,44 @@ def _bitrates(info: dict) -> tuple[int, int]:
     return info["video"].get("bitrate") or 0, info["transcode"].get("video_bitrate") or info["transcode"].get("bitrate") or 0
 
 
-def _known(plays: list[dict], aspect: Callable) -> list[tuple]:
-    """Only the plays with both source and target, if there are any."""
-    pairs = [aspect(info) for info in plays]
-    return [pair for pair in pairs if all(pair)] or [pair for pair in pairs if any(pair)]
+def _subtitles(info: dict) -> tuple:
+    return ()  # nothing to compare
 
 
-def _describe(plays: list[dict], aspect: Callable) -> str:
-    """The most frequent conversions, or for bitrates the medians."""
-    pairs = _known(plays, aspect)
+def _known(plays: list[dict], aspect: Callable) -> list[tuple[tuple, dict]]:
+    """Source and target of each play with its details. Only the plays with both, if there are any."""
+    found = [(aspect(info), info) for info in plays]
+    return [entry for entry in found if all(entry[0])] or [entry for entry in found if any(entry[0])]
+
+
+def _conversion(source: str, target: str) -> str:
+    return _arrow(source, target) if source else t("to %(format)s", format=target)
+
+
+def _fact(plays: list[dict], aspect: Callable) -> Fact | None:
+    """The most frequent conversions, or for bitrates the medians. None if nothing is known."""
+    known = _known(plays, aspect)
+    if not known:
+        return None
     if aspect is _bitrates:
-        source, target = (_bitrate(median(known)) if (known := list(filter(None, side))) else ""
-                          for side in (zip(*pairs) if pairs else ((), ())))
-        return _join(", ", source and f"files {source}", target and f"players get {target}")
-    texts = [_arrow(source, target) if source else f"to {target}" for source, target in pairs]
+        source, target = (median(rates) if (rates := list(filter(None, side))) else 0 for side in zip(*(pair for pair, _ in known)))
+        return Fact(aspect, [{"video": {"bitrate": source}, "transcode": {"video_bitrate": target}}])
+    texts = [_conversion(*pair) for pair, _ in known]
     found = [text for text, _ in Counter(texts).most_common()]
-    return ", ".join(found[:3]) + (" and others" if len(found) > 3 else "")
+    return Fact(aspect, [known[texts.index(text)][1] for text in found[:3]], has_others=len(found) > 3)
+
+
+def describe(fact: Fact) -> str:
+    """In the language of the request."""
+    if fact.aspect is _subtitles:
+        return t("video converted to show subtitles")
+    if fact.aspect is _bitrates:
+        source, target = map(_bitrate, _bitrates(fact.examples[0]))
+        if source and target:
+            return t("files %(source)s, players get %(target)s", source=source, target=target)
+        return t("files %(source)s", source=source) if source else t("players get %(target)s", target=target)
+    found = ", ".join(_conversion(*fact.aspect(info)) for info in fact.examples)
+    return t("%(conversions)s and others", conversions=found) if fact.has_others else found
 
 
 _ABOUT = {
@@ -138,11 +171,11 @@ _ABOUT = {
 
 # What an admin can check. All other reasons have no clear cause.
 _STEPS = (
-    ({BITRATE}, 'Check the quality setting in the Emby app: "Auto" can pick too little.'),
-    ({"SubtitleCodecNotSupported"}, "Try an external SRT file or another subtitle track."),
+    ({BITRATE}, mark('Check the quality setting in the Emby app: "Auto" can pick too little.')),
+    ({"SubtitleCodecNotSupported"}, mark("Try an external SRT file or another subtitle track.")),
     (
         {f"Video{what}NotSupported" for what in ("Codec", "Profile", "Level", "BitDepth", "Range", "RangeType", "Resolution")},
-        "Try another player or add a second version of the file.",
+        mark("Try another player or add a second version of the file."),
     ),
 )
 
@@ -151,21 +184,21 @@ def steps(cause: Cause, limits: Mapping[str, str]) -> list[str]:
     """All that apply, because fixing one reason alone does not stop the transcode.
 
     *limits* are the names and bitrates of the users Emby limits outside its network, by ID."""
-    found = [step for reasons, step in _STEPS if not reasons.isdisjoint(cause.reasons)]
+    found = [t(step) for reasons, step in _STEPS if not reasons.isdisjoint(cause.reasons)]
     own = [limits[user_id] for user_id, _ in cause.users_outside if user_id in limits]
     if own and BITRATE in cause.reasons:  # its step is the first
-        found[0] += f" Also check the limit in Emby for plays from outside: {', '.join(own)}."
+        found[0] += " " + t("Also check the limit in Emby for plays from outside: %(limits)s.", limits=", ".join(own))
     return found
 
 
-def _facts(reasons: tuple[str, ...], plays: list[Mapping]) -> tuple[str, ...]:
+def _facts(reasons: tuple[str, ...], plays: list[Mapping]) -> tuple[Fact, ...]:
     details = [play["details"] for play in plays]
     aspects = [_ABOUT.get(reason) or (_sound if "Audio" in reason else None) for reason in reasons]
-    facts = [_describe(details, aspect) for aspect in dict.fromkeys(filter(None, aspects))]
+    facts = [_fact(details, aspect) for aspect in dict.fromkeys(filter(None, aspects))]
     if "SubtitleCodecNotSupported" in reasons:
-        facts.append("video converted to show subtitles")
+        facts.append(Fact(_subtitles, []))
     elif not any(aspects):
-        facts = [_describe(details, aspect) for aspect in (_format, _size, _bitrates)]
+        facts = [_fact(details, aspect) for aspect in (_format, _size, _bitrates)]
     return tuple(filter(None, facts))
 
 

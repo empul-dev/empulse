@@ -14,7 +14,7 @@ from empulse.formatting import _bitrate
 from empulse.models import HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
-from empulse.transcode_causes import BITRATE, MIN_PLAYS, Cause, steps
+from empulse.transcode_causes import BITRATE, MIN_PLAYS, Cause, describe, steps
 from empulse.web.deps import admin_only, get_period, get_scope
 from empulse.web.servers import client_for, shown_server_names
 
@@ -76,5 +76,6 @@ async def transcode_causes(
         cause.latest = [HistoryRecord(**play) for play in cause.latest]
     return templates.TemplateResponse(request, "partials/transcode_causes.html", {
         "found": found, "period": period, "min_plays": MIN_PLAYS,
+        "facts": [list(map(describe, cause.facts)) for cause in found.causes],
         "steps": [steps(cause, limits) for cause in found.causes],
     })

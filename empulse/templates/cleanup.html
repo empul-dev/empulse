@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Cleanup — Empulse{% endblock %}
+{% block title %}{{ _("Cleanup") }} — Empulse{% endblock %}
 
 {% macro choice(name, label, options, chosen) %}
 <select name="{{ name }}" class="filter-select" aria-label="{{ label }}"
         hx-get="/api/cleanup-table" hx-trigger="change">
     {% for value, text in options %}
-    <option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ text }}</option>
+    <option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ text | translate }}</option>
     {% endfor %}
 </select>
 {% endmacro %}
@@ -13,18 +13,18 @@
 {% block content %}
 <div class="section-header">
     <div>
-        <h2>Cleanup</h2>
-        <p class="chart-desc">Movies and series nobody has used for a long time.</p>
+        <h2>{{ _("Cleanup") }}</h2>
+        <p class="chart-desc">{{ _("Movies and series nobody has used for a long time.") }}</p>
     </div>
 </div>
 
 {# Whoever asks last, wins: an answer that is still on its way is dropped #}
 <div hx-target="#cleanup-results" hx-include="#cleanup-filters" hx-sync="#cleanup-results:replace">
 <div class="history-toolbar" id="cleanup-filters">
-    <input type="search" name="search" value="{{ search }}" placeholder="Search titles" aria-label="Search titles"
+    <input type="search" name="search" value="{{ search }}" placeholder="{{ _("Search titles") }}" aria-label="{{ _("Search titles") }}"
            class="search-input" hx-get="/api/cleanup-table" hx-trigger="input changed delay:250ms, search">
-    <select name="library_id" class="filter-select" aria-label="Library" hx-get="/api/cleanup-table" hx-trigger="change">
-        <option value="">All libraries</option>
+    <select name="library_id" class="filter-select" aria-label="{{ _("Library") }}" hx-get="/api/cleanup-table" hx-trigger="change">
+        <option value="">{{ _("All libraries") }}</option>
         {% for server, server_libraries in libraries %}
         {% if server %}<optgroup label="{{ server }}">{% endif %}
         {% for lib in server_libraries %}
@@ -33,13 +33,15 @@
         {% if server %}</optgroup>{% endif %}
         {% endfor %}
     </select>
-    <label id="cleanup-unused-for">Unused for {{ choice("unused_for", "Unused for", unused_for.items(), 12) }}</label>
-    {{ choice("plays", "Plays", plays.items(), "") }}
-    {{ choice("kind", "Type", kinds.items(), "") }}
+    <label id="cleanup-unused-for">{{ _("Unused for") }} {{ choice("unused_for", _("Unused for"), unused_for.items(), 12) }}</label>
+    {{ choice("plays", _("Plays"), plays.items(), "") }}
+    {{ choice("kind", _("Type"), [
+        ("", _("Movies and series")), ("Movie", _("Movies")), ("Series", pgettext("more than one", "Series")),
+    ], "") }}
     <input type="hidden" name="sort" value="size_desc" hx-get="/api/cleanup-table" hx-trigger="change">
-    <select name="page_size" class="filter-select" aria-label="Results per page" hx-get="/api/cleanup-table" hx-trigger="change">
+    <select name="page_size" class="filter-select" aria-label="{{ _("Results per page") }}" hx-get="/api/cleanup-table" hx-trigger="change">
         {% for size in page_sizes %}
-        <option value="{{ size }}"{% if size == 50 %} selected{% endif %}>{{ size }} per page</option>
+        <option value="{{ size }}"{% if size == 50 %} selected{% endif %}>{{ _("%(count)s per page", count=size) }}</option>
         {% endfor %}
     </select>
 </div>

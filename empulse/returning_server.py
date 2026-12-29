@@ -10,6 +10,7 @@ import sqlite3
 
 from empulse.db.servers import NEXT_FURTHER_NUMBER, UNCLAIMED
 from empulse.emby.server import PREFIX_FORMAT, KnownServer
+from empulse.i18n import mark
 from empulse.safe_write import ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.returning_server")
@@ -34,7 +35,7 @@ def _give_prefix(db: sqlite3.Connection, sessions: list[dict], emby_id: str, use
     )
     users = {row[0] for row in db.execute("SELECT emby_user_id FROM users WHERE server_id = ?", [emby_id])}
     if any(session.get("user_id") in users for session in sessions):
-        raise ChangeError("Still streaming. Try again later.")
+        raise ChangeError(mark("Still streaming. Try again later."))
     db.execute(
         f"""INSERT OR IGNORE INTO servers (id, emby_id, id_prefix)
            SELECT {NEXT_FURTHER_NUMBER}, ?, '' FROM servers""", [emby_id],

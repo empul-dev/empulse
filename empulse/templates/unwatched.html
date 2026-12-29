@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Unwatched — Empulse{% endblock %}
+{% block title %}{{ _("Unwatched") }} — Empulse{% endblock %}
 
 {% block content %}
 <div class="section-header">
     <div>
-        <h2>Unwatched</h2>
-        <p class="chart-desc">Items you have not watched yet.</p>
+        <h2>{{ _("Unwatched") }}</h2>
+        <p class="chart-desc">{{ _("Items you have not watched yet.") }}</p>
     </div>
 </div>
 
@@ -14,8 +14,8 @@
         type="search"
         name="search"
         value="{{ search }}"
-        placeholder="Search unwatched items"
-        aria-label="Search unwatched items"
+        placeholder="{{ _("Search unwatched items") }}"
+        aria-label="{{ _("Search unwatched items") }}"
         class="search-input"
         hx-get="/api/unwatched-table"
         hx-trigger="input changed delay:250ms, search"
@@ -25,12 +25,12 @@
     <select
         name="library_id"
         class="filter-select"
-        aria-label="Library"
+        aria-label="{{ _("Library") }}"
         hx-get="/api/unwatched-table"
         hx-trigger="change"
         hx-target="#unwatched-results"
         hx-include="#unwatched-filters">
-        <option value="">All libraries</option>
+        <option value="">{{ _("All libraries") }}</option>
         {% for server, server_libraries in libraries %}
         {% if server %}<optgroup label="{{ server }}">{% endif %}
         {% for lib in server_libraries %}
@@ -44,27 +44,27 @@
     <select
         name="sort"
         class="filter-select"
-        aria-label="Sort order"
+        aria-label="{{ _("Sort order") }}"
         hx-get="/api/unwatched-table"
         hx-trigger="change"
         hx-target="#unwatched-results"
         hx-include="#unwatched-filters">
-        <option value="name_asc" {% if sort == "name_asc" %}selected{% endif %}>Name A-Z</option>
-        <option value="name_desc" {% if sort == "name_desc" %}selected{% endif %}>Name Z-A</option>
-        <option value="year_desc" {% if sort == "year_desc" %}selected{% endif %}>Newest year</option>
-        <option value="year_asc" {% if sort == "year_asc" %}selected{% endif %}>Oldest year</option>
-        <option value="added_desc" {% if sort == "added_desc" %}selected{% endif %}>Newest added</option>
+        <option value="name_asc" {% if sort == "name_asc" %}selected{% endif %}>{{ _("Name A-Z") }}</option>
+        <option value="name_desc" {% if sort == "name_desc" %}selected{% endif %}>{{ _("Name Z-A") }}</option>
+        <option value="year_desc" {% if sort == "year_desc" %}selected{% endif %}>{{ _("Newest year") }}</option>
+        <option value="year_asc" {% if sort == "year_asc" %}selected{% endif %}>{{ _("Oldest year") }}</option>
+        <option value="added_desc" {% if sort == "added_desc" %}selected{% endif %}>{{ _("Newest added") }}</option>
     </select>
     <select
         name="page_size"
-        aria-label="Results per page"
+        aria-label="{{ _("Results per page") }}"
         class="filter-select"
         hx-get="/api/unwatched-table"
         hx-trigger="change"
         hx-target="#unwatched-results"
         hx-include="#unwatched-filters">
         {% for size in [25, 50, 100] %}
-        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ size }} per page</option>
+        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ _("%(count)s per page", count=size) }}</option>
         {% endfor %}
     </select>
     <input type="hidden" name="page" value="{{ page }}">

@@ -14,20 +14,195 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: empulse/templates/dashboard.html
+#: empulse/transcode_causes.py
+#, python-format
+msgid "%(conversions)s and others"
+msgstr "%(conversions)s und weitere"
+
+#: empulse/models.py empulse/templates/item.html
+#, python-format
+msgid "%(count)s mins"
+msgstr "%(count)s Min."
+
+#: empulse/templates/cleanup.html empulse/templates/unwatched.html
+#, python-format
+msgid "%(count)s per page"
+msgstr "%(count)s pro Seite"
+
+#: empulse/templates/partials/history_detail.html
+#, python-format
+msgid "%(count)s-bit"
+msgstr "%(count)s Bit"
+
+#: empulse/formatting.py empulse/templates/item.html
+#, python-format
+msgid "%(count)sch"
+msgstr "%(count)s Kanäle"
+
+#: empulse/templates/dashboard.html empulse/templates/graphs.html empulse/templates/transcoding.html
 #, python-format
 msgid "%(count)sd"
 msgstr "%(count)s T"
 
-#: empulse/templates/dashboard.html
+#: empulse/templates/graphs.html empulse/templates/library.html
+#, python-format
+msgid "%(count)sh"
+msgstr "%(count)s h"
+
+#: empulse/templates/dashboard.html empulse/templates/graphs.html empulse/templates/transcoding.html
 #, python-format
 msgid "%(count)sy"
 msgstr "%(count)s J"
+
+#: empulse/models.py
+#, python-format
+msgid "%(days)sd %(hours)sh"
+msgstr "%(days)s T %(hours)s h"
+
+#: empulse/formatting.py empulse/models.py
+#, python-format
+msgid "%(hours)sh %(minutes)sm"
+msgstr "%(hours)s h %(minutes)s min"
+
+#: empulse/formatting.py
+#, python-format
+msgid "%(minutes)sm %(seconds)ss"
+msgstr "%(minutes)s min %(seconds)s s"
+
+#: empulse/templates/partials/transcode_causes.html
+#, python-format
+msgid "%(num)s device"
+msgid_plural "%(num)s devices"
+msgstr[0] "%(num)s Gerät"
+msgstr[1] "%(num)s Geräte"
+
+#: empulse/templates/libraries.html
+#, python-format
+msgid "%(num)s episode"
+msgid_plural "%(num)s episodes"
+msgstr[0] "%(num)s Folge"
+msgstr[1] "%(num)s Folgen"
+
+#: empulse/templates/libraries.html
+#, python-format
+msgid "%(num)s item"
+msgid_plural "%(num)s items"
+msgstr[0] "%(num)s Titel"
+msgstr[1] "%(num)s Titel"
+
+#: empulse/templates/partials/transcode_causes.html
+#, python-format
+msgid "%(num)s more play with other causes"
+msgid_plural "%(num)s more plays with other causes"
+msgstr[0] "%(num)s weitere Wiedergabe mit anderer Ursache"
+msgstr[1] "%(num)s weitere Wiedergaben mit anderen Ursachen"
+
+#: empulse/static/js/app.js empulse/templates/partials/play_time_macros.html
+#, python-format
+msgid "%(num)s play"
+msgid_plural "%(num)s plays"
+msgstr[0] "%(num)s Wiedergabe"
+msgstr[1] "%(num)s Wiedergaben"
+
+#: empulse/templates/users.html
+#, python-format
+msgid "%(num)s play will also disappear from the statistics."
+msgid_plural "%(num)s plays will also disappear from the statistics."
+msgstr[0] "Auch %(num)s Wiedergabe verschwindet aus der Statistik."
+msgstr[1] "Auch %(num)s Wiedergaben verschwinden aus der Statistik."
+
+#: empulse/templates/partials/transcode_causes.html
+#, python-format
+msgid "%(num)s play, no cause with %(min)s or more"
+msgid_plural "%(num)s plays, no cause with %(min)s or more"
+msgstr[0] "%(num)s Wiedergabe, keine Ursache mit mindestens %(min)s"
+msgstr[1] "%(num)s Wiedergaben, keine Ursache mit mindestens %(min)s"
+
+#: empulse/templates/libraries.html
+#, python-format
+msgid "%(num)s series"
+msgid_plural "%(num)s series"
+msgstr[0] "%(num)s Serie"
+msgstr[1] "%(num)s Serien"
+
+#: empulse/templates/partials/cleanup_table.html
+#, python-format
+msgid "%(num)s title"
+msgid_plural "%(num)s titles"
+msgstr[0] "%(num)s Titel"
+msgstr[1] "%(num)s Titel"
+
+#: empulse/templates/partials/unwatched_table.html
+#, python-format
+msgid "%(num)s unwatched item found"
+msgid_plural "%(num)s unwatched items found"
+msgstr[0] "%(num)s ungesehener Titel gefunden"
+msgstr[1] "%(num)s ungesehene Titel gefunden"
+
+#: empulse/templates/partials/play_time_macros.html
+#, python-format
+msgid "%(num)s user"
+msgid_plural "%(num)s users"
+msgstr[0] "%(num)s Benutzer"
+msgstr[1] "%(num)s Benutzer"
+
+#: empulse/models.py
+#, python-format
+msgid "%(seconds)ss"
+msgstr "%(seconds)s s"
+
+#: empulse/templates/partials/cleanup_table.html
+#, python-format
+msgid "%(server)s is not included."
+msgstr "%(server)s fehlt hier."
+
+#: empulse/templates/partials/cleanup_table.html
+#, python-format
+msgid "%(size)s + unknown"
+msgstr "%(size)s + unbekannt"
+
+#: empulse/templates/partials/transcode_causes.html
+#, python-format
+msgid "%(time)s of video converted in the last %(days)s days"
+msgstr "In den letzten %(days)s Tagen wurden %(time)s Video umgewandelt"
+
+#: empulse/templates/partials/transcode_causes.html
+#, python-format
+msgid "%(time)s of video converted today"
+msgstr "Heute wurden %(time)s Video umgewandelt"
 
 #: empulse/templates/settings.html
 #, python-format
 msgid "%(timezone)s (detected)"
 msgstr "%(timezone)s (erkannt)"
+
+#: empulse/web/cleanup.py
+msgid "1 year"
+msgstr "1 Jahr"
+
+#: empulse/web/cleanup.py
+msgid "2 years"
+msgstr "2 Jahren"
+
+#: empulse/web/cleanup.py
+msgid "3 years"
+msgstr "3 Jahren"
+
+#: empulse/templates/library.html
+msgid "30 Days"
+msgstr "30 Tage"
+
+#: empulse/web/cleanup.py
+msgid "5 years"
+msgstr "5 Jahren"
+
+#: empulse/web/cleanup.py
+msgid "6 months"
+msgstr "6 Monaten"
+
+#: empulse/templates/library.html
+msgid "7 Days"
+msgstr "7 Tage"
 
 #: empulse/templates/403.html
 msgid "Access Denied"
@@ -36,6 +211,18 @@ msgstr "Kein Zugriff"
 #: empulse/templates/dashboard.html
 msgid "Activity"
 msgstr "Aktivität"
+
+#: empulse/templates/graphs.html
+msgid "Activity Overview"
+msgstr "Aktivität im Überblick"
+
+#: empulse/templates/graphs.html
+msgid "Activity intensity by day of week and hour of day."
+msgstr "Wie viel zu welcher Stunde an welchem Wochentag läuft."
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "Added"
+msgstr "Hinzugefügt"
 
 #: empulse/static/js/app.js
 #, python-format
@@ -62,17 +249,47 @@ msgstr[1] "Vor %(num)s Minuten hinzugefügt"
 msgid "Added just now"
 msgstr "Gerade hinzugefügt"
 
+#: empulse/templates/users.html
+msgid "Admin"
+msgstr "Admin"
+
 #: empulse/web/api.py
 msgid "Admin access required"
 msgstr "Das dürfen nur Admins"
 
-#: empulse/templates/dashboard.html
+#: empulse/templates/item.html
+#, python-format
+msgid "Aired %(date)s"
+msgstr "Erschienen %(date)s"
+
+#: empulse/templates/dashboard.html empulse/templates/history.html
 msgid "All"
 msgstr "Alle"
+
+#: empulse/templates/item.html empulse/templates/library.html
+msgid "All Time"
+msgstr "Gesamt"
+
+#: empulse/templates/cleanup.html empulse/templates/unwatched.html empulse/web/unwatched.py
+msgid "All libraries"
+msgstr "Alle Bibliotheken"
 
 #: empulse/templates/base.html
 msgid "All servers"
 msgstr "Alle Server"
+
+#: empulse/templates/history.html
+msgid "All streams"
+msgstr "Alle Streams"
+
+#: empulse/templates/history.html
+msgid "All users"
+msgstr "Alle Benutzer"
+
+#: empulse/transcode_causes.py
+#, python-format
+msgid "Also check the limit in Emby for plays from outside: %(limits)s."
+msgstr "Prüfe auch das Limit in Emby für Wiedergaben von außerhalb: %(limits)s."
 
 #: empulse/web/api.py
 msgid "An internal error occurred."
@@ -86,13 +303,26 @@ msgstr "Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es später noch 
 msgid "Anamorphic video not supported"
 msgstr "Anamorphes Video nicht unterstützt"
 
+#: empulse/safe_write.py
+msgid "Another change is still running."
+msgstr "Eine andere Änderung läuft noch."
+
+#: empulse/templates/users.html
+#, python-format
+msgid "Another user named %(name)s still exists in Emby and is not affected."
+msgstr "Ein anderer Benutzer namens %(name)s ist noch in Emby und nicht betroffen."
+
 #: empulse/templates/settings.html
 msgid "Applies to everyone, because it decides which day a play belongs to."
 msgstr "Gilt für alle, weil sie bestimmt, zu welchem Tag eine Wiedergabe gehört."
 
-#: empulse/formatting.py
+#: empulse/formatting.py empulse/templates/partials/history_detail.html
 msgid "Audio"
 msgstr "Audio"
+
+#: empulse/formatting.py
+msgid "Audio bit depth not supported"
+msgstr "Audio-Bittiefe nicht unterstützt"
 
 #: empulse/formatting.py
 msgid "Audio bitrate not supported"
@@ -106,33 +336,133 @@ msgstr "Anzahl der Audiokanäle nicht unterstützt"
 msgid "Audio codec not supported"
 msgstr "Audio-Codec nicht unterstützt"
 
+#: empulse/formatting.py
+msgid "Audio profile not supported"
+msgstr "Audio-Profil nicht unterstützt"
+
+#: empulse/formatting.py
+msgid "Audio sample rate not supported"
+msgstr "Audio-Abtastrate nicht unterstützt"
+
 #: empulse/stream_kind.py
 msgid "Audio transcode"
 msgstr "Audio-Transkodierung"
+
+#: empulse/formatting.py
+#, python-format
+msgid "Audio: %(changes)s"
+msgstr "Audio: %(changes)s"
 
 #: empulse/templates/settings.html
 msgid "Automatic, to fit the language"
 msgstr "Automatisch, passend zur Sprache"
 
+#: empulse/templates/graphs.html
+msgid "Average Bitrate"
+msgstr "Durchschnittliche Bitrate"
+
+#: empulse/templates/graphs.html
+msgid "Average stream bitrate over time (Mbps)."
+msgstr "Durchschnittliche Bitrate der Streams pro Tag (Mbps)."
+
+#: empulse/templates/graphs.html
+msgid "Avg Bitrate (Mbps)"
+msgstr "Ø Bitrate (Mbps)"
+
+#: empulse/templates/graphs.html
+#, python-format
+msgid "Avg: %(bitrate)s"
+msgstr "Ø: %(bitrate)s"
+
 #: empulse/templates/403.html empulse/templates/404.html empulse/templates/500.html
 msgid "Back to Dashboard"
 msgstr "Zurück zum Dashboard"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Bit Depth"
+msgstr "Bittiefe"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Bitrate"
+msgstr "Bitrate"
+
+#: empulse/formatting.py
+#, python-format
+msgid "Bitrate %(source)s → %(target)s kbps"
+msgstr "Bitrate %(source)s → %(target)s kbps"
 
 #: empulse/formatting.py
 msgid "Bitrate exceeds limit"
 msgstr "Bitrate über dem Limit"
 
+#: empulse/templates/graphs.html
+msgid "Calendar-month totals within the selected range."
+msgstr "Summen der Kalendermonate im gewählten Zeitraum."
+
 #: empulse/templates/partials/display_choice.html
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: empulse/templates/base.html
+#: empulse/templates/partials/history_detail.html
+msgid "Channels"
+msgstr "Kanäle"
+
+#: empulse/templates/library.html empulse/templates/user.html
+msgid "Charts"
+msgstr "Diagramme"
+
+#: empulse/transcode_causes.py
+msgid "Check the quality setting in the Emby app: \"Auto\" can pick too little."
+msgstr "Prüfe die Qualitätseinstellung in der Emby-App: „Auto“ kann zu wenig wählen."
+
+#: empulse/templates/base.html empulse/templates/cleanup.html
 msgid "Cleanup"
 msgstr "Aufräumen"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Codec"
+msgstr "Codec"
+
+#: empulse/templates/graphs.html
+msgid "Completion Rate"
+msgstr "Wie weit gesehen"
+
+#: empulse/templates/graphs.html
+msgid "Concurrent Streams"
+msgstr "Gleichzeitige Streams"
+
+#: empulse/templates/users.html
+msgid "Connect to your Emby server to sync user data."
+msgstr "Verbinde deinen Emby-Server, um die Benutzer abzugleichen."
+
+#: empulse/templates/libraries.html
+msgid "Connect to your Emby server to sync your media libraries."
+msgstr "Verbinde deinen Emby-Server, um deine Bibliotheken abzugleichen."
+
+#: empulse/templates/partials/history_detail.html
+msgid "Container"
+msgstr "Container"
 
 #: empulse/formatting.py
 msgid "Container not supported"
 msgstr "Container nicht unterstützt"
+
+#: empulse/formatting.py
+#, python-format
+msgid "Container: %(source)s → %(target)s"
+msgstr "Container: %(source)s → %(target)s"
+
+#: empulse/templates/graphs.html
+msgid "Content & Platforms"
+msgstr "Inhalte & Plattformen"
+
+#: empulse/templates/graphs.html
+msgid "Content Type"
+msgstr "Art der Inhalte"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Content watched / total runtime"
+msgstr "Gesehen / gesamte Laufzeit"
 
 #: empulse/templates/login.html
 msgid "Continue"
@@ -142,7 +472,24 @@ msgstr "Weiter"
 msgid "Could not be saved."
 msgstr "Konnte nicht gespeichert werden."
 
-#: empulse/templates/dashboard.html
+#: empulse/templates/users.html
+#, python-format
+msgid "Could not delete the data (status %(status)s)"
+msgstr "Die Daten konnten nicht gelöscht werden (Status %(status)s)"
+
+#: empulse/templates/item.html
+msgid "Critic Rating"
+msgstr "Bewertung der Kritiker"
+
+#: empulse/templates/graphs.html
+msgid "Daily Play Activity"
+msgstr "Wiedergaben pro Tag nach Typ"
+
+#: empulse/templates/library.html empulse/templates/user.html
+msgid "Daily Play Duration"
+msgstr "Wiedergabezeit pro Tag"
+
+#: empulse/templates/dashboard.html empulse/templates/library.html empulse/templates/user.html
 msgid "Daily Plays"
 msgstr "Wiedergaben pro Tag"
 
@@ -150,9 +497,17 @@ msgstr "Wiedergaben pro Tag"
 msgid "Dashboard"
 msgstr "Dashboard"
 
+#: empulse/templates/partials/history_table.html empulse/templates/user.html
+msgid "Date"
+msgstr "Datum"
+
 #: empulse/templates/partials/display_choice.html
 msgid "Date format"
 msgstr "Datumsformat"
+
+#: empulse/templates/transcoding.html
+msgid "Days"
+msgstr "Tage"
 
 #: empulse/templates/partials/display_choice.html
 #, python-format
@@ -163,15 +518,36 @@ msgstr "Standard (%(value)s)"
 msgid "Default formats"
 msgstr "Standardformate"
 
-#: empulse/templates/base.html
+#: empulse/templates/partials/history_detail.html
+msgid "Delete"
+msgstr "Löschen"
+
+#: empulse/templates/users.html
+#, python-format
+msgid "Delete all data of %(name)s from Empulse?"
+msgstr "Alle Daten von %(name)s aus Empulse löschen?"
+
+#: empulse/templates/users.html
+msgid "Delete data"
+msgstr "Daten löschen"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Delete this history record?"
+msgstr "Diesen Eintrag aus dem Verlauf löschen?"
+
+#: empulse/templates/base.html empulse/templates/user.html
 msgid "Diary"
 msgstr "Tagebuch"
 
-#: empulse/stream_kind.py
+#: empulse/formatting.py
+msgid "Direct"
+msgstr "Direkt"
+
+#: empulse/stream_kind.py empulse/templates/partials/history_detail.html
 msgid "Direct Play"
 msgstr "Direktwiedergabe"
 
-#: empulse/stream_kind.py
+#: empulse/formatting.py empulse/stream_kind.py empulse/templates/partials/history_detail.html
 msgid "Direct Stream"
 msgstr "Direktstream"
 
@@ -179,25 +555,125 @@ msgstr "Direktstream"
 msgid "Direct play error"
 msgstr "Fehler bei der Direktwiedergabe"
 
+#: empulse/templates/item.html
+#, python-format
+msgid "Directed by %(names)s"
+msgstr "Regie %(names)s"
+
+#: empulse/templates/users.html
+msgid "Disabled"
+msgstr "Gesperrt"
+
 #: empulse/templates/settings.html
 msgid "Display"
 msgstr "Anzeige"
+
+#: empulse/templates/graphs.html
+msgid "Distribution of video source quality."
+msgstr "In welcher Auflösung die Videos vorliegen."
 
 #: empulse/templates/partials/playback_import_timeline.html
 msgid "Do not show again"
 msgstr "Nicht mehr anzeigen"
 
+#: empulse/formatting.py
+#, python-format
+msgid "Downmix %(source)s → %(target)sch"
+msgstr "Downmix %(source)s → %(target)s Kanäle"
+
+#: empulse/formatting.py
+#, python-format
+msgid "Downscale %(source)sp → %(target)sp"
+msgstr "Verkleinert %(source)sp → %(target)sp"
+
+#: empulse/templates/partials/history_table.html empulse/templates/user.html
+msgid "Duration"
+msgstr "Dauer"
+
+#: empulse/templates/user.html
+msgid "Duration by Type"
+msgstr "Wiedergabezeit nach Typ"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Dynamic Range"
+msgstr "Dynamikumfang"
+
 #: empulse/templates/base.html
 msgid "Emby activity monitoring"
 msgstr "Aktivitäten auf Emby im Blick"
+
+#: empulse/emby/client.py
+#, python-format
+msgid "Emby answered with status %(status)s."
+msgstr "Emby hat mit Status %(status)s geantwortet."
+
+#: empulse/removed_users.py
+msgid "Emby could not be reached, so nothing was deleted."
+msgstr "Emby war nicht erreichbar, deshalb wurde nichts gelöscht."
+
+#: empulse/emby/client.py
+msgid "Emby could not be reached."
+msgstr "Emby war nicht erreichbar."
+
+#: empulse/emby/client.py
+msgid "Emby did not accept the API key."
+msgstr "Emby hat den API-Schlüssel nicht akzeptiert."
+
+#: empulse/emby/client.py
+msgid "Emby did not answer in time."
+msgstr "Emby hat nicht rechtzeitig geantwortet."
+
+#: empulse/emby/client.py
+msgid "Emby did not send the ID of its server"
+msgstr "Emby hat die ID seines Servers nicht gesendet"
 
 #: empulse/web/api.py
 msgid "Emby did not stop the stream"
 msgstr "Emby hat den Stream nicht beendet"
 
+#: empulse/db/servers.py
+msgid "Emby does not list its users, so its server cannot be recognised. Check EMBY_API_KEY."
+msgstr "Emby nennt seine Benutzer nicht, deshalb ist der Server nicht zu erkennen. Prüfe EMBY_API_KEY."
+
+#: empulse/db/servers.py
+msgid "Emby does not list its users. Check EMBY_API_KEY."
+msgstr "Emby nennt seine Benutzer nicht. Prüfe EMBY_API_KEY."
+
+#: empulse/templates/partials/transcode_causes.html
+msgid "Emby gave no reason"
+msgstr "Emby nannte keinen Grund"
+
+#: empulse/emby/client.py
+msgid "Emby has not answered yet."
+msgstr "Emby hat noch nicht geantwortet."
+
+#: empulse/templates/partials/cleanup_table.html
+msgid "Emby has these marked as played, but not when."
+msgstr "Emby hat diese als abgespielt markiert, aber nicht, wann das war."
+
+#: empulse/web/router.py
+msgid "Emby is currently unreachable."
+msgstr "Emby ist gerade nicht erreichbar."
+
+#: empulse/templates/partials/cleanup_table.html empulse/templates/partials/unwatched_table.html
+msgid "Emby is not connected"
+msgstr "Emby ist nicht verbunden"
+
 #: empulse/web/api.py empulse/web/router.py
 msgid "Emby is unavailable right now. Try again later."
 msgstr "Emby ist gerade nicht erreichbar. Versuche es später noch einmal."
+
+#: empulse/emby/client.py
+msgid "Emby sent an incomplete answer."
+msgstr "Emby hat unvollständig geantwortet."
+
+#: empulse/emby/client.py
+msgid "Emby sent an unexpected answer."
+msgstr "Emby hat unerwartet geantwortet."
+
+#: empulse/db/servers.py
+msgid "Emby sent no users, so its server cannot be recognised"
+msgstr "Emby hat keine Benutzer gesendet, deshalb ist der Server nicht zu erkennen"
 
 #: empulse/templates/login.html
 msgid "Emby username"
@@ -207,6 +683,10 @@ msgstr "Benutzername in Emby"
 msgid "Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY."
 msgstr "Empulse kann nicht erkennen, welcher Emby-Server das ist. Bitte einen Admin, EMBY_API_KEY zu prüfen."
 
+#: empulse/templates/users.html
+msgid "Enabled"
+msgstr "Freigeschaltet"
+
 #: empulse/templates/partials/now_playing.html
 #, python-format
 msgid "Ends at %(time)s"
@@ -215,6 +695,38 @@ msgstr "Endet um %(time)s"
 #: empulse/formatting.py
 msgid "Episode"
 msgstr "Folge"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "Every item in your libraries already appears in playback history."
+msgstr "Alles in deinen Bibliotheken ist schon in deinem Verlauf."
+
+#: empulse/templates/partials/unwatched_table.html
+#, python-format
+msgid "Every movie in %(library)s already appears in playback history."
+msgstr "Jeder Film in %(library)s ist schon in deinem Verlauf."
+
+#: empulse/templates/partials/unwatched_table.html
+#, python-format
+msgid "Every series in %(library)s already appears in playback history."
+msgstr "Jede Serie in %(library)s ist schon in deinem Verlauf."
+
+#: empulse/web/cleanup.py
+#, python-format
+msgid "Every title was played or added in the last %(time)s."
+msgstr "Jeder Titel wurde vor weniger als %(time)s abgespielt oder hinzugefügt."
+
+#: empulse/templates/partials/unwatched_table.html
+#, python-format
+msgid "Every track in %(library)s already appears in playback history."
+msgstr "Jeder Musiktitel in %(library)s ist schon in deinem Verlauf."
+
+#: empulse/templates/history.html
+msgid "Export CSV"
+msgstr "Als CSV exportieren"
+
+#: empulse/templates/history.html
+msgid "Export JSON"
+msgstr "Als JSON exportieren"
 
 #: empulse/formatting.py
 msgid "External audio track"
@@ -229,11 +741,31 @@ msgstr "Der Stream konnte nicht beendet werden"
 msgid "Failed to stop session (status %(status)s)"
 msgstr "Der Stream konnte nicht beendet werden (Status %(status)s)"
 
+#: empulse/web/cleanup.py
+msgid "For every played title, Emby knows when that was."
+msgstr "Bei jedem abgespielten Titel weiß Emby, wann das war."
+
 #: empulse/templates/settings.html
 msgid "For everyone who has not chosen their own in the user menu."
 msgstr "Für alle, die im Benutzermenü keine eigenen gewählt haben."
 
-#: empulse/templates/base.html
+#: empulse/templates/partials/history_detail.html
+msgid "Framerate"
+msgstr "Bildrate"
+
+#: empulse/templates/item.html
+msgid "Genres"
+msgstr "Genres"
+
+#: empulse/templates/item.html
+msgid "Global Stats"
+msgstr "Statistik aller Benutzer"
+
+#: empulse/templates/libraries.html empulse/templates/users.html
+msgid "Go to Settings"
+msgstr "Zu den Einstellungen"
+
+#: empulse/templates/base.html empulse/templates/graphs.html
 msgid "Graphs"
 msgstr "Diagramme"
 
@@ -241,17 +773,33 @@ msgstr "Diagramme"
 msgid "Hide until next December"
 msgstr "Bis nächsten Dezember ausblenden"
 
-#: empulse/templates/base.html
+#: empulse/templates/base.html empulse/templates/history.html
 msgid "History"
 msgstr "Verlauf"
 
-#: empulse/static/js/app.js
+#: empulse/static/js/app.js empulse/templates/graphs.html empulse/templates/library.html empulse/templates/user.html
 msgid "Hours"
 msgstr "Stunden"
+
+#: empulse/templates/graphs.html
+msgid "How much content is watched before stopping."
+msgstr "Wie viel gesehen wird, bevor jemand aufhört."
+
+#: empulse/templates/partials/history_detail.html
+msgid "IP"
+msgstr "IP"
+
+#: empulse/templates/partials/history_table.html
+msgid "IP Address"
+msgstr "IP-Adresse"
 
 #: empulse/templates/partials/playback_import_timeline.html
 msgid "Import from Playback Reporting"
 msgstr "Import aus Playback Reporting"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Imported from Playback Reporting"
+msgstr "Aus Playback Reporting importiert"
 
 #: empulse/formatting.py
 msgid "Interlaced video not supported"
@@ -261,7 +809,47 @@ msgstr "Interlaced-Video nicht unterstützt"
 msgid "Invalid username or password."
 msgstr "Benutzername oder Passwort ist falsch."
 
-#: empulse/templates/partials/display_choice.html
+#: empulse/safe_write.py
+msgid "It failed and nothing was changed. See the server log."
+msgstr "Es hat nicht funktioniert und nichts wurde geändert. Mehr steht im Server-Log."
+
+#: empulse/connections.py
+#, python-format
+msgid "It has the same Emby server ID as %(name)s (%(address)s). Both are the same server, or one is a copy of the other."
+msgstr ""
+"Er hat dieselbe Emby-Server-ID wie %(name)s (%(address)s). Beide sind derselbe Server, oder einer ist eine Kopie des "
+"anderen."
+
+#: empulse/templates/item.html
+msgid "Item"
+msgstr "Titel"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "Items could not be loaded"
+msgstr "Die Titel konnten nicht geladen werden"
+
+#: empulse/templates/unwatched.html
+msgid "Items you have not watched yet."
+msgstr "Was du noch nicht gesehen hast."
+
+#: empulse/connections.py
+#, python-format
+msgid "Its earlier plays could not be taken over, so it is not connected. %(reason)s"
+msgstr "Seine früheren Wiedergaben konnten nicht übernommen werden, deshalb ist er nicht verbunden. %(reason)s"
+
+#: empulse/db/servers.py
+msgid ""
+"Its users are those of a known server under another ID. Whether it is a copy shows once the other Emby servers have "
+"answered."
+msgstr ""
+"Seine Benutzer sind die eines bekannten Servers mit einer anderen ID. Ob er eine Kopie ist, zeigt sich, sobald die "
+"anderen Emby-Server geantwortet haben."
+
+#: empulse/templates/graphs.html
+msgid "LAN"
+msgstr "LAN"
+
+#: empulse/templates/partials/display_choice.html empulse/templates/partials/history_detail.html
 msgid "Language"
 msgstr "Sprache"
 
@@ -269,20 +857,66 @@ msgstr "Sprache"
 msgid "Language & formats"
 msgstr "Sprache & Formate"
 
-#: empulse/templates/dashboard.html
+#: empulse/templates/dashboard.html empulse/templates/graphs.html empulse/templates/transcoding.html
 msgctxt "before a number of days"
 msgid "Last"
 msgstr "Letzte"
 
-#: empulse/templates/base.html
+#: empulse/templates/item.html empulse/templates/library.html empulse/templates/user.html
+#, python-format
+msgid "Last %(days)s days"
+msgstr "Letzte %(days)s Tage"
+
+#: empulse/templates/item.html
+msgid "Last 24 hours"
+msgstr "Letzte 24 Stunden"
+
+#: empulse/templates/user.html
+msgid "Last Played"
+msgstr "Zuletzt abgespielt"
+
+#: empulse/templates/users.html
+msgid "Last Seen"
+msgstr "Zuletzt aktiv"
+
+#: empulse/templates/partials/cleanup_table.html
+#, python-format
+msgid "Last played %(month)s"
+msgstr "Zuletzt abgespielt %(month)s"
+
+#: empulse/templates/partials/transcode_causes.html
+msgid "Last plays"
+msgstr "Letzte Wiedergaben"
+
+#: empulse/templates/partials/cleanup_table.html
+msgid "Last use"
+msgstr "Zuletzt genutzt"
+
+#: empulse/templates/base.html empulse/templates/libraries.html
 msgid "Libraries"
 msgstr "Bibliotheken"
+
+#: empulse/templates/cleanup.html empulse/templates/unwatched.html
+msgid "Library"
+msgstr "Bibliothek"
 
 #: empulse/formatting.py empulse/static/js/app.js
 msgid "Live TV"
 msgstr "Live-TV"
 
-#: empulse/templates/login.html
+#: empulse/templates/partials/cleanup_loading.html
+msgid "Loading titles from Emby…"
+msgstr "Titel werden aus Emby geladen …"
+
+#: empulse/templates/partials/history_table.html
+msgid "Loading..."
+msgstr "Wird geladen …"
+
+#: empulse/templates/graphs.html
+msgid "Local vs Remote"
+msgstr "Lokal und extern"
+
+#: empulse/templates/login.html empulse/templates/users.html
 msgid "Login"
 msgstr "Anmelden"
 
@@ -294,6 +928,18 @@ msgstr "Menü"
 msgid "Monday"
 msgstr "Montag"
 
+#: empulse/templates/partials/history_detail.html
+msgid "Mono"
+msgstr "Mono"
+
+#: empulse/templates/graphs.html
+msgid "Monthly Totals"
+msgstr "Summen pro Monat"
+
+#: empulse/templates/graphs.html
+msgid "Monthly Trends"
+msgstr "Entwicklung pro Monat"
+
 #: empulse/templates/partials/stats_cards.html
 msgid "Most Active Libraries"
 msgstr "Aktivste Bibliotheken"
@@ -302,7 +948,7 @@ msgstr "Aktivste Bibliotheken"
 msgid "Most Active Platforms"
 msgstr "Aktivste Plattformen"
 
-#: empulse/templates/partials/stats_cards.html
+#: empulse/templates/graphs.html empulse/templates/library.html empulse/templates/partials/stats_cards.html
 msgid "Most Active Users"
 msgstr "Aktivste Benutzer"
 
@@ -313,6 +959,10 @@ msgstr "Beliebteste Filme"
 #: empulse/templates/partials/stats_cards.html
 msgid "Most Popular TV Shows"
 msgstr "Beliebteste Serien"
+
+#: empulse/templates/library.html empulse/templates/user.html
+msgid "Most Watched"
+msgstr "Meistgesehen"
 
 #: empulse/templates/partials/stats_cards.html
 msgid "Most Watched Movies"
@@ -330,15 +980,25 @@ msgstr "Die meistgenutzten Player."
 msgid "Movie"
 msgstr "Film"
 
-#: empulse/formatting.py empulse/static/js/app.js empulse/templates/dashboard.html
+#: empulse/emby/client.py empulse/formatting.py empulse/static/js/app.js empulse/templates/cleanup.html
+#: empulse/templates/dashboard.html empulse/templates/history.html
 msgid "Movies"
 msgstr "Filme"
+
+#: empulse/templates/cleanup.html
+msgid "Movies and series"
+msgstr "Filme und Serien"
+
+#: empulse/templates/cleanup.html
+msgid "Movies and series nobody has used for a long time."
+msgstr "Filme und Serien, die lange niemand genutzt hat."
 
 #: empulse/templates/dashboard.html
 msgid "Movies, TV Shows, and Music breakdown."
 msgstr "Aufgeteilt nach Filmen, Serien und Musik."
 
-#: empulse/formatting.py empulse/static/js/app.js empulse/templates/dashboard.html
+#: empulse/emby/client.py empulse/formatting.py empulse/static/js/app.js empulse/templates/dashboard.html
+#: empulse/templates/history.html
 msgid "Music"
 msgstr "Musik"
 
@@ -346,17 +1006,55 @@ msgstr "Musik"
 msgid "MusicAlbum"
 msgstr "Album"
 
-#: empulse/templates/base.html
+#: empulse/formatting.py
+msgid "MusicVideo"
+msgstr "Musikvideo"
+
+#: empulse/templates/base.html empulse/templates/item.html
 msgid "My Stats"
 msgstr "Meine Statistik"
+
+#: empulse/templates/unwatched.html
+msgid "Name A-Z"
+msgstr "Name A–Z"
+
+#: empulse/templates/unwatched.html
+msgid "Name Z-A"
+msgstr "Name Z–A"
 
 #: empulse/static/js/app.js
 msgid "Network error — could not stop session"
 msgstr "Netzwerkfehler – der Stream konnte nicht beendet werden"
 
-#: empulse/formatting.py
+#: empulse/templates/users.html
+msgid "Network error. Reload the page to see whether the data was deleted."
+msgstr "Netzwerkfehler. Lade die Seite neu, um zu sehen, ob die Daten gelöscht wurden."
+
+#: empulse/formatting.py empulse/templates/user.html empulse/templates/users.html
 msgid "Never"
 msgstr "Nie"
+
+#: empulse/web/cleanup.py
+msgid "Never played"
+msgstr "Nie abgespielt"
+
+#: empulse/templates/partials/cleanup_table.html
+#, python-format
+msgid "Never played, added %(month)s"
+msgstr "Nie abgespielt, hinzugefügt %(month)s"
+
+#: empulse/templates/unwatched.html
+msgid "Newest added"
+msgstr "Neu hinzugefügt zuerst"
+
+#: empulse/templates/unwatched.html
+msgid "Newest year"
+msgstr "Neustes Jahr zuerst"
+
+#: empulse/templates/partials/cleanup_table.html empulse/templates/partials/history_table.html
+#: empulse/templates/partials/unwatched_table.html
+msgid "Next"
+msgstr "Weiter"
 
 #: empulse/web/api.py
 msgid "No Emby session ID available"
@@ -371,21 +1069,112 @@ msgstr "Es ist keine Anmeldung eingerichtet. Setze %(password)s oder %(key)s in 
 msgid "No data yet"
 msgstr "Noch keine Daten"
 
+#: empulse/templates/partials/history_table.html
+msgid "No history records found."
+msgstr "Keine Einträge im Verlauf gefunden."
+
+#: empulse/templates/libraries.html
+msgid "No libraries found"
+msgstr "Keine Bibliotheken gefunden"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No playback history yet."
+msgstr "Noch nicht abgespielt."
+
 #: empulse/templates/partials/recently_added.html
 msgid "No recently added media available."
 msgstr "Es wurde nichts Neues hinzugefügt."
+
+#: empulse/templates/partials/cleanup_table.html
+msgid "No titles found"
+msgstr "Keine Titel gefunden"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched items found"
+msgstr "Nichts Ungesehenes gefunden"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched items matched your current filters."
+msgstr "Nichts Ungesehenes passt zu deinen Filtern."
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched movie found"
+msgstr "Kein ungesehener Film gefunden"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched movie matched your current filters."
+msgstr "Kein ungesehener Film passt zu deinen Filtern."
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched series found"
+msgstr "Keine ungesehene Serie gefunden"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched series matched your current filters."
+msgstr "Keine ungesehene Serie passt zu deinen Filtern."
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched track found"
+msgstr "Kein ungehörter Musiktitel gefunden"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "No unwatched track matched your current filters."
+msgstr "Kein ungehörter Musiktitel passt zu deinen Filtern."
+
+#: empulse/templates/users.html
+msgid "No users found"
+msgstr "Keine Benutzer gefunden"
+
+#: empulse/templates/partials/transcode_causes.html
+#, python-format
+msgid "No video was converted in the last %(days)s days"
+msgstr "In den letzten %(days)s Tagen wurde kein Video umgewandelt"
+
+#: empulse/templates/partials/transcode_causes.html
+msgid "No video was converted today"
+msgstr "Heute wurde kein Video umgewandelt"
+
+#: empulse/templates/user.html
+msgid "No watch history yet."
+msgstr "Noch nichts im Verlauf."
+
+#: empulse/templates/users.html
+msgid "None of the earlier users exist in Emby. Is this another server?"
+msgstr "Keinen der früheren Benutzer gibt es in Emby. Ist das ein anderer Server?"
+
+#: empulse/templates/partials/user_cells.html empulse/templates/users.html
+msgid "Not in Emby"
+msgstr "Nicht in Emby"
 
 #: empulse/templates/partials/now_playing.html
 msgid "Nothing is currently being played."
 msgstr "Gerade läuft nichts."
 
+#: empulse/templates/unwatched.html
+msgid "Oldest year"
+msgstr "Ältestes Jahr zuerst"
+
 #: empulse/templates/login.html
 msgid "Or use your local admin password"
 msgstr "Oder nimm dein lokales Admin-Passwort"
 
-#: empulse/formatting.py empulse/static/js/app.js
+#: empulse/formatting.py empulse/static/js/app.js empulse/templates/graphs.html
 msgid "Other"
 msgstr "Andere"
+
+#: empulse/templates/graphs.html
+msgid "Other streams"
+msgstr "Andere Streams"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "Overview"
+msgstr "Beschreibung"
+
+#: empulse/templates/partials/cleanup_table.html empulse/templates/partials/history_table.html
+#: empulse/templates/partials/unwatched_table.html
+#, python-format
+msgid "Page %(page)s of %(pages)s"
+msgstr "Seite %(page)s von %(pages)s"
 
 #: empulse/templates/404.html
 msgid "Page Not Found"
@@ -395,41 +1184,144 @@ msgstr "Seite nicht gefunden"
 msgid "Password"
 msgstr "Passwort"
 
-#: empulse/templates/partials/now_playing.html
+#: empulse/templates/partials/history_detail.html empulse/templates/partials/now_playing.html
 msgid "Paused"
 msgstr "Pausiert"
 
-#: empulse/templates/dashboard.html
+#: empulse/models.py
+#, python-format
+msgid "Paused %(duration)s"
+msgstr "%(duration)s pausiert"
+
+#: empulse/templates/partials/history_detail.html
+#, python-format
+msgid "Paused at %(time)s"
+msgstr "Pausiert um %(time)s"
+
+#: empulse/templates/graphs.html
+msgid "Peak simultaneous streams per day, and how many of them were video transcodes."
+msgstr "Die meisten gleichzeitigen Streams pro Tag, und wie viele davon Video-Transkodierungen waren."
+
+#: empulse/templates/graphs.html
+msgid "Peak viewing hours throughout the day."
+msgstr "Zu welchen Stunden am meisten läuft."
+
+#: empulse/templates/graphs.html
+#, python-format
+msgid "Peak: %(count)s"
+msgstr "Höchstwert: %(count)s"
+
+#: empulse/templates/partials/history_detail.html empulse/templates/partials/history_table.html
+msgid "Platform"
+msgstr "Plattform"
+
+#: empulse/templates/graphs.html
+msgid "Platform Stream Decisions"
+msgstr "Streams nach Plattform"
+
+#: empulse/templates/dashboard.html empulse/templates/graphs.html empulse/templates/library.html
+#: empulse/templates/user.html
 msgid "Play Count"
 msgstr "Anzahl"
 
-#: empulse/templates/dashboard.html
+#: empulse/templates/dashboard.html empulse/templates/graphs.html empulse/templates/library.html
+#: empulse/templates/user.html
 msgid "Play Duration"
 msgstr "Dauer"
+
+#: empulse/templates/graphs.html
+msgid "Play Method"
+msgstr "Art der Wiedergabe"
 
 #: empulse/templates/dashboard.html
 msgid "Play activity over the selected period."
 msgstr "Wiedergaben im gewählten Zeitraum."
 
-#: empulse/static/js/app.js empulse/templates/partials/playback_import_timeline.html
+#: empulse/web/cleanup.py
+msgid "Played before"
+msgstr "Schon abgespielt"
+
+#: empulse/web/cleanup.py
+msgid "Played or not"
+msgstr "Abgespielt oder nicht"
+
+#: empulse/templates/partials/cleanup_table.html empulse/web/cleanup.py
+msgid "Played, date unknown"
+msgstr "Abgespielt, Datum unbekannt"
+
+#: empulse/templates/partials/history_detail.html empulse/templates/partials/history_table.html
+msgid "Player"
+msgstr "Player"
+
+#: empulse/static/js/app.js empulse/templates/cleanup.html empulse/templates/graphs.html empulse/templates/library.html
+#: empulse/templates/partials/playback_import_timeline.html empulse/templates/user.html
 msgid "Plays"
 msgstr "Wiedergaben"
+
+#: empulse/templates/graphs.html
+msgid "Plays broken down by media type (Movies, TV, Music) per day."
+msgstr "Wiedergaben pro Tag, aufgeteilt nach Filmen, Serien und Musik."
+
+#: empulse/templates/graphs.html
+msgid "Plays by Day of Week"
+msgstr "Wiedergaben nach Wochentag"
+
+#: empulse/templates/graphs.html
+msgid "Plays by Hour of Day"
+msgstr "Wiedergaben nach Uhrzeit"
 
 #: empulse/templates/dashboard.html
 msgid "Plays by Platform"
 msgstr "Wiedergaben nach Plattform"
 
-#: empulse/templates/dashboard.html
+#: empulse/templates/dashboard.html empulse/templates/user.html
 msgid "Plays by Type"
 msgstr "Wiedergaben nach Typ"
+
+#: empulse/templates/graphs.html
+msgid "Plays by the most expensive thing Emby did to the stream."
+msgstr "Wiedergaben nach dem Aufwendigsten, was Emby am Stream geändert hat."
+
+#: empulse/templates/partials/stream_charts.html
+msgid "Plays per day by what Emby converted. A remux only changes the container."
+msgstr "Wiedergaben pro Tag danach, was Emby umgewandelt hat. Ein Remux ändert nur den Container."
 
 #: empulse/templates/partials/playback_import_timeline.html
 msgid "Plays per day from Playback Reporting and Empulse"
 msgstr "Wiedergaben pro Tag aus Playback Reporting und Empulse"
 
+#: empulse/templates/graphs.html
+msgid ""
+"Plays per day from the local network vs. outside, with average remote bitrate (Mbps). Behind a reverse proxy all "
+"plays may appear local."
+msgstr ""
+"Wiedergaben pro Tag aus dem lokalen Netz und von außerhalb, mit der durchschnittlichen externen Bitrate (Mbps). "
+"Hinter einem Reverse Proxy können alle lokal erscheinen."
+
 #: empulse/web/router.py
 msgid "Please sign in again."
 msgstr "Bitte melde dich neu an."
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "Premiered"
+msgstr "Erschienen"
+
+#: empulse/templates/partials/cleanup_table.html empulse/templates/partials/history_table.html
+#: empulse/templates/partials/unwatched_table.html
+msgid "Prev"
+msgstr "Zurück"
+
+#: empulse/templates/partials/history_detail.html empulse/templates/partials/history_table.html
+msgid "Product"
+msgstr "Produkt"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Progress unknown"
+msgstr "Fortschritt unbekannt"
+
+#: empulse/templates/user.html
+msgid "Recent Activity"
+msgstr "Letzte Aktivität"
 
 #: empulse/templates/dashboard.html
 msgid "Recently Added"
@@ -439,9 +1331,30 @@ msgstr "Neu hinzugefügt"
 msgid "Recently Watched"
 msgstr "Zuletzt gesehen"
 
+#: empulse/web/api.py
+msgid "Record not found"
+msgstr "Eintrag nicht gefunden"
+
 #: empulse/formatting.py
 msgid "Reference frame count not supported"
 msgstr "Anzahl der Referenzbilder nicht unterstützt"
+
+#: empulse/templates/history.html
+msgid "Refresh"
+msgstr "Aktualisieren"
+
+#: empulse/templates/graphs.html
+msgid "Remote"
+msgstr "Extern"
+
+#: empulse/templates/graphs.html
+msgid "Remote Avg Bitrate (Mbps)"
+msgstr "Ø Bitrate extern (Mbps)"
+
+#: empulse/templates/graphs.html
+#, python-format
+msgid "Remote avg: %(bitrate)s"
+msgstr "Ø extern: %(bitrate)s"
 
 #: empulse/stream_kind.py
 msgid "Remux"
@@ -451,18 +1364,39 @@ msgstr "Remux"
 msgid "Request rejected."
 msgstr "Anfrage abgelehnt."
 
+#: empulse/templates/partials/history_detail.html
+msgid "Resolution"
+msgstr "Auflösung"
+
+#: empulse/templates/cleanup.html empulse/templates/unwatched.html
+msgid "Results per page"
+msgstr "Ergebnisse pro Seite"
+
 #: empulse/templates/partials/playback_import_timeline.html
 msgid "Review import"
 msgstr "Import prüfen"
+
+#: empulse/templates/item.html
+#, python-format
+msgid "Runtime %(time)s"
+msgstr "Laufzeit %(time)s"
 
 #: empulse/templates/partials/display_choice.html
 #, python-format
 msgid "Same as the browser (%(language)s)"
 msgstr "Wie im Browser (%(language)s)"
 
+#: empulse/templates/partials/history_detail.html
+msgid "Sample Rate"
+msgstr "Abtastrate"
+
 #: empulse/templates/partials/display_choice.html empulse/templates/settings.html
 msgid "Save"
 msgstr "Speichern"
+
+#: empulse/templates/partials/stream_charts_script.html
+msgid "Save as PNG"
+msgstr "Als PNG speichern"
 
 #: empulse/templates/settings.html
 msgid "Saved. Reload the page to see it everywhere."
@@ -472,6 +1406,18 @@ msgstr "Gespeichert. Lade die Seite neu, um es überall zu sehen."
 msgid "Scroll to top"
 msgstr "Nach oben"
 
+#: empulse/templates/cleanup.html
+msgid "Search titles"
+msgstr "Titel suchen"
+
+#: empulse/templates/unwatched.html
+msgid "Search unwatched items"
+msgstr "Ungesehenes suchen"
+
+#: empulse/templates/history.html
+msgid "Search..."
+msgstr "Suchen …"
+
 #: empulse/formatting.py
 msgid "Secondary audio not supported"
 msgstr "Zweite Tonspur nicht unterstützt"
@@ -480,9 +1426,18 @@ msgstr "Zweite Tonspur nicht unterstützt"
 msgid "Series"
 msgstr "Serie"
 
-#: empulse/templates/base.html empulse/templates/login.html
+#: empulse/templates/cleanup.html
+msgctxt "more than one"
+msgid "Series"
+msgstr "Serien"
+
+#: empulse/templates/base.html empulse/templates/login.html empulse/templates/users.html
 msgid "Server"
 msgstr "Server"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Session"
+msgstr "Sitzung"
 
 #: empulse/web/api.py
 msgid "Session not found"
@@ -491,6 +1446,10 @@ msgstr "Sitzung nicht gefunden"
 #: empulse/templates/base.html
 msgid "Settings"
 msgstr "Einstellungen"
+
+#: empulse/web/router.py
+msgid "Showing saved details."
+msgstr "Angezeigt werden gespeicherte Angaben."
 
 #: empulse/templates/login.html
 msgid "Sign in to your media server"
@@ -510,13 +1469,45 @@ msgstr ""
 "Anmeldung fehlgeschlagen. Prüfe Benutzername und Passwort oder versuche es später noch einmal: Emby ist nicht "
 "vollständig erreichbar."
 
+#: empulse/templates/partials/cleanup_table.html
+msgid "Size"
+msgstr "Größe"
+
 #: empulse/templates/500.html
 msgid "Something Went Wrong"
 msgstr "Etwas ist schiefgelaufen"
 
+#: empulse/templates/unwatched.html
+msgid "Sort order"
+msgstr "Sortierung"
+
+#: empulse/templates/graphs.html
+msgid "Source Resolution"
+msgstr "Auflösung der Quelle"
+
+#: empulse/templates/graphs.html
+msgid "Split between Movies, TV, and Music."
+msgstr "Aufgeteilt nach Filmen, Serien und Musik."
+
+#: empulse/templates/item.html
+msgid "Starring"
+msgstr "Besetzung"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Started"
+msgstr "Begonnen"
+
 #: empulse/web/api.py
 msgid "State tracker unavailable"
 msgstr "Die laufenden Streams sind nicht verfügbar"
+
+#: empulse/templates/item.html empulse/templates/partials/history_detail.html
+msgid "Stereo"
+msgstr "Stereo"
+
+#: empulse/removed_users.py empulse/returning_server.py
+msgid "Still streaming. Try again later."
+msgstr "Es läuft noch ein Stream. Versuche es später noch einmal."
 
 #: empulse/templates/partials/now_playing.html
 msgid "Stop stream"
@@ -526,25 +1517,101 @@ msgstr "Stream beenden"
 msgid "Stop this stream?"
 msgstr "Diesen Stream beenden?"
 
+#: empulse/templates/partials/history_detail.html
+msgid "Stopped"
+msgstr "Beendet"
+
+#: empulse/templates/graphs.html
+msgid "Stream Analysis"
+msgstr "Streams im Detail"
+
+#: empulse/templates/partials/stream_charts.html
+msgid "Stream Type by Date"
+msgstr "Art der Streams pro Tag"
+
+#: empulse/templates/history.html
+msgid "Stream kind"
+msgstr "Art des Streams"
+
+#: empulse/templates/item.html
+#, python-format
+msgid "Studio %(names)s"
+msgstr "Studio %(names)s"
+
 #: empulse/formatting.py
 msgid "Subtitle codec not supported"
 msgstr "Untertitel-Codec nicht unterstützt"
 
 #: empulse/formatting.py
+msgid "Subtitle content options enabled"
+msgstr "Untertiteloptionen aktiviert"
+
+#: empulse/formatting.py
 msgid "Sunday"
 msgstr "Sonntag"
 
-#: empulse/formatting.py empulse/static/js/app.js empulse/templates/dashboard.html
+#: empulse/templates/item.html
+msgid "TMDB Rating"
+msgstr "TMDB-Bewertung"
+
+#: empulse/emby/client.py empulse/formatting.py empulse/static/js/app.js empulse/templates/dashboard.html
+#: empulse/templates/history.html
 msgid "TV Shows"
 msgstr "Serien"
+
+#: empulse/connections.py
+msgid "The API key is missing."
+msgstr "Der API-Schlüssel fehlt."
+
+#: empulse/emby/client.py
+msgid "The Emby server at this address changed. Restart Empulse."
+msgstr "Unter dieser Adresse ist jetzt ein anderer Emby-Server. Starte Empulse neu."
+
+#: empulse/web/router.py
+msgid "The Emby server of this item is not connected."
+msgstr "Der Emby-Server dieses Titels ist nicht verbunden."
+
+#: empulse/safe_write.py
+msgid "The backup failed, so nothing was changed. See the server log."
+msgstr "Die Sicherung ist fehlgeschlagen, deshalb wurde nichts geändert. Mehr steht im Server-Log."
 
 #: empulse/templates/404.html
 msgid "The page you're looking for doesn't exist or has been moved."
 msgstr "Diese Seite gibt es nicht, oder sie wurde verschoben."
 
+#: empulse/removed_users.py
+msgid "The server of this user is not known. Nothing was deleted."
+msgstr "Der Server dieses Benutzers ist nicht bekannt. Es wurde nichts gelöscht."
+
 #: empulse/templates/partials/review_banner.html
 msgid "The year in review is here"
 msgstr "Der Jahresrückblick ist da"
+
+#: empulse/web/cleanup.py
+#, python-format
+msgid "There is no title that was added more than %(time)s ago and never played."
+msgstr "Es gibt keinen Titel, der vor mehr als %(time)s hinzugefügt und nie abgespielt wurde."
+
+#: empulse/web/cleanup.py
+#, python-format
+msgid "There is no title that was last played more than %(time)s ago."
+msgstr "Es gibt keinen Titel, der zuletzt vor mehr als %(time)s abgespielt wurde."
+
+#: empulse/web/router.py
+msgid "This item is no longer in Emby."
+msgstr "Dieser Titel ist nicht mehr in Emby."
+
+#: empulse/removed_users.py
+msgid "This user still exists in Emby or cannot be checked. Nothing was deleted."
+msgstr "Diesen Benutzer gibt es noch in Emby, oder es lässt sich nicht prüfen. Es wurde nichts gelöscht."
+
+#: empulse/removed_users.py
+msgid "This user's server is not connected. Nothing was deleted."
+msgstr "Der Server dieses Benutzers ist nicht verbunden. Es wurde nichts gelöscht."
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "This view needs direct access to your Emby catalog."
+msgstr "Diese Ansicht braucht direkten Zugriff auf deinen Emby-Katalog."
 
 #: empulse/templates/partials/display_choice.html
 msgid "Time format"
@@ -554,6 +1621,15 @@ msgstr "Zeitformat"
 msgid "Timezone"
 msgstr "Zeitzone"
 
+#: empulse/templates/partials/cleanup_table.html empulse/templates/partials/history_table.html
+#: empulse/templates/partials/unwatched_table.html empulse/templates/user.html
+msgid "Title"
+msgstr "Titel"
+
+#: empulse/templates/partials/cleanup_table.html
+msgid "Titles that were only played there can appear as unused."
+msgstr "Titel, die nur dort abgespielt wurden, können hier als ungenutzt erscheinen."
+
 #: empulse/templates/base.html
 msgid "Toggle theme"
 msgstr "Design wechseln"
@@ -562,34 +1638,134 @@ msgstr "Design wechseln"
 msgid "Too many attempts. Please try again later."
 msgstr "Zu viele Versuche. Bitte versuche es später noch einmal."
 
-#: empulse/stream_kind.py
+#: empulse/templates/users.html
+msgid "Total Duration"
+msgstr "Gesamtdauer"
+
+#: empulse/templates/graphs.html empulse/templates/users.html
+msgid "Total Plays"
+msgstr "Wiedergaben"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Total time paused during this session"
+msgstr "So lange war diese Sitzung insgesamt pausiert"
+
+#: empulse/formatting.py empulse/stream_kind.py empulse/templates/partials/history_detail.html
 msgid "Transcode"
 msgstr "Transkodierung"
 
-#: empulse/templates/base.html
+#: empulse/templates/partials/history_detail.html
+msgid "Transcode Codec"
+msgstr "Codec der Transkodierung"
+
+#: empulse/templates/partials/stream_charts.html
+msgid "Transcode Reasons by Client"
+msgstr "Gründe für Transkodierungen nach App"
+
+#: empulse/templates/base.html empulse/templates/transcoding.html
 msgid "Transcoding"
 msgstr "Transkodierung"
 
-#: empulse/models.py empulse/templates/partials/now_playing.html empulse/templates/partials/recently_added.html
-#: empulse/templates/partials/stats_cards.html empulse/web/api.py
+#: empulse/templates/graphs.html
+msgid "Trend"
+msgstr "Trend"
+
+#: empulse/transcode_causes.py
+msgid "Try an external SRT file or another subtitle track."
+msgstr "Versuche es mit einer externen SRT-Datei oder einer anderen Untertitelspur."
+
+#: empulse/transcode_causes.py
+msgid "Try another player or add a second version of the file."
+msgstr "Versuche es mit einem anderen Player, oder füge eine zweite Version der Datei hinzu."
+
+#: empulse/formatting.py
+msgid "TvChannel"
+msgstr "TV-Sender"
+
+#: empulse/db/servers.py
+msgid "Two earlier Emby servers share unprefixed IDs. Cannot connect both safely."
+msgstr "Zwei frühere Emby-Server haben IDs ohne Präfix gemeinsam. Beide lassen sich nicht sicher verbinden."
+
+#: empulse/templates/cleanup.html empulse/templates/partials/cleanup_table.html empulse/templates/user.html
+msgid "Type"
+msgstr "Typ"
+
+#: empulse/web/unwatched.py
+msgid "Unable to load items from Emby right now."
+msgstr "Die Titel lassen sich gerade nicht aus Emby laden."
+
+#: empulse/templates/graphs.html
+msgid "Unique Items"
+msgstr "Verschiedene Titel"
+
+#: empulse/templates/graphs.html
+msgid "Unique Users"
+msgstr "Verschiedene Benutzer"
+
+#: empulse/models.py empulse/templates/graphs.html empulse/templates/item.html empulse/templates/library.html
+#: empulse/templates/partials/cleanup_table.html empulse/templates/partials/history_detail.html
+#: empulse/templates/partials/history_table.html empulse/templates/partials/now_playing.html
+#: empulse/templates/partials/recently_added.html empulse/templates/partials/stats_cards.html
+#: empulse/templates/partials/stream_charts_script.html empulse/templates/partials/transcode_causes.html
+#: empulse/templates/partials/watched_titles.html empulse/templates/users.html empulse/web/api.py empulse/web/router.py
 msgid "Unknown"
 msgstr "Unbekannt"
+
+#: empulse/templates/user.html
+msgid "Unknown User"
+msgstr "Unbekannter Benutzer"
+
+#: empulse/templates/partials/transcode_causes.html
+msgid "Unknown app"
+msgstr "Unbekannte App"
 
 #: empulse/formatting.py
 msgid "Unknown audio stream info"
 msgstr "Unbekannte Angaben zur Tonspur"
 
+#: empulse/templates/partials/transcode_causes.html
+msgid "Unknown device"
+msgstr "Unbekanntes Gerät"
+
+#: empulse/templates/partials/cleanup_table.html empulse/web/unwatched.py
+msgid "Unknown item"
+msgstr "Unbekannter Titel"
+
+#: empulse/web/servers.py
+msgid "Unknown server"
+msgstr "Unbekannter Server"
+
 #: empulse/formatting.py
 msgid "Unknown video stream info"
 msgstr "Unbekannte Angaben zur Videospur"
 
-#: empulse/templates/base.html
+#: empulse/templates/cleanup.html
+msgid "Unused for"
+msgstr "Ungenutzt seit"
+
+#: empulse/templates/base.html empulse/templates/unwatched.html
 msgid "Unwatched"
 msgstr "Ungesehen"
 
 #: empulse/templates/base.html
 msgid "Update available"
 msgstr "Update verfügbar"
+
+#: empulse/templates/partials/history_table.html empulse/templates/users.html
+msgid "User"
+msgstr "Benutzer"
+
+#: empulse/templates/graphs.html
+msgid "User Activity"
+msgstr "Aktivität der Benutzer"
+
+#: empulse/templates/item.html
+msgid "User Stats"
+msgstr "Statistik nach Benutzer"
+
+#: empulse/templates/graphs.html
+msgid "User Stream Decisions"
+msgstr "Streams nach Benutzer"
 
 #: empulse/templates/base.html
 msgid "User menu"
@@ -599,13 +1775,29 @@ msgstr "Benutzermenü"
 msgid "Username"
 msgstr "Benutzername"
 
-#: empulse/templates/base.html empulse/templates/partials/playback_import_timeline.html
+#: empulse/templates/base.html empulse/templates/partials/playback_import_timeline.html empulse/templates/users.html
 msgid "Users"
 msgstr "Benutzer"
+
+#: empulse/db/servers.py
+msgid "Users match multiple earlier Emby servers. Cannot determine ownership."
+msgstr "Die Benutzer passen zu mehreren früheren Emby-Servern. Es ist nicht zu erkennen, zu welchem sie gehören."
+
+#: empulse/templates/graphs.html
+msgid "Users ranked by total plays or watch time."
+msgstr "Benutzer nach Wiedergaben oder Wiedergabezeit."
+
+#: empulse/templates/partials/history_detail.html
+msgid "Video"
+msgstr "Video"
 
 #: empulse/formatting.py
 msgid "Video bit depth not supported"
 msgstr "Video-Bittiefe nicht unterstützt"
+
+#: empulse/formatting.py
+msgid "Video bitrate not supported"
+msgstr "Video-Bitrate nicht unterstützt"
 
 #: empulse/formatting.py
 msgid "Video codec not supported"
@@ -635,6 +1827,19 @@ msgstr "Video-Auflösung nicht unterstützt"
 msgid "Video transcode"
 msgstr "Video-Transkodierung"
 
+#: empulse/formatting.py
+#, python-format
+msgid "Video: %(changes)s"
+msgstr "Video: %(changes)s"
+
+#: empulse/templates/libraries.html
+msgid "View Stats"
+msgstr "Statistik ansehen"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Wall-clock time from start to stop (includes pauses)"
+msgstr "Zeit vom Beginn bis zum Ende, mit Pausen"
+
 #: empulse/templates/partials/review_banner.html
 msgid "Watch"
 msgstr "Ansehen"
@@ -643,13 +1848,62 @@ msgstr "Ansehen"
 msgid "Watch Statistics"
 msgstr "Statistik"
 
-#: empulse/templates/partials/playback_import_timeline.html
+#: empulse/templates/graphs.html empulse/templates/partials/playback_import_timeline.html empulse/templates/user.html
 msgid "Watch Time"
 msgstr "Wiedergabezeit"
+
+#: empulse/templates/graphs.html
+msgid "Watch Time Heatmap"
+msgstr "Wiedergaben nach Tag und Stunde"
+
+#: empulse/templates/partials/history_detail.html
+msgid "Watched"
+msgstr "Gesehen"
 
 #: empulse/templates/partials/display_choice.html
 msgid "Week starts on"
 msgstr "Wochenbeginn"
+
+#: empulse/templates/graphs.html
+msgid "What Emby converts for each platform."
+msgstr "Was Emby für jede Plattform umwandelt."
+
+#: empulse/templates/graphs.html
+msgid "What Emby converts for each user."
+msgstr "Was Emby für jeden Benutzer umwandelt."
+
+#: empulse/templates/partials/history_detail.html
+msgid "When playback started"
+msgstr "Wann die Wiedergabe begann"
+
+#: empulse/templates/partials/history_detail.html
+msgid "When playback stopped"
+msgstr "Wann die Wiedergabe endete"
+
+#: empulse/templates/graphs.html
+msgid "Which days see the most viewing activity."
+msgstr "An welchen Tagen am meisten läuft."
+
+#: empulse/templates/partials/stream_charts.html
+msgid "Why each client transcodes — one segment per Emby transcode reason."
+msgstr "Warum für jede App transkodiert wird, mit einem Abschnitt pro Grund aus Emby."
+
+#: empulse/templates/item.html
+msgid "Written by"
+msgstr "Drehbuch"
+
+#: empulse/templates/partials/unwatched_table.html
+msgid "Year"
+msgstr "Jahr"
+
+#: empulse/templates/item.html
+#, python-format
+msgid "Year %(year)s"
+msgstr "Jahr %(year)s"
+
+#: empulse/templates/user.html empulse/templates/users.html
+msgid "Year in review"
+msgstr "Jahresrückblick"
 
 #: empulse/templates/partials/review_banner.html
 #, python-format
@@ -672,7 +1926,23 @@ msgstr "Dein Passwort passt zu mehreren Servern"
 msgid "Your year in review is here"
 msgstr "Dein Jahresrückblick ist da"
 
-#: empulse/templates/dashboard.html
+#: empulse/formatting.py
+msgid "audiobooks"
+msgstr "Hörbücher"
+
+#: empulse/formatting.py
+msgid "books"
+msgstr "Bücher"
+
+#: empulse/formatting.py
+msgid "boxsets"
+msgstr "Sammlungen"
+
+#: empulse/formatting.py
+msgid "compatibility / track"
+msgstr "Kompatibilität / Tonspur"
+
+#: empulse/templates/dashboard.html empulse/templates/graphs.html empulse/templates/transcoding.html
 msgctxt "after a number"
 msgid "days"
 msgstr "Tage"
@@ -682,13 +1952,84 @@ msgctxt "heading of a column"
 msgid "duration"
 msgstr "Dauer"
 
+#: empulse/transcode_causes.py
+#, python-format
+msgid "files %(source)s"
+msgstr "Dateien %(source)s"
+
+#: empulse/transcode_causes.py
+#, python-format
+msgid "files %(source)s, players get %(target)s"
+msgstr "Dateien %(source)s, Player erhalten %(target)s"
+
+#: empulse/formatting.py
+msgid "homevideos"
+msgstr "Heimvideos"
+
+#: empulse/formatting.py
+msgid "livetv"
+msgstr "Live-TV"
+
+#: empulse/templates/item.html
+msgctxt "after a number"
+msgid "mins"
+msgstr "Min."
+
+#: empulse/formatting.py
+msgid "movies"
+msgstr "Filme"
+
+#: empulse/formatting.py
+msgid "music"
+msgstr "Musik"
+
+#: empulse/formatting.py
+msgid "musicvideos"
+msgstr "Musikvideos"
+
+#: empulse/formatting.py
+msgid "photos"
+msgstr "Fotos"
+
+#: empulse/templates/partials/play_time_macros.html
+msgid "play"
+msgid_plural "plays"
+msgstr[0] "Wiedergabe"
+msgstr[1] "Wiedergaben"
+
+#: empulse/transcode_causes.py
+#, python-format
+msgid "players get %(target)s"
+msgstr "Player erhalten %(target)s"
+
+#: empulse/formatting.py
+msgid "playlists"
+msgstr "Playlists"
+
 #: empulse/templates/partials/stats_cards.html
 msgctxt "heading of a column"
 msgid "plays"
 msgstr "Wiedergaben"
 
+#: empulse/transcode_causes.py
+#, python-format
+msgid "to %(format)s"
+msgstr "nach %(format)s"
+
+#: empulse/formatting.py
+msgid "tvshows"
+msgstr "Serien"
+
+#: empulse/formatting.py
+msgid "unknown"
+msgstr "unbekannt"
+
 #: empulse/templates/partials/stats_cards.html
 msgctxt "heading of a column"
 msgid "users"
 msgstr "Benutzer"
+
+#: empulse/transcode_causes.py
+msgid "video converted to show subtitles"
+msgstr "Video umgewandelt, um Untertitel zu zeigen"
 
