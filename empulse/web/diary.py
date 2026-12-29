@@ -13,6 +13,7 @@ from empulse.database import get_db
 from empulse.db import diary as diary_db, persons as persons_db, users as users_db
 from empulse.emby import cache as emby_cache
 from empulse.emby.models import EmbyUsedItem
+from empulse.i18n import t
 from empulse.play_scope import PlayScope
 from empulse.web.api import cached_response
 from empulse.web.auth import LOCAL_ADMIN
@@ -50,7 +51,7 @@ async def diary_page(request: Request, user_id: str, scope: PlayScope = Depends(
     if user_id in await persons_db.get_user_ids(db, request.state.user.user_id):
         return _page(request, user_id)
     person = await users_db.get_person(db, user_id)
-    return _page(request, user_id, (person or {}).get("username") or "Unknown")
+    return _page(request, user_id, (person or {}).get("username") or t("Unknown"))
 
 
 @cached_response

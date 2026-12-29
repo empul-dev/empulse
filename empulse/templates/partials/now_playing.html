@@ -15,7 +15,7 @@
             <p class="title">{{ s.display_title }}</p>
             <div class="progress-info">
                 <progress value="{{ s.progress_percent }}" max="100"></progress>
-                <small>{{ s.progress_minutes }}m / {{ s.runtime_minutes }}m ({{ s.progress_percent }}%)</small>
+                <small>{{ _("%(minutes)sm / %(runtime)sm (%(percent)s%%)", minutes=s.progress_minutes, runtime=s.runtime_minutes, percent=s.progress_percent | exact_number) }}</small>
                 {% if s.ends_at > now %}{# not while Emby is unreachable for long #}<small>{{ _("Ends at %(time)s", time=s.ends_at | fmt_time(display)) }}</small>{% endif %}
             </div>
             <div class="now-playing-footer">

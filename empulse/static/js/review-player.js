@@ -16,8 +16,8 @@
         var speaker = null, source = null;
 
         function label() {
-            playButton.textContent = playing ? "Pause" : "Play";
-            soundButton.textContent = sound ? "Turn sound off" : "Turn sound on";
+            playButton.textContent = playing ? t("Pause") : t("Play");
+            soundButton.textContent = sound ? t("Turn sound off") : t("Turn sound on");
         }
         function pause() {
             turn++;
@@ -44,7 +44,7 @@
             });
             if (!sound) return;
             // Rendering the music can take seconds. The picture goes on and the music joins in.
-            soundButton.textContent = "Loading sound";
+            soundButton.textContent = t("Loading sound");
             var buffer = await film.audio();
             if (mine === turn) await speaker.resume();
             if (mine !== turn) return;   // paused or closed in the meantime
@@ -93,13 +93,13 @@
             if (r.ok) { await open(userId, year, copy); return; }
             box.checked = !box.checked;
             setBusy(false);
-            hint.textContent = "This could not be saved.";
+            hint.textContent = t("This could not be saved.");
         }
 
         // Resolves to true when the review is ready and shows its card.
         async function open(userId, year, nextCopy) {
             var mine = ++opened;
-            function waiting() { if (mine === opened) hint.textContent = "The posters are still loading. This can take up to a minute."; }
+            function waiting() { if (mine === opened) hint.textContent = t("The posters are still loading. This can take up to a minute."); }
             copy = nextCopy;
             setBusy(true);
             try {
@@ -112,11 +112,12 @@
                 if (mine !== opened) return false;
             } catch (e) {
                 console.error(e);
-                if (mine === opened) hint.textContent = "The review could not be loaded. Reload the page to try again.";
+                if (mine === opened) hint.textContent = t("The review could not be loaded. Reload the page to try again.");
                 return false;
             }
-            canvas.setAttribute("aria-label", "Year in review " + data.year + " of " + data.username + ": " +
-                reviewHours(data.seconds) + " hours" + (data.series.length ? ", most watched series " + data.series[0].title : ""));
+            canvas.setAttribute("aria-label", t("Year in review %(year)s of %(name)s", { year: data.year, name: data.username }) + ": " +
+                tn("%(num)s hour", "%(num)s hours", reviewHours(data.seconds)) +
+                (data.series.length ? ", " + t("most watched series %(name)s", { name: data.series[0].title }) : ""));
             if (titles) listTitles(userId, year);
             hint.textContent = "";
             setBusy(false);

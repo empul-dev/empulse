@@ -147,7 +147,7 @@ def format_duration(seconds: int) -> str:
     minutes, seconds = divmod(seconds, 60)
     if minutes < 60:
         return t("%(minutes)sm %(seconds)ss", minutes=minutes, seconds=seconds)
-    return t("%(hours)sh %(minutes)sm", hours=minutes // 60, minutes=minutes % 60)
+    return t("%(hours)sh %(minutes)sm", hours=number(minutes // 60), minutes=minutes % 60)
 
 
 # ── Time formatting ─────────────────────────────────────────────────────────

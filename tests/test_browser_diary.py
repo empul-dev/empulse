@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("playwright")
 
-from tests.test_browser import page, phone, site  # noqa: E402, F401
+from tests.test_browser import open_page, page, phone, sign_in, site  # noqa: E402, F401
 
 
 def stage(page) -> tuple[str, str]:
@@ -47,6 +47,37 @@ def test_diary_lists_every_episode_and_how_far_an_unfinished_one_got(page):
     assert [row.strip() for row in page.locator(".diary li").all_inner_texts()] == [
         "S1 E3 Part 3 20:15", "S1 Part None 20:15 · Stopped at 44%", "S1 E5 Part 5 20:15 · Not finished"]
     assert "1 h 30 min" in page.inner_text(".diary-text")
+
+
+def test_diary_in_german(site):
+    context = site[0].browser.new_context(locale="de-DE")
+    sign_in(context, site[1])
+    movie = {"title": 1, "time": "20:15", "time_is_end": False, "seconds": 6000, "finished": True, "stopped_at": None, "episodes": []}
+    episode = {"season": 1, "number": 3, "name": "Pilot", "time": "20:15", "time_is_end": True, "finished": False, "stopped_at": 44.4}
+    with open_page(context, site[1]) as page:
+        answer_with(page, [{"id": "101", "name": "Lost", "year": None, "type": "Series"}, {"id": "102", "name": "Heat", "year": 1995, "type": "Movie"}], [
+            movie | {"day": "2026-03-01"}, movie | {"day": "2026-03-02"},
+            movie | {"title": 0, "day": "2026-03-03", "finished": False, "episodes": [episode]}],
+            seen=[{"id": "103", "name": "Alien", "year": 1979, "type": "Movie"}])
+        assert page.inner_text(".diary-stage .diary-date") == "Dienstag, 3. März 2026"
+        assert page.locator(".diary li").inner_text().strip() == "S1 E3 Pilot bis 20:15 · Bei 44% aufgehört"
+        page.get_by_role("button", name="Kalender").click()
+        page.locator(".diary-calendar h2").get_by_text("März").wait_for()
+        assert page.inner_text(".diary-calendar h2") == "März 2026"
+        assert page.inner_text(".diary-weekdays").split() == ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+        assert page.inner_text(".diary-calendar .diary-sums") == "2 Filme · 5 h"
+        page.get_by_role("button", name="Titel", exact=True).click()
+        page.locator(".diary-titles h2").wait_for()
+        assert page.inner_text(".diary-titles h2") == "3 Titel"
+        cards = " ".join(page.locator(".diary-cards button").all_inner_texts())
+        assert "Zweimal zu Ende gesehen · 3 h 20 min" in cards and "Laut Emby gesehen" in cards and "Nicht zu Ende gesehen" in cards
+        page.get_by_role("button", name="Heat").click()
+        page.locator(".diary-title").get_by_text("Zuerst").wait_for()
+        text = page.inner_text(".diary-title")
+        assert "Alle Titel" in text and "Zuerst" in text and "1. März 2026" in text
+        page.get_by_label("Titel finden").fill("zzz")
+        assert page.inner_text(".diary .empty-state") == "Nichts gefunden."
+    context.close()
 
 
 def test_diary_says_so_if_nothing_was_watched(page):

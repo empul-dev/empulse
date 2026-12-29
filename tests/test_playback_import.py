@@ -19,6 +19,7 @@ from empulse.db import history as history_db, review as review_db, stats as stat
 from empulse.emby.client import EmbyClient
 from empulse.emby.models import EmbySessionInfo, PlaybackReportingRow
 from empulse.emby.server import EmbyServer
+from empulse.i18n import message_of, set_language, t
 from empulse.period import Period
 from empulse.play_scope import EVERYONE
 from empulse.playback_import import ImportablePlay, ImportCheck, ImportEntry, PlaybackImport, _Part
@@ -131,6 +132,14 @@ def backups(tmp_path):
     return sorted(backup_root((tmp_path / "empulse.db").resolve()).glob("import-*"))
 
 
+def in_german(error):
+    set_language("de")
+    try:
+        return t(message_of(error))
+    finally:
+        set_language("en")
+
+
 class TestRead:
     async def test_play_is_taken_over(self, live, importer, emby):  # noqa: F811
         emby.row(minutes=60, paused=10)
@@ -196,6 +205,20 @@ class TestRead:
             with pytest.raises(ChangeError, match=f"^{re.escape(text)}$"):
                 await action()
         assert await plays(live) == [] and backups(tmp_path) == []
+
+    @pytest.mark.parametrize("answer, text", [
+        (httpx.Response(404), "Playback Reporting ist in Emby nicht installiert."),
+        (httpx.Response(200, json={"colums": [], "results": [], "message": "<pre>Error: no such table: 100% %(x)s</pre>"}),
+         "Playback Reporting hat einen Fehler gemeldet: no such table: 100% %(x)s"),
+        (httpx.Response(401), "Emby hat den API-Schlüssel nicht akzeptiert."),
+        (httpx.ConnectError("down"), "Emby war nicht erreichbar."),
+        (httpx.Response(200, text="<html>"), "Emby hat unerwartet geantwortet."),
+    ])
+    async def test_failure_in_german(self, importer, emby, answer, text):
+        emby.answer = answer
+        with pytest.raises(ChangeError) as failure:
+            await importer.check()
+        assert in_german(failure.value) == text
 
     async def test_empty_plugin(self, importer, emby):
         assert (await importer.check()).plays == []

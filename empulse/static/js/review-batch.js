@@ -32,29 +32,31 @@
         everyone.checked = chosen === rows.length;
         everyone.indeterminate = chosen > 0 && chosen < rows.length;
         rows.forEach(function (row) {
-            row.state.textContent = running && row.box.checked && !row.box.disabled ? "Waiting" : row.note;
+            row.state.textContent = running && row.box.checked && !row.box.disabled ? t("Waiting") : row.note;
             row.share.hidden = !row.video || !reviewFiles.canShare(row.video.file);
             row.save.hidden = !row.video;
         });
     }
 
+    function creating(percent) { return t("Creating video, %(percent)s%", { percent: percent }); }
+
     async function make(row, context) {
         var film = null;
         function note(text) { row.note = text; refresh(); }
-        function waiting() { note("Loading posters"); }
+        function waiting() { note(t("Loading posters")); }
         row.video = null;
         row.sent = row.outdated = false;
         row.box.disabled = true;
-        note("Creating video, 0%");
+        note(creating(0));
         try {
             var data = await loadReviewData(row.user, page.dataset.year, waiting);
             film = createReviewFilm(canvas, data, copy);
             await film.load(waiting);
-            row.video = await createReviewVideo(film, canvas, context, data, function (p) { note("Creating video, " + p + "%"); });
-            row.note = row.video ? reviewFiles.problems(row.video) : "Not possible here";
+            row.video = await createReviewVideo(film, canvas, context, data, function (p) { note(creating(p)); });
+            row.note = row.video ? reviewFiles.problems(row.video) : t("Not possible here");
         } catch (e) {
             console.error("Year in review video:", e);
-            row.note = "Failed. Try again.";
+            row.note = t("Failed. Try again.");
         }
         if (film) film.close();
         row.box.disabled = false;
@@ -66,7 +68,7 @@
     // A video shows the titles it was made with. After a change it is created again.
     function discard(row) {
         row.video = null;
-        row.note = "Titles changed";
+        row.note = t("Titles changed");
         row.box.checked = true;
     }
 

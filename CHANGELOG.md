@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Empulse speaks German.** Every page, message and error is translated. Texts that come from Emby, such as titles and names, stay as they are. Another language is one file, see [docs/translating.md](https://github.com/empul-dev/empulse/blob/main/docs/translating.md).
 - **Everyone chooses their own language, date format, time format and start of the week,** under "Language & formats" in the user menu. The choice is the same on every device. Only someone who signs in with `AUTH_PASSWORD` has it in the browser. Without one, the language is that of the browser.
 - Settings: the date format, time format and start of the week are defaults now, for everyone who has not chosen. They can also be "Automatic", which fits the language and region of each user. Saved settings stay as they are. If nobody has ever saved any, all three start as "Automatic". The timezone still applies to everyone.
 - Unwatched and the pages of titles show dates in the chosen format, instead of always as 2026-02-28. "Last Seen" in the list of users has the day first if the date format has.

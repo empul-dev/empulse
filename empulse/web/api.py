@@ -903,7 +903,7 @@ async def backup_database():
 
     db_path = Path(settings.db_path)
     if str(db_path) == ":memory:" or not db_path.exists():
-        return Response(content="Database not available for backup", status_code=400)
+        return Response(content=t("Database not available for backup"), status_code=400)
 
     # Reading the raw file would miss commits still in the WAL.
     descriptor, name = tempfile.mkstemp(suffix=".db")
@@ -940,17 +940,17 @@ async def restore_database(request: Request):
     db_path = Path(settings.db_path)
     if str(db_path) == ":memory:":
         return JSONResponse(
-            {"error": "Cannot restore to in-memory database"}, status_code=400
+            {"error": t("Cannot restore to in-memory database")}, status_code=400
         )
 
     content_type = request.headers.get("content-type", "")
     if "multipart/form-data" not in content_type:
-        return JSONResponse({"error": "Upload a .db file"}, status_code=400)
+        return JSONResponse({"error": t("Upload a .db file")}, status_code=400)
 
     form = await request.form()
     upload = form.get("file")
     if not upload or isinstance(upload, str):
-        return JSONResponse({"error": "No file uploaded"}, status_code=400)
+        return JSONResponse({"error": t("No file uploaded")}, status_code=400)
 
     descriptor, name = tempfile.mkstemp(suffix=".db")
     tmp_path = Path(name)
@@ -961,24 +961,24 @@ async def restore_database(request: Request):
                 size += len(chunk)
                 if size > RESTORE_MAX_BYTES:
                     return JSONResponse(
-                        {"error": "File too large (max 500MB)"}, status_code=400
+                        {"error": t("File too large (max 500MB)")}, status_code=400
                     )
                 tmp.write(chunk)
         with tmp_path.open("rb") as tmp:
             if not tmp.read(16).startswith(b"SQLite format 3"):
                 return JSONResponse(
-                    {"error": "Invalid SQLite database file"}, status_code=400
+                    {"error": t("Invalid SQLite database file")}, status_code=400
                 )
         if _restore_lock.locked():
             return JSONResponse(
-                {"error": "Another restore is in progress"}, status_code=409
+                {"error": t("Another restore is in progress")}, status_code=409
             )
         async with _restore_lock:
             try:
                 await check_migrates(tmp_path)
             except sqlite3.Error:
                 return JSONResponse(
-                    {"error": "Uploaded database is not compatible with this Empulse version"},
+                    {"error": t("Uploaded database is not compatible with this Empulse version")},
                     status_code=400,
                 )
             try:
@@ -987,12 +987,12 @@ async def restore_database(request: Request):
                 # Fixed text: exception messages may carry internal details.
                 required = ", ".join(sorted(RESTORE_REQUIRED_TABLES))
                 return JSONResponse(
-                    {"error": f"Invalid database: it must contain the {required} tables"},
+                    {"error": t("Invalid database: it must contain the %(tables)s tables", tables=required)},
                     status_code=400,
                 )
             except (sqlite3.Error, RuntimeError):
                 return JSONResponse(
-                    {"error": "Uploaded file is not a valid database"}, status_code=400
+                    {"error": t("Uploaded file is not a valid database")}, status_code=400
                 )
     finally:
         tmp_path.unlink(missing_ok=True)
@@ -1002,8 +1002,10 @@ async def restore_database(request: Request):
     return JSONResponse(
         {
             "status": "scheduled",
-            "message": "Restore scheduled. Restart Empulse to apply it; the current "
-            "database is kept as a rescue copy and all sessions are signed out.",
+            "message": t(
+                "Restore scheduled. Restart Empulse to apply it; the current "
+                "database is kept as a rescue copy and all sessions are signed out."
+            ),
         }
     )
 
@@ -1048,7 +1050,7 @@ async def get_display_settings_api(request: Request):
 async def save_display_settings_api(request: Request):
     user = getattr(request.state, "user", None)
     if not user or user.role != "admin":
-        return JSONResponse({"error": "Admin access required"}, status_code=403)
+        return JSONResponse({"error": t("Admin access required")}, status_code=403)
 
     data = await request.json()
     db = get_db()

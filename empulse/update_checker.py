@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 
 import httpx
 
+from empulse.i18n import mark
+
 logger = logging.getLogger("empulse.update_checker")
 
 GITHUB_RELEASES_URL = "https://api.github.com/repos/empul-dev/empulse/releases/latest"
@@ -23,6 +25,17 @@ class UpdateInfo:
     last_checked_at: str = ""
     last_error: str = ""
     checking: bool = False
+
+
+def describe_problem(error: Exception) -> str:
+    """In English, so translate it with t()."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return mark("GitHub answered with status %(status)s.", status=error.response.status_code)
+    if isinstance(error, httpx.TimeoutException):
+        return mark("GitHub did not answer in time.")
+    if isinstance(error, httpx.HTTPError):
+        return mark("GitHub could not be reached.")
+    return mark("GitHub sent an unexpected answer.")
 
 
 def _parse_version(v: str) -> tuple[int, ...] | None:
@@ -84,7 +97,7 @@ class UpdateChecker:
                 return info
             except Exception as exc:
                 self.info.last_checked_at = checked_at
-                self.info.last_error = str(exc)
+                self.info.last_error = describe_problem(exc)
                 self.info.checking = False
                 raise
 

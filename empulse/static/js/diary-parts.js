@@ -7,7 +7,7 @@
 
     // The place in time of a diary without entries: no title and no day, so in no month either
     var NO_ENTRY = { title: null, day: "" };
-    var NOTHING_WATCHED = "Nothing watched yet.", NOTHING_FOUND = "Nothing found.";
+    var NOTHING_WATCHED = t("Nothing watched yet."), NOTHING_FOUND = t("Nothing found.");
 
     function element(tag, className) {
         var made = document.createElement(tag);
@@ -45,7 +45,7 @@
     function timeText(part) {
         var time = part.time, hour = +time.slice(0, 2);
         if (display.time_format === "12h") time = (hour % 12 || 12) + time.slice(2) + (hour < 12 ? " AM" : " PM");
-        return (part.time_is_end ? "until " : "") + time;
+        return part.time_is_end ? t("until %(time)s", { time: time }) : time;
     }
 
     function lengthText(seconds) {
@@ -59,7 +59,7 @@
         if (part.stopped_at === null) return "";
         var percent = Math.round(part.stopped_at);
         // Someone who skipped to the end has not finished it either
-        return percent && percent < 100 ? "Stopped at " + percent + "%" : "Not finished";
+        return percent && percent < 100 ? t("Stopped at %(percent)s%", { percent: percent }) : t("Not finished");
     }
 
     // Stopped before it was finished. Playing only the credits on the next day is neither
@@ -83,10 +83,10 @@
         var numbers = entry.episodes.map(function(episode) { return episode.number; });
         var first = Math.min.apply(null, numbers), last = Math.max.apply(null, numbers), season = entry.episodes[0].season;
         var isRange = !numbers.includes(null) && last - first === numbers.length - 1 && entry.episodes.every(function(episode) { return episode.season === season; });
-        return isRange ? numberText({ season: season, number: first }) + "–E" + last : entry.episodes.length + " episodes";
+        return isRange ? numberText({ season: season, number: first }) + "–E" + last : episodeCount(entry.episodes.length);
     }
 
-    function countText(count, word) { return count + " " + word + (count === 1 ? "" : "s"); }
+    function episodeCount(count) { return tn("%(num)s episode", "%(num)s episodes", count); }
 
     // Counts what was finished, but the time of everything
     function sums(entries, titles) {
@@ -103,18 +103,22 @@
 
     function sumsText(entries, titles) {
         var sum = sums(entries, titles);
-        return [sum.movies && countText(sum.movies, "movie"), sum.episodes && countText(sum.episodes, "episode"),
-            sum.seconds < 3600 ? lengthText(sum.seconds) : Math.round(sum.seconds / 3600) + " h"].filter(Boolean).join(" · ");
+        return [sum.movies && tn("%(num)s movie", "%(num)s movies", sum.movies), sum.episodes && episodeCount(sum.episodes),
+            sum.seconds < 3600 ? lengthText(sum.seconds) : empulseFormat.number(Math.round(sum.seconds / 3600)) + " h"].filter(Boolean).join(" · ");
     }
 
-    var SEEN = "Seen according to Emby";
+    var SEEN = t("Seen according to Emby");
+
+    function finishedText(count) {
+        return [t("Finished once"), t("Finished twice")][count - 1] || t("Finished %(count)s times", { count: empulseFormat.number(count) });
+    }
 
     // How much of one title was watched. entries are all of it
     function titleSumsText(entries, titles) {
         if (!entries.length) return SEEN;
         var sum = sums(entries, titles), count = sum.movies + sum.episodes, last = entries[entries.length - 1], text;
-        if (titles[last.title].type === "Series") text = count ? countText(count, "episode") : "Not finished";
-        else text = count ? "Finished " + (["once", "twice"][count - 1] || count + " times") : stoppedText(last) || "Not finished";
+        if (titles[last.title].type === "Series") text = count ? episodeCount(count) : t("Not finished");
+        else text = count ? finishedText(count) : stoppedText(last) || t("Not finished");
         return text + " · " + lengthText(sum.seconds);
     }
 
@@ -213,7 +217,7 @@
     // Null if they may not open it
     function detailsLink(title) {
         if (!title.id) return null;
-        var link = element("a", "settings-btn settings-btn-secondary", "Details");
+        var link = element("a", "settings-btn settings-btn-secondary", t("Details"));
         link.href = "/item/" + encodeURIComponent(title.id) + (title.type === "Series" ? "?type=series&name=" + encodeURIComponent(title.name) : "");
         return link;
     }
@@ -240,7 +244,7 @@
         element: element, emptyState: emptyState, dateText: dateText, dayText: dayText, shortDate: shortDate, daysInMonth: daysInMonth,
         dayOfWeek: dayOfWeek, monthOf: monthOf, timeText: timeText, lengthText: lengthText,
         stoppedText: stoppedText, isStopped: isStopped, numberText: numberText, episodeText: episodeText, episodesText: episodesText,
-        countText: countText, sums: sums, sumsText: sumsText, titleSumsText: titleSumsText,
+        sums: sums, sumsText: sumsText, titleSumsText: titleSumsText,
         poster: poster, blurred: blurred, tint: tint, cancelImage: cancelImage, largePoster: largePoster, detailsLink: detailsLink, heading: heading,
         markCurrent: markCurrent, choose: choose, hasModifier: hasModifier
     };

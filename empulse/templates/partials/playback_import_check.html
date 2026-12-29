@@ -1,34 +1,39 @@
-{% from "partials/play_time_macros.html" import duration, play_count_label %}
+{% from "partials/play_time_macros.html" import duration %}
 {% set left_out = found.removed_user_plays + found.live_tv_plays %}
 <p>
     {% if found.plays %}
-    {{ play_count_label(found.plays | length) }} can be imported, {{ duration(found.seconds) }} in total.
+    {{ ngettext("%(num)s play can be imported, %(time)s in total.", "%(num)s plays can be imported, %(time)s in total.",
+                found.plays | length, num=found.plays | length | number, time=duration(found.seconds)) }}
     {% if found.too_short %}
-    {{ play_count_label(found.too_short) }} {{ "is" if found.too_short == 1 else "are" }} under {{ min_minutes }} minutes and {{ "does" if found.too_short == 1 else "do" }} not count in statistics.
+    {{ ngettext("%(num)s play is under %(minutes)s minutes and does not count in statistics.", "%(num)s plays are under %(minutes)s minutes and do not count in statistics.",
+                found.too_short, num=found.too_short | number, minutes=min_minutes) }}
     {% endif %}
     {% else %}
-    No plays to import.
+    {{ _("No plays to import.") }}
     {% endif %}
     {% if found.removed_user_plays and found.live_tv_plays %}
-    {{ play_count_label(left_out) }} are left out, {{ found.removed_user_plays }} from users no longer in Emby and {{ found.live_tv_plays }} from Live TV.
+    {{ _("%(count)s plays are left out, %(gone)s from users no longer in Emby and %(live)s from Live TV.",
+         count=left_out | number, gone=found.removed_user_plays | number, live=found.live_tv_plays | number) }}
+    {% elif found.live_tv_plays %}
+    {{ ngettext("%(num)s play from Live TV is left out.", "%(num)s plays from Live TV are left out.", left_out, num=left_out | number) }}
     {% elif left_out %}
-    {{ play_count_label(left_out) }} from {{ "Live TV" if found.live_tv_plays else "users no longer in Emby" }} {{ "is" if left_out == 1 else "are" }} left out.
+    {{ ngettext("%(num)s play from users no longer in Emby is left out.", "%(num)s plays from users no longer in Emby are left out.", left_out, num=left_out | number) }}
     {% endif %}
     {% if found.unusable %}
-    {{ found.unusable }} row{{ " of the plugin is" if found.unusable == 1 else "s of the plugin are" }} damaged and left out.
+    {{ ngettext("%(num)s row of the plugin is damaged and left out.", "%(num)s rows of the plugin are damaged and left out.", found.unusable, num=found.unusable | number) }}
     {% endif %}
 </p>
 {% if found.plays %}
 <div class="history-table-wrap play-time-list">
 <table class="history-tbl">
     <thead>
-        <tr><th>User</th><th>Plays</th><th>Play time</th><th>First</th><th>Last</th></tr>
+        <tr><th>{{ _("User") }}</th><th>{{ _("Plays") }}</th><th>{{ _("Play time") }}</th><th>{{ _("First") }}</th><th>{{ _("Last") }}</th></tr>
     </thead>
     <tbody>
         {% for u in found.users %}
         <tr>
             <td>{{ u.user_name }}</td>
-            <td>{{ u.plays }}</td>
+            <td>{{ u.plays | number }}</td>
             <td>{{ duration(u.seconds) }}</td>
             <td class="col-date">{{ u.first | fmt_date(display) }}</td>
             <td class="col-date">{{ u.last | fmt_date(display) }}</td>
@@ -40,8 +45,8 @@
 <div class="settings-actions">
     <button type="button" class="settings-btn settings-btn-primary"
             hx-post="/api/playback-import/imports" hx-target="#playback-import-result" hx-disabled-elt="this"
-            hx-confirm="Import {{ play_count_label(found.plays | length) }}?">
-        Import
+            hx-confirm="{{ ngettext("Import %(num)s play?", "Import %(num)s plays?", found.plays | length, num=found.plays | length | number) }}">
+        {{ _("Import") }}
     </button>
 </div>
 {% endif %}

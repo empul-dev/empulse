@@ -4,6 +4,8 @@
     uv run --locked --extra dev --with playwright==1.60.0 python tools/screenshots/look.py /graphs /history
     ... look.py /history --click ".history-row .col-expand"
     ... look.py / --language de
+    ... look.py /unwatched --user Jonas      as one of the users, who is no admin
+    ... look.py /login --user ""             without signing in
     ... look.py / /graphs --longer 40    every text 40 % longer, to find where a translation would not fit
 
 The pictures are in build/look, or in --out, which is emptied first. Also reports errors of the page and content wider than the screen.
@@ -61,6 +63,7 @@ def main() -> int:
     parser.add_argument("--click", action="append", default=[], metavar="SELECTOR", help="click the first match before the picture")
     parser.add_argument("--language", default="en", help="such as de")
     parser.add_argument("--longer", type=int, default=0, metavar="PERCENT", help="make every text longer")
+    parser.add_argument("--user", metavar="NAME", help="instead of the admin, empty for nobody")
     parser.add_argument("--theme", choices=("dark", "light"), help="only this one")
     parser.add_argument("--width", type=int, help="only this wide, instead of desktop and phone")
     parser.add_argument("--out", type=Path, default=WORK, help="for several runs at the same time")
@@ -76,7 +79,8 @@ def main() -> int:
                 context = browser.new_context(
                     viewport={"width": width, "height": height}, color_scheme=theme, locale=args.language,
                 )
-                sign_in(context, base_url)
+                if args.user != "":
+                    sign_in(context, base_url, args.user or "")
                 for path in args.paths:
                     page = context.new_page()
                     found = []

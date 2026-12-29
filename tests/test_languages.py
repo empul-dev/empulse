@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from empulse import i18n
+from empulse.connections import ServerStatus
 from empulse.db import history as history_db
 from empulse.db.cached import cached
 from empulse.emby.client import describe_problem
@@ -17,6 +18,7 @@ from empulse.emby.server import UnknownServerError
 from empulse.formatting import derive_transcode_summary, format_date, format_date_short, format_hours, format_last_seen, format_month, format_size
 from empulse.models import SessionInfo
 from empulse.safe_write import ChangeError
+from empulse.update_checker import UpdateChecker
 from empulse.web.api import cached_response
 from tests.test_web import client  # noqa: F401
 
@@ -65,16 +67,6 @@ def test_templates_only_trust_their_own_texts():
     assert not found, f"_() does not escape a value, use | translate: {found}"
 
 
-# Pages that are still in English. Take one off the list when it is translated, and add none
-NOT_TRANSLATED_YET = {
-    "diaries.html", "diary.html", "review.html", "reviews.html", "settings.html", "partials/linked_users.html",
-    "partials/play_time_check.html", "partials/play_time_plays.html", "partials/play_time_repairs.html",
-    "partials/play_time_result.html", "partials/playback_import_check.html", "partials/playback_import_list.html",
-    "partials/playback_import_result.html", "partials/review_controls.html", "partials/review_options.html",
-    "partials/review_titles.html", "partials/servers.html", "partials/update_status.html",
-}
-
-
 def _fixed_texts(template: str) -> list[str]:
     """What a reader sees of a template, or hears, that is not in _(). Texts in its scripts are not found."""
     rest = re.sub(r"\{#.*?#\}|<(script|style|svg)\b.*?</\1>", "", template, flags=re.S)
@@ -85,12 +77,11 @@ def _fixed_texts(template: str) -> list[str]:
     return [text for text in words if re.search(r"[^\W\d_]{2}", text) and not text.startswith("/")]  # an address
 
 
-def test_translated_pages_have_no_fixed_texts():
+def test_templates_have_no_fixed_texts():
     templates = ROOT / "empulse/templates"
     found = {str(path.relative_to(templates)): _fixed_texts(path.read_text()) for path in templates.rglob("*.html")}
-    forgotten = {name: texts for name, texts in found.items() if texts and name not in NOT_TRANSLATED_YET}
+    forgotten = {name: texts for name, texts in found.items() if texts}
     assert not forgotten, f"put these into _(), see docs/translating.md: {forgotten}"
-    assert not (done := {name for name in NOT_TRANSLATED_YET if not found.get(name)}), f"take off NOT_TRANSLATED_YET: {done}"
 
 
 def test_scripts_in_templates_do_not_use_the_functions_of_the_static_ones():
@@ -237,6 +228,82 @@ async def test_why_data_was_not_deleted(client, monkeypatch):  # noqa: F811
     monkeypatch.setattr(client._transport.app.state, "removed_users", Refuses(), raising=False)
     answer = await client.delete("/api/users/ben", headers={**ORIGIN, "Accept-Language": "de"})
     assert (answer.status_code, answer.json()["error"]) == (409, "Es läuft noch ein Stream. Versuche es später noch einmal.")
+
+
+async def test_the_diary_of_someone_else(client):  # noqa: F811
+    await client._test_db.execute("INSERT INTO users (emby_user_id, username) VALUES ('ann', 'Ann <b>'), ('ben', NULL)")
+    await client._test_db.commit()
+    german = {"Accept-Language": "de"}
+    page = (await client.get("/users/ann/diary", headers=german)).text
+    assert "<title>Tagebuch von Ann &lt;b&gt; — Empulse</title>" in page
+    assert "<h1>Tagebuch <span>von Ann &lt;b&gt;</span></h1>" in page
+    assert "Tagebuch von Unbekannt" in (await client.get("/users/ben/diary", headers=german)).text
+    assert "<h1>Diary <span>of Ann &lt;b&gt;</span></h1>" in (await client.get("/users/ann/diary")).text
+
+
+async def test_why_a_database_is_not_restored(client, monkeypatch, tmp_path):  # noqa: F811
+    monkeypatch.setattr("empulse.web.api.settings.db_path", str(tmp_path / "empulse.db"))
+    answer = await client.post("/api/restore", files={"file": ("a.db", b"nothing")}, headers={**ORIGIN, "Accept-Language": "de"})
+    assert answer.json()["error"] == "Das ist keine gültige SQLite-Datenbank"
+
+
+async def test_why_the_check_for_updates_failed(client, monkeypatch):  # noqa: F811
+    checker = UpdateChecker("0.2.29")
+    monkeypatch.setattr(client._transport.app.state, "update_checker", checker, raising=False)
+    monkeypatch.setattr("empulse.web.api.settings.disable_update_check", False)
+    transport = httpx.MockTransport(lambda request: httpx.Response(403, request=request))
+    github = httpx.AsyncClient(transport=transport)
+    monkeypatch.setattr("empulse.update_checker.httpx.AsyncClient", lambda **_: github)
+    page = _text((await client.post("/api/update-check", headers={**ORIGIN, "Accept-Language": "de"})).text)
+    assert "Die Suche nach Updates ist fehlgeschlagen" in page and "GitHub hat mit Status 403 geantwortet." in page
+
+
+class _Service:
+    """A service of the settings that gives this answer, or raises this error, whatever it is asked."""
+
+    def __init__(self, answer):
+        self._answer = answer
+
+    def __getattr__(self, _):
+        async def answer(*_):
+            if isinstance(self._answer, Exception):
+                raise self._answer
+            return self._answer
+        return answer
+
+
+async def _ask_service(client, monkeypatch, name, answer, method, path):  # noqa: F811
+    monkeypatch.setattr(client._transport.app.state, name, _Service(answer), raising=False)
+    return _text((await client.request(method, path, headers={**ORIGIN, "Accept-Language": "de"})).text)
+
+
+@pytest.mark.parametrize("service, method, path", [
+    ("linked_users", "POST", "/api/linked-users"), ("linked_users", "DELETE", "/api/linked-users/ann"),
+    ("play_time_repair", "POST", "/api/play-time/repairs"), ("play_time_repair", "POST", "/api/play-time/repairs/1/undo"),
+    ("playback_import", "GET", "/api/playback-import/check"), ("playback_import", "POST", "/api/playback-import/imports"),
+    ("playback_import", "DELETE", "/api/playback-import/imports"),
+])
+async def test_why_a_change_in_the_settings_failed(client, monkeypatch, service, method, path):  # noqa: F811
+    monkeypatch.setattr("empulse.web.linked_users.database.get_db", lambda: client._test_db)
+    error = ChangeError(i18n.mark("Emby answered with status %(status)s.", status=503))
+    assert "Emby hat mit Status 503 geantwortet." in await _ask_service(client, monkeypatch, service, error, method, path)
+
+
+async def test_the_problem_of_a_server_in_the_settings(client, monkeypatch):  # noqa: F811
+    class Connections:
+        clients = [None]
+        names = {}
+        are_several = False
+
+        async def test(self, _):
+            pass
+
+        async def status(self):
+            return [ServerStatus("unreachable", "", "http://emby", "", i18n.mark("Emby answered with status %(status)s.", status=503), 0)]
+
+    monkeypatch.setattr(client._transport.app.state, "connections", Connections(), raising=False)
+    answer = await client.post("/api/servers/0/test", headers={**ORIGIN, "Accept-Language": "de"})
+    assert "Unbekannt http://emby – Nicht erreichbar Emby hat mit Status 503 geantwortet." in _text(answer.text)
 
 
 @pytest.mark.parametrize("library_type, search, expected", [

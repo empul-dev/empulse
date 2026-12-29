@@ -40,7 +40,7 @@
             var made = element("button", "diary-more", "+" + (positions.length - MOST_ON_PHONE));
             made.type = "button";
             made.tabIndex = -1;  // the arrow keys lead to all of them
-            made.setAttribute("aria-label", diaryParts.dateText(place.entries[positions[0]].day, "long") + ": " + (positions.length - MOST_ON_PHONE) + " more");
+            made.setAttribute("aria-label", diaryParts.dateText(place.entries[positions[0]].day, "long") + ": " + tn("%(num)s more", "%(num)s more", positions.length - MOST_ON_PHONE));
             made.addEventListener("click", function() {
                 place.moveTo(positions.find(isExtra), "jump");
                 openTimeline();

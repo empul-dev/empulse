@@ -5,7 +5,7 @@
     var ORDERS = {
         last: function() { return 0; },  // they are in this order already
         time: function(one, other) { return other.seconds - one.seconds; },
-        name: function(one, other) { return one.title.name.localeCompare(other.title.name, "en", { numeric: true }); }
+        name: function(one, other) { return one.title.name.localeCompare(other.title.name, document.documentElement.lang, { numeric: true }); }
     };
 
     // Kept for a reload. Browsers can refuse to store anything
@@ -99,7 +99,7 @@
                 if (!made.isConnected) wall.insertBefore(made, next);
                 next = made;
             });
-            list.querySelector("h2").textContent = diaryParts.countText(numbers.length, "title");
+            list.querySelector("h2").textContent = tn("%(num)s title", "%(num)s titles", numbers.length);
             list.querySelector(".diary-sums").textContent = place.entries.length ? diaryParts.sumsText(place.entries, place.titles) : "";
         }
 

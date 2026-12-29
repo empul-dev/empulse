@@ -589,7 +589,7 @@ class EmbyClient:
             timeout=60,
         )
         if r.status_code == 404:
-            raise PlaybackReportingError("Playback Reporting is not installed in Emby.")
+            raise PlaybackReportingError(mark("Playback Reporting is not installed in Emby."))
         r.raise_for_status()
         answer = PlaybackReportingAnswer.model_validate(r.json())
         # Errors come as HTML with a stack trace. Without any rows it can also say "Query executed".
@@ -599,7 +599,7 @@ class EmbyClient:
             reason = re.search(r"<pre>Error: ([^\r\n<]+)", answer.message)
             text = reason[1] if reason else re.sub(r"<[^>]*>", " ", answer.message.partition("<pre>")[0])
             text = " ".join(html.unescape(text).split())
-            raise PlaybackReportingError(f"Playback Reporting answered with an error: {text[:200]}")
+            raise PlaybackReportingError(mark("Playback Reporting answered with an error: %(error)s", error=text[:200]))
         return [dict(zip(answer.columns, row, strict=True)) for row in answer.results]
 
     async def get_random_poster_ids(self, limit: int) -> list[str]:

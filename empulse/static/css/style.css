@@ -550,9 +550,12 @@ input.days-input {
     margin-bottom: 0.4rem;
     padding-bottom: 0.3rem;
     border-bottom: 1px solid var(--border);
+    gap: 0.5rem;
 }
 
 .stat-card-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-family: var(--font-display);
     font-size: 0.75em;
     font-weight: 700;
@@ -4007,7 +4010,7 @@ img[loading="lazy"] {
 .review-batch td button { width: auto; margin: 0 8px 0 0; }
 .review-state { font-variant-numeric: tabular-nums; }
 .review-state:not(:empty) { margin-right: 8px; }
-.review-batch td .review-watch { margin: 0; }
+.review-batch td .review-watch { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .review-batch > .review-actions { position: sticky; top: 96px; }
 .review-actions p:empty { display: none; }
 /* Pico makes a dialog as large as the window and centres its content, which cuts off the top of tall content. */
@@ -4029,11 +4032,12 @@ img[loading="lazy"] {
     .review-hours { display: none; }
     .review-batch th, .review-batch td { padding-left: 8px; padding-right: 8px; }
     .review-batch .review-check { width: 36px; }
-    .review-batch .review-action { width: 84px; }
+    .review-batch .review-action { width: 92px; }
     .review-batch .review-result { width: 148px; }
     .review-batch > .review-actions { position: static; }
     .review-dialog .review-page { padding: 16px; }
     .review-batch td button { margin-right: 4px; padding-left: 12px; padding-right: 12px; }
+    .review-batch td .review-share, .review-batch td .review-save { margin-top: 3px; margin-bottom: 3px; }
     .review-page { grid-template-columns: minmax(0, 420px); gap: 24px; }
     .review-page canvas { width: 100%; height: auto; }
     /* leaves room for the buttons */

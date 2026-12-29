@@ -9,6 +9,7 @@ import sqlite3
 from collections.abc import Iterable
 
 from empulse.db.persons import SETTLE
+from empulse.i18n import mark
 from empulse.safe_write import ChangeError, SafeWriter
 
 logger = logging.getLogger("empulse.linked_users")
@@ -30,12 +31,12 @@ class LinkedUsers(SafeWriter):
 
 def _link(db: sqlite3.Connection, sessions: list[dict], user_ids: set[str]) -> str:
     if len(user_ids) < 2:
-        raise ChangeError("Select at least two users.")
+        raise ChangeError(mark("Select at least two users."))
     found = [db.execute("SELECT person_id FROM users WHERE emby_user_id = ?", [i]).fetchone() for i in user_ids]
     if None in found:
-        raise ChangeError("One of these users does not exist any more.")
+        raise ChangeError(mark("One of these users does not exist any more."))
     if any(row["person_id"] for row in found):
-        raise ChangeError("One of these users is linked already.")
+        raise ChangeError(mark("One of these users is linked already."))
     any_id = min(user_ids)  # only marks who belongs together, until the main user is chosen
     db.executemany("UPDATE users SET person_id = ? WHERE emby_user_id = ?", [(any_id, i) for i in user_ids])
     _settle(db)

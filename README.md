@@ -15,6 +15,7 @@ Empulse is a playback dashboard for [Emby](https://emby.media), similar to Tautu
 - [Several Emby servers](#several-emby-servers) in one dashboard
 - [Import of earlier plays](#import-earlier-plays) from the plugin Playback Reporting
 - Sign-in with the Emby account. Users who are not admins see only their own plays.
+- English and German, with formats for dates and times that each user can choose
 - A year in review for each user, as a short video
 
 ## Playback history
@@ -151,7 +152,7 @@ make test
 make lint
 ```
 
-[AGENTS.md](AGENTS.md) describes the architecture, [docs/releasing.md](docs/releasing.md) the releases.
+[AGENTS.md](AGENTS.md) describes the architecture, [docs/translating.md](docs/translating.md) how to add a language, [docs/releasing.md](docs/releasing.md) the releases.
 
 ## License
 
