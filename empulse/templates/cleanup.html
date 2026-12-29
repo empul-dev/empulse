@@ -5,7 +5,7 @@
 <select name="{{ name }}" class="filter-select" aria-label="{{ label }}"
         hx-get="/api/cleanup-table" hx-trigger="change">
     {% for value, text in options %}
-    <option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ text | translate }}</option>
+    <option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ text }}</option>
     {% endfor %}
 </select>
 {% endmacro %}

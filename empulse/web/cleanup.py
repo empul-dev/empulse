@@ -102,7 +102,7 @@ async def _load_titles(
     titles = combine(storage, await cleanup_db.get_movie_keys(db), plays)
     if library_id:
         in_library = {str(item["Id"]) for item in listing.result()} if owner and not listing.exception() else set()
-        titles = [t for t in titles if any(stored.item_id in in_library for _, stored in t.stored)]
+        titles = [title for title in titles if any(stored.item_id in in_library for _, stored in title.stored)]
     return Loaded(titles, clients, problems)
 
 
@@ -134,7 +134,8 @@ async def cleanup_page(
         "active": "cleanup",
         "libraries": by_server(request, [lib for lib in libraries if lib["library_type"] not in NO_LIBRARIES_OF]),
         "library_id": library_id, "search": search,
-        "unused_for": UNUSED_FOR, "plays": PLAYS, "page_sizes": PAGE_SIZES,
+        "unused_for": {months: t(text) for months, text in UNUSED_FOR.items()},
+        "plays": {plays: t(text) for plays, text in PLAYS.items()}, "page_sizes": PAGE_SIZES,
     })
 
 
@@ -153,8 +154,8 @@ async def cleanup_table(
     cutoff = months_ago(unused_for, display_tz(request))
     wanted = search.strip().casefold()
     found = [
-        t for t in titles
-        if kind in ("", t.kind) and wanted in t.name.casefold() and _matches(t, plays, cutoff)
+        title for title in titles
+        if kind in ("", title.kind) and wanted in title.name.casefold() and _matches(title, plays, cutoff)
     ]
     total = Size()
     for title in found:

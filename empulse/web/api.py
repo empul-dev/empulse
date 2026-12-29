@@ -25,7 +25,7 @@ from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyImageError
 from empulse.formatting import LIBRARY_LABELS, type_label
-from empulse.i18n import language, t
+from empulse.i18n import language, message_of, t
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -1123,7 +1123,7 @@ async def delete_removed_user(request: Request, user_id: str):
     try:
         await removed_users.delete(user_id)
     except ChangeError as error:
-        return JSONResponse({"error": t(str(error))}, status_code=409)
+        return JSONResponse({"error": t(message_of(error))}, status_code=409)
     return JSONResponse({"status": "deleted"})
 
 

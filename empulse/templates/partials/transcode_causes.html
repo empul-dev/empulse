@@ -38,8 +38,8 @@
 {% endfor %}
 {% if found.other_plays %}
 <p class="cause-others">
-    {% if found.causes %}{{ ngettext("%(num)s more play with other causes", "%(num)s more plays with other causes", found.other_plays) }}
-    {% else %}{{ ngettext("%(num)s play, no cause with %(min)s or more", "%(num)s plays, no cause with %(min)s or more", found.other_plays, min=min_plays) }}{% endif %}
+    {% if found.causes %}{{ ngettext("%(num)s more play with other causes", "%(num)s more plays with other causes", found.other_plays, num=found.other_plays | number) }}
+    {% else %}{{ ngettext("%(num)s play, no cause with %(min)s or more", "%(num)s plays, no cause with %(min)s or more", found.other_plays, num=found.other_plays | number, min=min_plays) }}{% endif %}
 </p>
 {% endif %}
 {% endif %}

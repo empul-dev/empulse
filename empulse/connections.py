@@ -20,7 +20,7 @@ from empulse.db import libraries as libraries_db, servers as servers_db, users a
 from empulse.emby import client as emby_client
 from empulse.emby.client import EmbyClient
 from empulse.emby.server import DuplicateServerError, EmbyServer, KnownServer, ServerUsers, UnknownServerError
-from empulse.i18n import Message, mark
+from empulse.i18n import Message, mark, message_of
 from empulse.safe_write import ChangeError
 
 logger = logging.getLogger("empulse.connections")
@@ -153,8 +153,10 @@ class Connections:
                     give_prefix=self._give_prefix,
                 )
             except ChangeError as error:
+                reason = message_of(error)
                 message = mark(
-                    "Its earlier plays could not be taken over, so it is not connected. %(reason)s", reason=Message(str(error)))
+                    "Its earlier plays could not be taken over, so it is not connected. %(reason)s",
+                    reason=reason if isinstance(reason, Message) else Message(reason))
                 self._takeover_failed[position] = time.monotonic() + TAKEOVER_RETRY_SECONDS, message
                 raise UnknownServerError(message) from error
             self._recognised[position] = emby_id, known

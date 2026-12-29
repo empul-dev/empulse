@@ -22,7 +22,7 @@ msgstr "%(conversions)s und weitere"
 #: empulse/models.py empulse/templates/item.html
 #, python-format
 msgid "%(count)s mins"
-msgstr "%(count)s Min."
+msgstr "%(count)s min"
 
 #: empulse/templates/cleanup.html empulse/templates/unwatched.html
 #, python-format
@@ -33,11 +33,6 @@ msgstr "%(count)s pro Seite"
 #, python-format
 msgid "%(count)s-bit"
 msgstr "%(count)s Bit"
-
-#: empulse/formatting.py empulse/templates/item.html
-#, python-format
-msgid "%(count)sch"
-msgstr "%(count)s Kanäle"
 
 #: empulse/templates/dashboard.html empulse/templates/graphs.html empulse/templates/transcoding.html
 #, python-format
@@ -145,6 +140,13 @@ msgid "%(num)s user"
 msgid_plural "%(num)s users"
 msgstr[0] "%(num)s Benutzer"
 msgstr[1] "%(num)s Benutzer"
+
+#: empulse/formatting.py empulse/templates/item.html
+#, python-format
+msgid "%(num)sch"
+msgid_plural "%(num)sch"
+msgstr[0] "%(num)s Kanal"
+msgstr[1] "%(num)s Kanäle"
 
 #: empulse/models.py
 #, python-format
@@ -483,7 +485,7 @@ msgstr "Bewertung der Kritiker"
 
 #: empulse/templates/graphs.html
 msgid "Daily Play Activity"
-msgstr "Wiedergaben pro Tag nach Typ"
+msgstr "Aktivität pro Tag nach Typ"
 
 #: empulse/templates/library.html empulse/templates/user.html
 msgid "Daily Play Duration"
@@ -578,8 +580,10 @@ msgstr "Nicht mehr anzeigen"
 
 #: empulse/formatting.py
 #, python-format
-msgid "Downmix %(source)s → %(target)sch"
-msgstr "Downmix %(source)s → %(target)s Kanäle"
+msgid "Downmix %(source)s → %(num)sch"
+msgid_plural "Downmix %(source)s → %(num)sch"
+msgstr[0] "Downmix %(source)s → %(num)s Kanal"
+msgstr[1] "Downmix %(source)s → %(num)s Kanäle"
 
 #: empulse/formatting.py
 #, python-format
@@ -916,9 +920,14 @@ msgstr "Wird geladen …"
 msgid "Local vs Remote"
 msgstr "Lokal und extern"
 
-#: empulse/templates/login.html empulse/templates/users.html
+#: empulse/templates/login.html
 msgid "Login"
 msgstr "Anmelden"
+
+#: empulse/templates/users.html
+msgctxt "column of the users"
+msgid "Login"
+msgstr "Anmeldung"
 
 #: empulse/templates/base.html
 msgid "Menu"
@@ -1006,7 +1015,7 @@ msgstr "Musik"
 msgid "MusicAlbum"
 msgstr "Album"
 
-#: empulse/formatting.py
+#: empulse/formatting.py empulse/static/js/app.js
 msgid "MusicVideo"
 msgstr "Musikvideo"
 
@@ -1854,7 +1863,7 @@ msgstr "Wiedergabezeit"
 
 #: empulse/templates/graphs.html
 msgid "Watch Time Heatmap"
-msgstr "Wiedergaben nach Tag und Stunde"
+msgstr "Aktivität nach Tag und Stunde"
 
 #: empulse/templates/partials/history_detail.html
 msgid "Watched"
@@ -1973,7 +1982,7 @@ msgstr "Live-TV"
 #: empulse/templates/item.html
 msgctxt "after a number"
 msgid "mins"
-msgstr "Min."
+msgstr "min"
 
 #: empulse/formatting.py
 msgid "movies"

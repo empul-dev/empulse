@@ -70,6 +70,11 @@ def mark(text: str, **values) -> str:
     return Message(text, **values) if values else text
 
 
+def message_of(error: Exception) -> str:
+    """What the error says, for t(). str() would lose the values of a marked text."""
+    return error.args[0] if error.args else ""
+
+
 def t(text: str, **values) -> str:
     """The text in the language of the request, with *values* for ``%(name)s``."""
     if isinstance(text, Message):

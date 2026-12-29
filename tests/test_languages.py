@@ -14,7 +14,7 @@ from empulse.db import history as history_db
 from empulse.db.cached import cached
 from empulse.emby.client import describe_problem
 from empulse.emby.server import UnknownServerError
-from empulse.formatting import format_date, format_date_short, format_hours, format_last_seen, format_month, format_size
+from empulse.formatting import derive_transcode_summary, format_date, format_date_short, format_hours, format_last_seen, format_month, format_size
 from empulse.models import SessionInfo
 from empulse.safe_write import ChangeError
 from empulse.web.api import cached_response
@@ -209,7 +209,7 @@ async def test_the_history_and_its_details(client):  # noqa: F811
     table = _text((await client.get("/api/history-table", headers=german)).text)
     assert "Datum" in table and "Unbekannt" in table and "2 h 5 min" in table
     details = _text((await client.get("/api/history-detail/1", headers=german)).text)
-    for text in ("87,5%", "Pausiert 5 Min.", "Video-Codec nicht unterstützt", "Video: HEVC → H264, Verkleinert 2160p → 1080p",
+    for text in ("87,5%", "Pausiert 5 min", "Video-Codec nicht unterstützt", "Video: HEVC → H264, Verkleinert 2160p → 1080p",
                  "Audio: DTS → AAC, Downmix 6 → 2 Kanäle", "59,9 fps", "10 Bit → Unbekannt", "44,1 kHz", "Video Transkodierung"):
         assert text in details, text
     assert "nicht gefunden" in (await client.get("/api/history-detail/99", headers=german)).text
@@ -266,6 +266,16 @@ async def test_nothing_unwatched(client, monkeypatch, library_type, search, expe
         await client._test_db.commit()
     answer = await client.get(f"/api/unwatched-table?library_id={library}&search={search}", headers={"Accept-Language": "de"})
     assert expected in _text(answer.text)
+
+
+def test_channels_in_german(german):
+    stream = {"audio": {"codec": "AAC", "channels": 2}, "transcode": {"audio_codec": "AAC", "audio_channels": 1}}
+    assert [part["text"] for part in derive_transcode_summary(stream)][-1] == "Audio: Downmix 2 → 1 Kanal"
+
+
+def test_a_refused_deletion_keeps_its_values(german):
+    error = ChangeError(i18n.mark("Emby answered with status %(status)s.", status=503))
+    assert i18n.t(i18n.message_of(error)) == "Emby hat mit Status 503 geantwortet."
 
 
 def test_a_problem_that_is_kept_can_be_shown_in_every_language(german):

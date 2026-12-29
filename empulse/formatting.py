@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from babel.dates import format_date as babel_date, format_skeleton
 
-from empulse.i18n import language, mark, number, t
+from empulse.i18n import language, mark, number, t, tn
 
 
 # ── Defaults ────────────────────────────────────────────────────────────────
@@ -40,7 +40,7 @@ FORMAT_EXAMPLES = {
 # The item types that have a library page
 LIBRARY_LABELS = {"Movie": mark("Movies"), "Episode": mark("TV Shows"), "Audio": mark("Music")}
 # The charts have the same names in TYPE_LABELS of app.js
-TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": mark("Live TV")}
+TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": mark("Live TV"), "MusicVideo": mark("MusicVideo")}
 # What Emby calls a new title, which is shown as it is in English
 _ITEM_TYPES = (
     mark("Movie"), mark("Series"), mark("Episode"), mark("Audio"), mark("MusicAlbum"), mark("MusicVideo"), mark("TvChannel"),
@@ -326,7 +326,7 @@ def derive_transcode_summary(info: dict) -> list[dict]:
                 changes.append(f"{sc} → {dc}")
             sch, dch = audio.get("channels"), tc.get("audio_channels")
             if sch and dch and dch != sch:
-                changes.append(t("Downmix %(source)s → %(target)sch", source=sch, target=dch))
+                changes.append(tn("Downmix %(source)s → %(num)sch", "Downmix %(source)s → %(num)sch", dch, source=sch))
             sb, db = audio.get("bitrate"), tc.get("audio_bitrate")
             if sb and db and db < sb:
                 changes.append(t("Bitrate %(source)s → %(target)s kbps", source=sb // 1000, target=db // 1000))
@@ -369,7 +369,7 @@ def _resolution(width: int | None, height: int | None) -> str:
 def _channels(count: int | None) -> str:
     if not count:
         return ""
-    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count) or t("%(count)sch", count=count)
+    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count) or tn("%(num)sch", "%(num)sch", count)
 
 
 def _bitrate(bits_per_second: int | None) -> str:

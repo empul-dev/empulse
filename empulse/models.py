@@ -7,7 +7,7 @@ from urllib.parse import quote
 from pydantic import BaseModel
 
 from empulse.formatting import describe_stream, format_duration
-from empulse.i18n import t
+from empulse.i18n import number, t
 from empulse.stream_kind import stream_kind
 
 
@@ -341,7 +341,7 @@ class PersonInfo(BaseModel):
         h, m = divmod(m, 60)
         d, h = divmod(h, 24)
         if d:
-            return t("%(days)sd %(hours)sh", days=d, hours=h)
+            return t("%(days)sd %(hours)sh", days=number(d), hours=h)
         return t("%(hours)sh %(minutes)sm", hours=h, minutes=m)
 
 

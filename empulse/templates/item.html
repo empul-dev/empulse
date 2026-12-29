@@ -26,7 +26,7 @@
                 <span class="badge">{{ video_stream.get('Height') }}p</span>
                 {% endif %}
                 {% if audio_stream.get('Channels') %}
-                <span class="badge">{% if audio_stream.get('Channels') >= 6 %}{{ audio_stream.get('Channels') - 1 }}.1{% elif audio_stream.get('Channels') == 2 %}{{ _("Stereo") }}{% else %}{{ _("%(count)sch", count=audio_stream.get('Channels')) }}{% endif %}</span>
+                <span class="badge">{% if audio_stream.get('Channels') >= 6 %}{{ audio_stream.get('Channels') - 1 }}.1{% elif audio_stream.get('Channels') == 2 %}{{ _("Stereo") }}{% else %}{{ ngettext("%(num)sch", "%(num)sch", audio_stream.get('Channels')) }}{% endif %}</span>
                 {% endif %}
             </div>
             {% endif %}

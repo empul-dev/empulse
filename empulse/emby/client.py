@@ -17,7 +17,7 @@ from empulse.emby.models import (
     EmbyStoredItem, EmbyUsedItem, PlaybackReportingAnswer, PlaybackReportingRow,
 )
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
-from empulse.i18n import mark
+from empulse.i18n import mark, message_of
 
 logger = logging.getLogger("empulse.emby")
 
@@ -54,7 +54,7 @@ def require_new_items(seen: set[str], ids: Iterable[str]) -> None:
 def describe_problem(error: Exception) -> str:
     """Why a request failed. Safe to show to admins. In English, so translate it with t()."""
     if isinstance(error, UnknownServerError):
-        return error.args[0] if error.args else ""  # str() would lose what t() needs
+        return message_of(error)
     if isinstance(error, IncompleteAnswerError):
         return mark("Emby sent an incomplete answer.")
     if isinstance(error, httpx.HTTPStatusError):
