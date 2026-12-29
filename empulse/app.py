@@ -89,6 +89,7 @@ templates.env.add_extension("jinja2.ext.i18n")
 templates.env.install_gettext_callables(i18n.t, i18n.ngettext, newstyle=True, pgettext=i18n.pgettext)
 # For values: _() is only for texts in the template, because it trusts them as HTML
 templates.env.filters["translate"] = i18n.t
+templates.env.filters["number"] = i18n.number
 templates.env.globals["language"] = i18n.language
 templates.env.globals["languages"] = i18n.LANGUAGES
 templates.env.globals["script_texts"] = i18n.script_texts

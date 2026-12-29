@@ -15,12 +15,12 @@ A request gets the language chosen in the user menu (cookie `empulse_language`),
 | Constant | `mark("Direct Play")`, translated when it is shown: `t(value)`, or `{{ value \| translate }}` in a template |
 | Same word, different meaning | `{{ pgettext("before a number of days", "Last") }}` |
 
-- Translate whole sentences with placeholders. Do not put them together from parts or add an "s": the order and the plural differ in other languages.
+- Translate whole sentences with placeholders. Do not put them together from parts or add an "s": the order and the plural differ in other languages. The only exception is a sentence around an input field, such as "Last [30] days".
 - `_()` in a template trusts its text as HTML, so it only takes a text written there. A value goes through `| translate`.
 - In a template, a percent sign inside `_()` is written `%%`.
 - Texts of the log, and names from Emby, stay as they are.
 - `@cached` remembers results for every language, so texts inside it stay English. Translate after it.
-- Numbers go through `number()`, dates through `formatting.py`. The date format is a setting for everyone and does not depend on the language.
+- Numbers go through `number()`, or `| number` in a template, dates through `formatting.py`. The date format is a setting for everyone and does not depend on the language.
 
 After a change, run `make translations`. It adds new texts to the files and removes unused ones. Then fill in the empty `msgstr`. `tests/test_languages.py` fails while one is missing, or if a template has a text outside `_()`. Pages that are still in English are listed there in `NOT_TRANSLATED_YET`. Texts in the scripts of a template and in Python are not checked, so look at the page with `look.py --language de`.
 
@@ -28,7 +28,7 @@ After a change, run `make translations`. It adds new texts to the files and remo
 
 1. Add it to `LANGUAGES` in `empulse/i18n.py`, with its own name: `"fr": "Français"`.
 2. `make translations` creates the file. Translate it.
-3. `look.py / /graphs --language fr` takes pictures of the pages.
+3. `look.py / /graphs --language fr` takes pictures of the pages. It reports what is cut off, except for texts shortened with "…", placeholders, dropdowns and texts in charts: look at those yourself.
 
 ## Words in German
 

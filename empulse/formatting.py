@@ -11,7 +11,7 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from babel.dates import format_date as babel_date
+from babel.dates import format_date as babel_date, format_skeleton
 
 from empulse.i18n import language, mark, number, t
 
@@ -137,11 +137,11 @@ def format_datetime(iso_str: str, settings: dict) -> str:
 
 
 def format_last_seen(iso_str: str, settings: dict) -> str:
-    """Friendly last-seen: ``Feb 28, 2026 14:30``."""
+    """Friendly last-seen: ``Feb 28, 2026 14:30``, or ``28. Feb. 2026 14:30`` in German."""
     if not iso_str:
         return t("Never")
     dt = _to_dt(iso_str, settings)
-    return f"{babel_date(dt, 'medium', language())} {format_time(iso_str, settings)}"
+    return f"{format_skeleton('yMMMd', dt, locale=language())} {format_time(iso_str, settings)}"
 
 
 # ── Day-of-week helpers ─────────────────────────────────────────────────────

@@ -8,7 +8,7 @@
         <div class="user-stat-row">
             <div class="stat-item">
                 <span class="stat-label">{{ _("Plays") }}</span>
-                <span class="stat-value">{{ found.plays | length }}</span>
+                <span class="stat-value">{{ found.plays | length | number }}</span>
             </div>
             <div class="stat-item">
                 <span class="stat-label">{{ _("Watch Time") }}</span>
@@ -16,7 +16,7 @@
             </div>
             <div class="stat-item">
                 <span class="stat-label">{{ _("Users") }}</span>
-                <span class="stat-value">{{ found.users | length }}</span>
+                <span class="stat-value">{{ found.users | length | number }}</span>
             </div>
         </div>
         <a class="settings-btn settings-btn-primary" href="/settings?import=review#playback-import">{{ _("Review import") }}</a>

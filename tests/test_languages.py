@@ -9,6 +9,7 @@ import pytest
 from empulse import i18n
 from empulse.db.cached import cached
 from empulse.formatting import format_date, format_date_short, format_hours, format_last_seen, format_month, format_size
+from empulse.models import SessionInfo
 from empulse.web.api import cached_response
 from empulse.web.language import LANGUAGE_COOKIE, preferred_language
 from tests.test_web import client  # noqa: F401
@@ -153,6 +154,26 @@ async def test_a_remembered_query_has_no_language(db, german):
     assert i18n.language() == "de"
 
 
+async def test_a_stream_that_cannot_be_stopped_says_so_in_the_language(client, monkeypatch):  # noqa: F811
+    class Tracker:
+        def get_all_sessions(self):
+            return [{"session_key": "a", "emby_session_id": "b"}]
+
+    class Refuses:
+        async def stop_session(self, _):
+            return False
+
+    monkeypatch.setattr(client._transport.app.state, "state_tracker", Tracker(), raising=False)
+    for emby, text in ((None, "Emby ist gerade nicht erreichbar."), (Refuses(), "Emby hat den Stream nicht beendet")):
+        monkeypatch.setattr("empulse.web.api.client_for_server", lambda *_, emby=emby: emby)
+        answer = await client.post("/api/sessions/a/stop", headers={**ORIGIN, "Accept-Language": "de"})
+        assert answer.json()["error"].startswith(text)
+
+
+def test_a_stream_without_a_name(german):
+    assert SessionInfo(session_key="a").display_title == "Unbekannt"
+
+
 async def test_error_pages_are_in_the_language_of_the_browser(client, monkeypatch):  # noqa: F811
     german = {"Accept-Language": "de"}
     assert "Seite nicht gefunden" in (await client.get("/nothing-here", headers=german)).text
@@ -170,7 +191,7 @@ def test_numbers_and_dates(german):
     settings = {"timezone": "UTC", "date_format": "DD.MM.YYYY", "time_format": "24h"}
     day = "2026-05-08T14:30:00"
     assert [format_date(day, settings), format_date_short(day, settings)] == ["08.05.2026", "08.05."]
-    assert [format_month(day, settings), format_last_seen(day, settings)] == ["Mai 2026", "08.05.2026 14:30"]
+    assert [format_month(day, settings), format_last_seen(day, settings)] == ["Mai 2026", "8. Mai 2026 14:30"]
     assert [format_hours(9000), format_hours(7200), format_hours(3600 * 1234), format_size(3_200_000_000_000)] == ["2,5 h", "2 h", "1.234 h", "3,2 TB"]
     assert i18n.tn("Added %(num)s day ago", "Added %(num)s days ago", 2) == "Vor 2 Tagen hinzugefügt"
     assert i18n.t("") == ""

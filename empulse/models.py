@@ -7,6 +7,7 @@ from urllib.parse import quote
 from pydantic import BaseModel
 
 from empulse.formatting import describe_stream
+from empulse.i18n import t
 from empulse.stream_kind import stream_kind
 
 
@@ -78,7 +79,7 @@ class SessionInfo(BaseModel):
             return f"{self.series_name} - S{self.season_number:02d}E{self.episode_number:02d} - {self.item_name}"
         if self.item_name and self.year:
             return f"{self.item_name} ({self.year})"
-        return self.item_name or "Unknown"
+        return self.item_name or t("Unknown")
 
 
 class HistoryRecord(BaseModel):
@@ -143,7 +144,7 @@ class HistoryRecord(BaseModel):
             return f"{self.series_name} - S{self.season_number:02d}E{self.episode_number:02d} - {self.item_name}"
         if self.item_name and self.year:
             return f"{self.item_name} ({self.year})"
-        return self.item_name or "Unknown"
+        return self.item_name or t("Unknown")
 
     @property
     def title_short(self) -> str:
@@ -158,7 +159,7 @@ class HistoryRecord(BaseModel):
             return self.series_name
         if self.item_name and self.year:
             return f"{self.item_name} ({self.year})"
-        return self.item_name or "Unknown"
+        return self.item_name or t("Unknown")
 
     @property
     def type_icon(self) -> str:

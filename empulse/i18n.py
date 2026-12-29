@@ -69,6 +69,7 @@ def tn(one: str, many: str, count: int, **values) -> str:
     return _translations(language()).ngettext(one, many, count) % {"num": count, **values}
 
 
+# The next two are for the templates: Jinja fills in the values
 def pgettext(context: str, text: str) -> str:
     return _translations(language()).pgettext(context, text)
 

@@ -85,7 +85,7 @@
             var compact=innerWidth<=1255;  // a phone also resizes while scrolling, so it does not measure
             if(!compact){
                 nav.classList.remove('nav-compact');
-                compact=menu.getBoundingClientRect().right>innerWidth;
+                compact=menu.getBoundingClientRect().right>document.documentElement.clientWidth;  // without the scrollbar
             }
             nav.classList.toggle('nav-compact',compact);
         }

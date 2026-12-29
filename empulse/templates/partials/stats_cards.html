@@ -3,7 +3,7 @@
 {% macro rw_poster(item) %}{% if item.item_type == 'Episode' and item.series_id %}{{ item.series_id }}{% else %}{{ item.item_id }}{% endif %}{% endmacro %}
 {% macro image(id) %}{% set id = id | trim %}{% if may_see(id) %}/api/img/{{ id }}{% endif %}{% endmacro %}
 {% macro metric_label() %}{{ pgettext('heading of a column', 'plays') if metric == 'plays' else pgettext('heading of a column', 'duration') }}{% endmacro %}
-{% macro metric_value(row) %}{{ row.plays if metric == 'plays' else duration(row.total_duration) }}{% endmacro %}
+{% macro metric_value(row) %}{{ row.plays | number if metric == 'plays' else duration(row.total_duration) }}{% endmacro %}
 
 <div class="stats-grid">
 
@@ -50,7 +50,7 @@
                 {% for m in most_popular_movies %}
                 <li data-img="{{ image(m.item_id) }}" data-title="{{ (m.item_name or '?')[:2] }}"{% if may_see(m.item_id) %} data-href="/item/{{ m.item_id }}"{% endif %}>
                     <span class="stat-list-name">{{ m.item_name }}</span>
-                    <span class="stat-list-value">{{ m.users }}</span>
+                    <span class="stat-list-value">{{ m.users | number }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_popular_movies %}<li class="stat-empty">{{ _("No data yet") }}</li>{% endif %}
@@ -102,7 +102,7 @@
                 {% for s in most_popular_shows %}
                 <li data-img="{{ image(s.poster_id) }}" data-title="{{ (s.series_name or '?')[:2] }}"{% if may_see(s.poster_id) %} data-href="/item/{{ s.poster_id }}?type=series&name={{ s.series_name | urlencode }}"{% endif %}>
                     <span class="stat-list-name">{{ s.series_name }}</span>
-                    <span class="stat-list-value">{{ s.users }}</span>
+                    <span class="stat-list-value">{{ s.users | number }}</span>
                 </li>
                 {% endfor %}
                 {% if not most_popular_shows %}<li class="stat-empty">{{ _("No data yet") }}</li>{% endif %}

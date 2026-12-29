@@ -57,6 +57,10 @@ msgstr[1] "Vor %(num)s Minuten hinzugefügt"
 msgid "Added just now"
 msgstr "Gerade hinzugefügt"
 
+#: empulse/web/api.py
+msgid "Admin access required"
+msgstr "Das dürfen nur Admins"
+
 #: empulse/templates/dashboard.html
 msgid "All"
 msgstr "Alle"
@@ -149,7 +153,11 @@ msgstr "Nicht mehr anzeigen"
 msgid "Emby activity monitoring"
 msgstr "Aktivitäten auf Emby im Blick"
 
-#: empulse/web/router.py
+#: empulse/web/api.py
+msgid "Emby did not stop the stream"
+msgstr "Emby hat den Stream nicht beendet"
+
+#: empulse/web/api.py empulse/web/router.py
 msgid "Emby is unavailable right now. Try again later."
 msgstr "Emby ist gerade nicht erreichbar. Versuche es später noch einmal."
 
@@ -487,7 +495,7 @@ msgstr "Transkodierung"
 msgid "Transcoding"
 msgstr "Transkodierung"
 
-#: empulse/templates/partials/now_playing.html empulse/templates/partials/recently_added.html
+#: empulse/models.py empulse/templates/partials/now_playing.html empulse/templates/partials/recently_added.html
 #: empulse/templates/partials/stats_cards.html empulse/web/api.py
 msgid "Unknown"
 msgstr "Unbekannt"

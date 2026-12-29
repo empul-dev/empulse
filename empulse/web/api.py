@@ -140,7 +140,7 @@ async def stop_session(session_key: str, request: Request):
     """Stop an active Emby playback session. Admin only."""
     user = getattr(request.state, "user", None)
     if not user or user.role != "admin":
-        return JSONResponse({"error": "Admin access required"}, status_code=403)
+        return JSONResponse({"error": t("Admin access required")}, status_code=403)
 
     state_tracker = getattr(request.app.state, "state_tracker", None)
     if not state_tracker:
@@ -162,13 +162,13 @@ async def stop_session(session_key: str, request: Request):
 
     emby_client = client_for_server(request, target.get("server_id"))
     if not emby_client:
-        return JSONResponse({"error": "Emby client unavailable"}, status_code=503)
+        return JSONResponse({"error": t("Emby is unavailable right now. Try again later.")}, status_code=503)
 
     success = await emby_client.stop_session(emby_session_id)
     if success:
         return JSONResponse({"ok": True, "message": "Stop command sent"})
     return JSONResponse(
-        {"error": "Failed to stop session via Emby API"}, status_code=502
+        {"error": t("Emby did not stop the stream")}, status_code=502
     )
 
 
