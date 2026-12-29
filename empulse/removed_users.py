@@ -10,6 +10,7 @@ import httpx
 from empulse.database import get_db
 from empulse.db import history as history_db, users as users_db
 from empulse.emby.client import EmbyClient
+from empulse.i18n import mark
 from empulse.linked_users import leave_person
 from empulse.safe_write import UnsavedSessions, ChangeError, SafeWriter
 
@@ -42,10 +43,10 @@ class RemovedUsers(SafeWriter):
         if self._client_of:
             user = await users_db.get_user(get_db(), user_id)
             if user and not user["server_id"]:
-                raise ChangeError("The server of this user is not known. Nothing was deleted.")
+                raise ChangeError(mark("The server of this user is not known. Nothing was deleted."))
             client = self._client_of(user["server_id"]) if user else None
             if not client:
-                raise ChangeError("This user's server is not connected. Nothing was deleted.")
+                raise ChangeError(mark("This user's server is not connected. Nothing was deleted."))
         try:
             emby_users = await client.get_users()
         except (httpx.HTTPError, ValueError) as error:
@@ -55,14 +56,14 @@ class RemovedUsers(SafeWriter):
             get_db(), emby_users, pinned_server=client.server_id if self._client_of else None,
             may_be_copy=bool(self._client_of) and client.may_be_copy(),
         ):
-            raise ChangeError("Emby could not be reached, so nothing was deleted.")
+            raise ChangeError(mark("Emby could not be reached, so nothing was deleted."))
 
 
 def _check_deletable(user: dict | sqlite3.Row | None, user_id: str, sessions: list[dict]) -> None:
     if user is None or user["presence"] != "removed":
-        raise ChangeError("This user still exists in Emby or cannot be checked. Nothing was deleted.")
+        raise ChangeError(mark("This user still exists in Emby or cannot be checked. Nothing was deleted."))
     if any(s.get("user_id") == user_id for s in sessions):
-        raise ChangeError("Still streaming. Try again later.")
+        raise ChangeError(mark("Still streaming. Try again later."))
 
 
 def _delete(db: sqlite3.Connection, sessions: list[dict], user_id: str) -> int:

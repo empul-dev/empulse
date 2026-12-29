@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -6,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from jinja2 import FileSystemLoader, Template, select_autoescape
 from pathlib import Path
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
@@ -18,12 +20,19 @@ from empulse.backups import database_lock, run_io
 from empulse.restore import apply_pending_restore
 from empulse.version import get_version
 from empulse.web.servers import SERVER_COOKIE, shown_server_names
+from empulse.web.display import LanguageMiddleware, display_of
 from empulse.play_scope import EVERYONE
+from empulse import i18n
 from empulse.stream_kind import STREAM_KINDS
+from empulse.translated_templates import TranslatedEnvironment
 from empulse.formatting import (
+    FORMAT_EXAMPLES,
+    FORMATS,
     format_date,
+    format_day,
     format_time,
     format_datetime,
+    format_duration,
     format_date_short,
     format_last_seen,
     format_month,
@@ -50,6 +59,14 @@ def asset_url(path: str) -> str:
     return f"/static/{path}?v={VERSION}-{changed}"
 
 
+def texts_url() -> str | None:
+    """The texts of the static scripts in the language of the request, if they need any. Like asset_url, it changes with them."""
+    name = i18n.language()
+    if name == i18n.DEFAULT_LANGUAGE:
+        return None
+    return f"/static/texts-{name}.js?v={hashlib.sha256(i18n.script_texts(name).encode()).hexdigest()[:12]}"
+
+
 class EmpulseTemplates(Jinja2Templates):
     """Auto-inject current_user, CSP nonce, and display settings into all template contexts."""
 
@@ -73,27 +90,42 @@ class EmpulseTemplates(Jinja2Templates):
                 context["update_available"] = bool(
                     checker and checker.info.update_available
                 )
-            if "display" not in context:
-                from empulse.formatting import DEFAULT_DISPLAY
-
-                context["display"] = getattr(
-                    request.app.state, "display_settings", DEFAULT_DISPLAY
-                )
+            context["display"] = display_of(request)
         return super().TemplateResponse(request, name, context, **kwargs)
 
+    def get_template(self, name: str) -> Template:
+        return self.env.for_language(i18n.language()).get_template(name)
 
-templates = EmpulseTemplates(directory=str(BASE_DIR / "templates"))
+
+templates = EmpulseTemplates(env=TranslatedEnvironment(
+    loader=FileSystemLoader(BASE_DIR / "templates"), autoescape=select_autoescape(),
+))
+
+
+templates.env.add_extension("jinja2.ext.i18n")
+templates.env.install_gettext_callables(i18n.t, i18n.ngettext, newstyle=True, pgettext=i18n.pgettext)
+# For values: _() is only for texts in the template, because it trusts them as HTML
+templates.env.filters["translate"] = i18n.t
+templates.env.filters["number"] = i18n.number
+templates.env.filters["exact_number"] = i18n.exact_number
+templates.env.globals["language"] = i18n.language
+templates.env.globals["languages"] = i18n.LANGUAGES
+templates.env.globals["formats"] = FORMATS
+templates.env.globals["format_examples"] = FORMAT_EXAMPLES
+templates.env.globals["texts_url"] = texts_url
 templates.env.globals["version"] = VERSION
 templates.env.globals["asset_url"] = asset_url
 templates.env.globals["server_cookie"] = SERVER_COOKIE
 templates.env.globals["stream_kinds"] = STREAM_KINDS
 
 templates.env.filters["fmt_date"] = format_date
+templates.env.filters["fmt_day"] = format_day
 templates.env.filters["fmt_time"] = format_time
 templates.env.filters["fmt_datetime"] = format_datetime
 templates.env.filters["fmt_month"] = format_month
 templates.env.filters["fmt_size"] = format_size
 templates.env.filters["fmt_hours"] = format_hours
+templates.env.filters["fmt_duration"] = format_duration
 templates.env.filters["fmt_date_short"] = format_date_short
 templates.env.filters["fmt_last_seen"] = format_last_seen
 templates.env.filters["fmt_transcode_reason"] = format_transcode_reason
@@ -306,6 +338,9 @@ def create_app() -> FastAPI:
 
     app.state.emby_server = EmbyServer(settings.emby_url, settings.emby_api_key)
     app.state.media_cache = MediaCache.beside_database(settings.db_path, app.state.emby_server)
+    for name in i18n.LANGUAGES.keys() - {i18n.DEFAULT_LANGUAGE}:
+        texts = Response(i18n.script_texts(name), media_type="text/javascript")
+        app.add_route(f"/static/texts-{name}.js", lambda _, texts=texts: texts)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     from empulse.web.router import router as web_router
@@ -352,6 +387,7 @@ def create_app() -> FastAPI:
         secret=settings.secret_key,
     )
 
+    app.add_middleware(LanguageMiddleware)  # before the login, whose pages have texts too
     app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=5)
+    app.add_middleware(CompressionMiddleware, minimum_size=1000, compresslevel=3)  # for a page, 5 takes twice as long for 7 % less
     return app

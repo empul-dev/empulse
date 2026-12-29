@@ -13,16 +13,19 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel
 from empulse.web.servers import SERVER_COOKIE, choosable_servers, client_for, client_for_server, clients_for, connections_of
 from empulse.app import templates
 from empulse.config import settings
 from empulse.database import get_db
 from empulse.db import history as history_db, stats as stats_db, users as users_db
 from empulse.db.cached import remember
+from empulse.db.display import CHOICES, save_display_settings, save_own_choice
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
 from empulse.emby.client import EmbyImageError
 from empulse.formatting import LIBRARY_LABELS, type_label
+from empulse.i18n import language, message_of, t
 from empulse.models import SessionInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -37,6 +40,8 @@ from empulse.web.deps import (
     require_self_or_admin,
     require_visible,
 )
+from empulse.web.auth import LOCAL_ADMIN
+from empulse.web.display import choice_dialog, display_defaults, keep_choice_in_browser, keep_language_for_login
 from empulse.web.poster_cache import POSTER_WIDTH
 from empulse.web.unwatched import fetch_unwatched_items
 
@@ -103,11 +108,11 @@ router = APIRouter()
 def cached_response(handler: Callable) -> Callable:
     """Remember the finished response of a chart or of the diary, for each combination of arguments.
 
-    What depends on who is asking must be one of them, like the scope."""
+    What depends on who is asking must be one of them, like the scope. The language is always part of it."""
 
     @functools.wraps(handler)
     async def wrapper(*args, **kwargs) -> Response:
-        key = (handler.__name__, args, tuple(sorted(kwargs.items())))
+        key = (handler.__name__, language(), args, tuple(sorted(kwargs.items())))
         response = await remember(get_db(), key, lambda: handler(*args, **kwargs))
         # A new one each time, since middleware changes the headers
         return Response(response.body, media_type=response.media_type)
@@ -139,11 +144,11 @@ async def stop_session(session_key: str, request: Request):
     """Stop an active Emby playback session. Admin only."""
     user = getattr(request.state, "user", None)
     if not user or user.role != "admin":
-        return JSONResponse({"error": "Admin access required"}, status_code=403)
+        return JSONResponse({"error": t("Admin access required")}, status_code=403)
 
     state_tracker = getattr(request.app.state, "state_tracker", None)
     if not state_tracker:
-        return JSONResponse({"error": "State tracker unavailable"}, status_code=503)
+        return JSONResponse({"error": t("State tracker unavailable")}, status_code=503)
 
     sessions = state_tracker.get_all_sessions()
     target = None
@@ -153,21 +158,21 @@ async def stop_session(session_key: str, request: Request):
             break
 
     if not target:
-        return JSONResponse({"error": "Session not found"}, status_code=404)
+        return JSONResponse({"error": t("Session not found")}, status_code=404)
 
     emby_session_id = target.get("emby_session_id")
     if not emby_session_id:
-        return JSONResponse({"error": "No Emby session ID available"}, status_code=400)
+        return JSONResponse({"error": t("No Emby session ID available")}, status_code=400)
 
     emby_client = client_for_server(request, target.get("server_id"))
     if not emby_client:
-        return JSONResponse({"error": "Emby client unavailable"}, status_code=503)
+        return JSONResponse({"error": t("Emby is unavailable right now. Try again later.")}, status_code=503)
 
     success = await emby_client.stop_session(emby_session_id)
     if success:
         return JSONResponse({"ok": True, "message": "Stop command sent"})
     return JSONResponse(
-        {"error": "Failed to stop session via Emby API"}, status_code=502
+        {"error": t("Emby did not stop the stream")}, status_code=502
     )
 
 
@@ -202,7 +207,7 @@ async def stats_cards(
         return await _stats_cards(request, scope, period, metric)
     except Exception:
         logger.exception("stats-cards error")
-        return HTMLResponse('<p class="empty-state">An internal error occurred.</p>')
+        return HTMLResponse('<p class="empty-state">' + t("An internal error occurred.") + "</p>")
 
 
 async def _stats_cards(request: Request, scope: PlayScope, period: Period, metric: str):
@@ -241,7 +246,7 @@ async def _stats_cards(request: Request, scope: PlayScope, period: Period, metri
         elif item.get("item_name") and item.get("year"):
             item["display_title"] = f"{item['item_name']} ({item['year']})"
         else:
-            item["display_title"] = item.get("item_name") or "Unknown"
+            item["display_title"] = item.get("item_name") or t("Unknown")
 
     # Map library types to readable names
     for lib in most_active_libraries:
@@ -347,7 +352,7 @@ async def history_detail(request: Request, history_id: int, scope: PlayScope = D
     if (forbidden := require_self_or_admin(request, scope, (row or {}).get("user_id") or "")) is not None:
         return forbidden
     if not row:
-        return HTMLResponse('<p class="empty-state">Record not found</p>')
+        return HTMLResponse('<p class="empty-state">' + t("Record not found") + "</p>")
 
     record = HistoryRecord(**row)
     try:
@@ -793,7 +798,8 @@ async def chart_transcode_ratio(scope: PlayScope = Depends(get_scope), period: P
 async def chart_transcode_reasons(scope: PlayScope = Depends(get_scope), period: Period = Depends(get_period)):
     db = get_db()
     data = await stats_db.get_transcode_reasons_by_client(db, scope, period=period)
-    return JSONResponse(data)
+    # The page has a colour for "Unknown" and "Other", so these stay as they are
+    return JSONResponse({**data, "labels": [t(reason) for reason in data["reasons"]]})
 
 
 @router.get("/charts/top-platforms-stream-type")
@@ -831,7 +837,7 @@ async def update_check(request: Request):
             await update_checker.check_once()
         except Exception:
             logger.warning(
-                "Manual update check failed: %s", update_checker.info.last_error
+                "Manual update check failed: %s", update_checker.info.last_error, exc_info=True
             )
     return _render_update_status(request)
 
@@ -897,7 +903,7 @@ async def backup_database():
 
     db_path = Path(settings.db_path)
     if str(db_path) == ":memory:" or not db_path.exists():
-        return Response(content="Database not available for backup", status_code=400)
+        return Response(content=t("Database not available for backup"), status_code=400)
 
     # Reading the raw file would miss commits still in the WAL.
     descriptor, name = tempfile.mkstemp(suffix=".db")
@@ -934,17 +940,17 @@ async def restore_database(request: Request):
     db_path = Path(settings.db_path)
     if str(db_path) == ":memory:":
         return JSONResponse(
-            {"error": "Cannot restore to in-memory database"}, status_code=400
+            {"error": t("Cannot restore to in-memory database")}, status_code=400
         )
 
     content_type = request.headers.get("content-type", "")
     if "multipart/form-data" not in content_type:
-        return JSONResponse({"error": "Upload a .db file"}, status_code=400)
+        return JSONResponse({"error": t("Upload a .db file")}, status_code=400)
 
     form = await request.form()
     upload = form.get("file")
     if not upload or isinstance(upload, str):
-        return JSONResponse({"error": "No file uploaded"}, status_code=400)
+        return JSONResponse({"error": t("No file uploaded")}, status_code=400)
 
     descriptor, name = tempfile.mkstemp(suffix=".db")
     tmp_path = Path(name)
@@ -955,24 +961,24 @@ async def restore_database(request: Request):
                 size += len(chunk)
                 if size > RESTORE_MAX_BYTES:
                     return JSONResponse(
-                        {"error": "File too large (max 500MB)"}, status_code=400
+                        {"error": t("File too large (max 500MB)")}, status_code=400
                     )
                 tmp.write(chunk)
         with tmp_path.open("rb") as tmp:
             if not tmp.read(16).startswith(b"SQLite format 3"):
                 return JSONResponse(
-                    {"error": "Invalid SQLite database file"}, status_code=400
+                    {"error": t("Invalid SQLite database file")}, status_code=400
                 )
         if _restore_lock.locked():
             return JSONResponse(
-                {"error": "Another restore is in progress"}, status_code=409
+                {"error": t("Another restore is in progress")}, status_code=409
             )
         async with _restore_lock:
             try:
                 await check_migrates(tmp_path)
             except sqlite3.Error:
                 return JSONResponse(
-                    {"error": "Uploaded database is not compatible with this Empulse version"},
+                    {"error": t("Uploaded database is not compatible with this Empulse version")},
                     status_code=400,
                 )
             try:
@@ -981,12 +987,12 @@ async def restore_database(request: Request):
                 # Fixed text: exception messages may carry internal details.
                 required = ", ".join(sorted(RESTORE_REQUIRED_TABLES))
                 return JSONResponse(
-                    {"error": f"Invalid database: it must contain the {required} tables"},
+                    {"error": t("Invalid database: it must contain the %(tables)s tables", tables=required)},
                     status_code=400,
                 )
             except (sqlite3.Error, RuntimeError):
                 return JSONResponse(
-                    {"error": "Uploaded file is not a valid database"}, status_code=400
+                    {"error": t("Uploaded file is not a valid database")}, status_code=400
                 )
     finally:
         tmp_path.unlink(missing_ok=True)
@@ -996,8 +1002,10 @@ async def restore_database(request: Request):
     return JSONResponse(
         {
             "status": "scheduled",
-            "message": "Restore scheduled. Restart Empulse to apply it; the current "
-            "database is kept as a rescue copy and all sessions are signed out.",
+            "message": t(
+                "Restore scheduled. Restart Empulse to apply it; the current "
+                "database is kept as a rescue copy and all sessions are signed out."
+            ),
         }
     )
 
@@ -1035,24 +1043,48 @@ async def login_poster(request: Request, item_id: str):
 
 @router.get("/display-settings")
 async def get_display_settings_api(request: Request):
-    from empulse.formatting import DEFAULT_DISPLAY
-    display = getattr(request.app.state, "display_settings", DEFAULT_DISPLAY)
-    return JSONResponse(display)
+    return JSONResponse(display_defaults(request))
 
 
 @router.post("/display-settings")
 async def save_display_settings_api(request: Request):
     user = getattr(request.state, "user", None)
     if not user or user.role != "admin":
-        return JSONResponse({"error": "Admin access required"}, status_code=403)
+        return JSONResponse({"error": t("Admin access required")}, status_code=403)
 
     data = await request.json()
     db = get_db()
-    from empulse.db.display import save_display_settings
-
     saved = await save_display_settings(db, data)
     request.app.state.display_settings = saved
     return JSONResponse(saved)
+
+
+class DisplayChoice(BaseModel):
+    """An empty value takes the choice back."""
+    language: str
+    date_format: str
+    time_format: str
+    week_start: str
+
+
+@router.get("/display-choice")
+async def display_choice_dialog(request: Request):
+    return templates.TemplateResponse(request, "partials/display_choice_dialog.html", {"choice": choice_dialog(request)})
+
+
+@router.put("/display-choice")
+async def save_display_choice(request: Request, choice: DisplayChoice):
+    """Always of whoever is signed in, so that nobody can change that of someone else."""
+    values = choice.model_dump()
+    if any(value and value not in CHOICES[name] for name, value in values.items()):
+        return Response(status_code=400)
+    response = JSONResponse({"status": "ok"})
+    if request.state.user.user_id == LOCAL_ADMIN:
+        keep_choice_in_browser(response, values)
+    else:
+        await save_own_choice(get_db(), request.state.user.user_id, values)
+    keep_language_for_login(response, values["language"])
+    return response
 
 
 @router.get("/timezones")
@@ -1098,7 +1130,7 @@ async def delete_removed_user(request: Request, user_id: str):
     try:
         await removed_users.delete(user_id)
     except ChangeError as error:
-        return JSONResponse({"error": str(error)}, status_code=409)
+        return JSONResponse({"error": t(message_of(error))}, status_code=409)
     return JSONResponse({"status": "deleted"})
 
 

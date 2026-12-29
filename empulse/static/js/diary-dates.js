@@ -4,8 +4,8 @@
 
     function datesLine(entries) {
         var first = entries[0], last = entries[entries.length - 1];
-        return entries.length > 1 && element("dl", "", element("dt", "", "First"), element("dd", "", diaryParts.dayText(first.day, "long")),
-            element("dt", "", "Last"), element("dd", "", diaryParts.dayText(last.day, "long")));
+        return entries.length > 1 && element("dl", "", element("dt", "", t("First")), element("dd", "", diaryParts.dayText(first.day, "long")),
+            element("dt", "", t("Last")), element("dd", "", diaryParts.dayText(last.day, "long")));
     }
 
     // openTitles() is called to go back to all of them, openTimeline() once a date has been chosen
@@ -61,14 +61,14 @@
 
         function show() {
             clear();
-            var title = place.title(), back = element("button", "", "‹ All titles");
+            var title = place.title(), back = element("button", "", "‹ " + t("All titles"));
             back.type = "button";
             back.addEventListener("click", openTitles);
             stage.append(poster.show(title), element("div", "diary-text",
                 element("p", "diary-date", back),
                 diaryParts.heading(title),
                 element("p", "", [title.year, diaryParts.titleSumsText(place.entries, place.titles)].filter(Boolean).join(" · ")),
-                title.isSeen ? element("p", "", "Time unknown") : datesLine(place.entries),
+                title.isSeen ? element("p", "", t("Time unknown")) : datesLine(place.entries),
                 diaryParts.detailsLink(title)), drawDates());
             light(place.entries);
             markEntry();

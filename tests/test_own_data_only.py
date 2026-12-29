@@ -15,6 +15,7 @@ from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from empulse.activity.session_state import SessionStateTracker
 from empulse.db import history as history_db, libraries as libraries_db, users as users_db
 from empulse.emby.models import EmbyStoredItem, EmbyUsedItem, EmbyUser
+from empulse.i18n import DEFAULT_LANGUAGE, LANGUAGES
 from empulse.web.auth import COOKIE_NAME
 from empulse.web.rate_limit import api_limiter
 from tests.test_web import _create_viewer_session, client  # noqa: F401
@@ -95,7 +96,8 @@ QUERY_VALUES = {
     "server": [None, "key"],
 }
 # Not from a router of Empulse: static files, the API description, and the WebSocket, which only says "refresh"
-OTHER_ROUTES = {"/static", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"}
+OTHER_ROUTES = {"/static", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/ws"} | {
+    f"/static/texts-{name}.js" for name in LANGUAGES.keys() - {DEFAULT_LANGUAGE}}
 
 
 def api_routes(app) -> list[RouteContext]:
@@ -286,7 +288,7 @@ async def test_a_normal_user_can_change_nothing(client, alice):  # noqa: F811
     client.cookies.set(COOKIE_NAME, alice)
     for route in api_routes(client._test_app):
         for method, path in product(route.methods - {"GET", "HEAD"}, paths(route)):
-            if path not in ("/login", "/logout"):
+            if path not in ("/login", "/logout", "/api/display-choice"):
                 assert (await client.request(method, path)).status_code == 403, f"{method} {path}"
 
 

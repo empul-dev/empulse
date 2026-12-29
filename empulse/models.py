@@ -6,7 +6,8 @@ from urllib.parse import quote
 
 from pydantic import BaseModel
 
-from empulse.formatting import describe_stream
+from empulse.formatting import describe_stream, format_duration
+from empulse.i18n import number, t
 from empulse.stream_kind import stream_kind
 
 
@@ -78,7 +79,7 @@ class SessionInfo(BaseModel):
             return f"{self.series_name} - S{self.season_number:02d}E{self.episode_number:02d} - {self.item_name}"
         if self.item_name and self.year:
             return f"{self.item_name} ({self.year})"
-        return self.item_name or "Unknown"
+        return self.item_name or t("Unknown")
 
 
 class HistoryRecord(BaseModel):
@@ -143,7 +144,7 @@ class HistoryRecord(BaseModel):
             return f"{self.series_name} - S{self.season_number:02d}E{self.episode_number:02d} - {self.item_name}"
         if self.item_name and self.year:
             return f"{self.item_name} ({self.year})"
-        return self.item_name or "Unknown"
+        return self.item_name or t("Unknown")
 
     @property
     def title_short(self) -> str:
@@ -158,7 +159,7 @@ class HistoryRecord(BaseModel):
             return self.series_name
         if self.item_name and self.year:
             return f"{self.item_name} ({self.year})"
-        return self.item_name or "Unknown"
+        return self.item_name or t("Unknown")
 
     @property
     def type_icon(self) -> str:
@@ -211,9 +212,8 @@ class HistoryRecord(BaseModel):
     @property
     def paused_display(self) -> str:
         if not self.paused_seconds:
-            return "0 mins"
-        m = self.paused_seconds // 60
-        return f"{m} mins"
+            return t("%(count)s mins", count=0)
+        return t("%(count)s mins", count=self.paused_seconds // 60)
 
     @property
     def duration_mins(self) -> str:
@@ -227,11 +227,7 @@ class HistoryRecord(BaseModel):
             total = int(self.progress_ticks / 10_000_000)
         else:
             total = self.duration_seconds
-        m, s = divmod(total, 60)
-        h, m = divmod(m, 60)
-        if h:
-            return f"{h}h {m}m"
-        return f"{m}m {s}s"
+        return format_duration(total)
 
     @property
     def session_time_display(self) -> str:
@@ -242,22 +238,13 @@ class HistoryRecord(BaseModel):
             total = max(0, int((stop - start).total_seconds()))
         except (ValueError, TypeError):
             total = self.duration_seconds
-        m, s = divmod(total, 60)
-        h, m = divmod(m, 60)
-        if h:
-            return f"{h}h {m}m"
-        return f"{m}m {s}s"
+        return format_duration(total)
 
     @property
     def runtime_display(self) -> str:
         if not self.runtime_ticks:
             return ""
-        total = int(self.runtime_ticks / 10_000_000)
-        m, s = divmod(total, 60)
-        h, m = divmod(m, 60)
-        if h:
-            return f"{h}h {m}m"
-        return f"{m}m {s}s"
+        return format_duration(int(self.runtime_ticks / 10_000_000))
 
     @property
     def progress_display(self) -> str:
@@ -309,18 +296,12 @@ class HistoryRecord(BaseModel):
             pct = round(ticks / runtime * 100, 1)
             dur_s = ev.get("duration_s", 0)
             m, s = divmod(dur_s, 60)
-            dur_label = f"{m}m {s}s" if m else f"{s}s"
-            time_str = ""
-            start = ev.get("start", "")
-            if len(start) >= 19:
-                time_str = start[11:19]
+            dur_label = format_duration(dur_s) if m else t("%(seconds)ss", seconds=s)
             markers.append(
                 {
                     "pct": min(pct, 100),
-                    "label": f"Paused {dur_label} at {time_str}"
-                    if time_str
-                    else f"Paused {dur_label}",
-                    "start_iso": start,
+                    "label": t("Paused %(duration)s", duration=dur_label),
+                    "start_iso": ev.get("start", ""),
                 }
             )
         return markers
@@ -360,8 +341,8 @@ class PersonInfo(BaseModel):
         h, m = divmod(m, 60)
         d, h = divmod(h, 24)
         if d:
-            return f"{d}d {h}h"
-        return f"{h}h {m}m"
+            return t("%(days)sd %(hours)sh", days=number(d), hours=h)
+        return t("%(hours)sh %(minutes)sm", hours=h, minutes=m)
 
 
 class LibraryInfo(BaseModel):

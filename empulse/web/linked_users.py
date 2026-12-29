@@ -8,6 +8,7 @@ from starlette.responses import Response
 from empulse import database
 from empulse.app import templates
 from empulse.db import users as users_db
+from empulse.i18n import message_of, t
 from empulse.linked_users import LinkedUsers
 from empulse.models import PersonInfo, UserInfo
 from empulse.play_scope import EVERYONE
@@ -53,7 +54,7 @@ async def link(
     try:
         await service.link(user_ids)
     except ChangeError as error:
-        return await _show(request, str(error))
+        return await _show(request, t(message_of(error)))
     return await _show(request)
 
 
@@ -62,5 +63,5 @@ async def unlink(request: Request, user_id: str, service: LinkedUsers = Depends(
     try:
         await service.unlink(user_id)
     except ChangeError as error:
-        return await _show(request, str(error))
+        return await _show(request, t(message_of(error)))
     return await _show(request)

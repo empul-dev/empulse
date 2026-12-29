@@ -1,23 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Diary — Empulse{% endblock %}
+{% block title %}{{ _("Diary") }} — Empulse{% endblock %}
 
 {% import "partials/user_cells.html" as user_cells with context %}
 
 {% block content %}
-<h1 class="diary-heading">Diary</h1>
+<h1 class="diary-heading">{{ _("Diary") }}</h1>
 {% if persons %}
 <figure>
 <table>
     <thead>
         <tr>
-            <th>User</th>
-            {% if server_names %}<th>Server</th>{% endif %}
+            <th>{{ _("User") }}</th>
+            {% if server_names %}<th>{{ _("Server") }}</th>{% endif %}
         </tr>
     </thead>
     <tbody>
         {% for person in persons %}
         <tr>
-            <td><a href="/users/{{ person.emby_user_id | urlencode }}/diary">{{ person.username or "Unknown" }}</a>{{ user_cells.not_in_emby(person) }}</td>
+            <td><a href="/users/{{ person.emby_user_id | urlencode }}/diary">{{ person.username or _("Unknown") }}</a>{{ user_cells.not_in_emby(person) }}</td>
             {% if server_names %}<td>{{ user_cells.servers(person) }}</td>{% endif %}
         </tr>
         {% endfor %}
@@ -25,6 +25,6 @@
 </table>
 </figure>
 {% else %}
-<p class="empty-state">Nothing watched yet.</p>
+<p class="empty-state">{{ _("Nothing watched yet.") }}</p>
 {% endif %}
 {% endblock %}

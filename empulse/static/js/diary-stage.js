@@ -20,7 +20,7 @@
         function dateLine(day) {
             var button = element("button", "", element("span", "diary-wide", dateText(day, "long")), element("span", "diary-narrow", dateText(day, "short")));
             button.type = "button";
-            button.title = "Show in the calendar";
+            button.title = t("Show in the calendar");
             button.addEventListener("click", openCalendar);
             return element("p", "diary-date", button);
         }
@@ -28,7 +28,7 @@
         function daysButton() {
             var count = place.entriesOf(place.entry.title).length;
             if (count < 2) return null;
-            var button = element("button", "settings-btn settings-btn-secondary", "Watched on " + count + " days");
+            var button = element("button", "settings-btn settings-btn-secondary", tn("Watched on %(num)s day", "Watched on %(num)s days", count));
             button.type = "button";
             button.addEventListener("click", function() { openTitle(place.entry.title); });
             return button;

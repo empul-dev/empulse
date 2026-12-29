@@ -11,6 +11,10 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from babel.dates import format_date as babel_date, format_skeleton
+
+from empulse.i18n import language, mark, number, t, tn
+
 
 # ── Defaults ────────────────────────────────────────────────────────────────
 
@@ -22,14 +26,34 @@ DEFAULT_DISPLAY = {
 }
 
 
+# The formats someone can choose
+FORMATS = {
+    "date_format": ("YYYY-MM-DD", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY"),
+    "time_format": ("24h", "12h"),
+    "week_start": ("monday", "sunday"),
+}
+FORMAT_EXAMPLES = {
+    "YYYY-MM-DD": "2026-02-28", "DD.MM.YYYY": "28.02.2026", "DD/MM/YYYY": "28/02/2026", "MM/DD/YYYY": "02/28/2026",
+    "24h": "14:30", "12h": "2:30 PM", "monday": mark("Monday"), "sunday": mark("Sunday"),
+}
+
 # The item types that have a library page
-LIBRARY_LABELS = {"Movie": "Movies", "Episode": "TV Shows", "Audio": "Music"}
+LIBRARY_LABELS = {"Movie": mark("Movies"), "Episode": mark("TV Shows"), "Audio": mark("Music")}
 # The charts have the same names in TYPE_LABELS of app.js
-TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": "Live TV"}
+TYPE_LABELS = {**LIBRARY_LABELS, "TvChannel": mark("Live TV"), "MusicVideo": mark("MusicVideo")}
+# What Emby calls a new title, which is shown as it is in English
+_ITEM_TYPES = (
+    mark("Movie"), mark("Series"), mark("Episode"), mark("Audio"), mark("MusicAlbum"), mark("MusicVideo"), mark("TvChannel"),
+)
+# The same for the types of libraries
+_LIBRARY_TYPES = (
+    mark("movies"), mark("tvshows"), mark("music"), mark("musicvideos"), mark("homevideos"), mark("audiobooks"), mark("books"),
+    mark("photos"), mark("livetv"), mark("playlists"), mark("boxsets"), mark("unknown"),
+)
 
 
 def type_label(item_type: str | None) -> str:
-    return TYPE_LABELS.get(item_type) or item_type or "Other"
+    return t(TYPE_LABELS.get(item_type) or item_type or mark("Other"))
 
 
 # ── Timezone conversion ────────────────────────────────────────────────────
@@ -52,11 +76,13 @@ def _to_dt(iso_str: str, settings: dict) -> datetime:
 
 
 def format_date(iso_str: str, settings: dict) -> str:
-    """Full date: ``2026-02-28`` / ``28/02/2026`` / ``02/28/2026``."""
+    """Full date: ``2026-02-28`` / ``28.02.2026`` / ``28/02/2026`` / ``02/28/2026``."""
     if not iso_str:
         return ""
     dt = _to_dt(iso_str, settings)
     fmt = settings.get("date_format", "YYYY-MM-DD")
+    if fmt == "DD.MM.YYYY":
+        return dt.strftime("%d.%m.%Y")
     if fmt == "DD/MM/YYYY":
         return dt.strftime("%d/%m/%Y")
     if fmt == "MM/DD/YYYY":
@@ -64,12 +90,22 @@ def format_date(iso_str: str, settings: dict) -> str:
     return dt.strftime("%Y-%m-%d")
 
 
+def format_day(day: str, settings: dict) -> str:
+    """A date from Emby without a time, such as ``2026-02-28``. No timezone may move it to another day."""
+    try:
+        return format_date(day, {**settings, "timezone": "UTC"})
+    except ValueError:
+        return day
+
+
 def format_date_short(iso_str: str, settings: dict) -> str:
-    """Short date for chart labels: ``02-28`` / ``28/02`` / ``02/28``."""
+    """Short date for chart labels: ``02-28`` / ``28.02.`` / ``28/02`` / ``02/28``."""
     if not iso_str:
         return ""
     dt = _to_dt(iso_str, settings)
     fmt = settings.get("date_format", "YYYY-MM-DD")
+    if fmt == "DD.MM.YYYY":
+        return dt.strftime("%d.%m.")
     if fmt == "DD/MM/YYYY":
         return dt.strftime("%d/%m")
     if fmt == "MM/DD/YYYY":
@@ -79,7 +115,7 @@ def format_date_short(iso_str: str, settings: dict) -> str:
 
 def format_month(iso_str: str, settings: dict) -> str:
     """Month only: ``Feb 2026``."""
-    return _to_dt(iso_str, settings).strftime("%b %Y") if iso_str else ""
+    return babel_date(_to_dt(iso_str, settings), "LLL yyyy", language()) if iso_str else ""
 
 
 # ── Sizes ───────────────────────────────────────────────────────────────────
@@ -90,9 +126,9 @@ def format_size(size: int) -> str:
     value = float(size)
     for unit in ("B", "KB", "MB", "GB"):
         if value < 999.95:
-            return f"{value:.0f} B" if unit == "B" else f"{value:.1f} {unit}"
+            return f"{number(value, 0 if unit == 'B' else 1)} {unit}"
         value /= 1000
-    return f"{value:.1f} TB"
+    return f"{number(value, 1)} TB"
 
 
 # ── Durations ───────────────────────────────────────────────────────────────
@@ -103,7 +139,15 @@ def format_hours(seconds: int) -> str:
     if (minutes := round(seconds / 60)) < 60:
         return f"{minutes} min"
     hours = seconds / 3600
-    return f"{hours:,.0f} h" if hours >= 10 else f"{hours:.1f}".removesuffix(".0") + " h"
+    return f"{number(hours, 0 if hours >= 10 or round(hours, 1).is_integer() else 1)} h"
+
+
+def format_duration(seconds: int) -> str:
+    """The time of a play: ``1h 5m``, or ``5m 3s`` below an hour."""
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return t("%(minutes)sm %(seconds)ss", minutes=minutes, seconds=seconds)
+    return t("%(hours)sh %(minutes)sm", hours=number(minutes // 60), minutes=minutes % 60)
 
 
 # ── Time formatting ─────────────────────────────────────────────────────────
@@ -127,13 +171,14 @@ def format_datetime(iso_str: str, settings: dict) -> str:
 
 
 def format_last_seen(iso_str: str, settings: dict) -> str:
-    """Friendly last-seen: ``Feb 28, 2026 14:30``."""
+    """Friendly last-seen: ``Feb 28, 2026 14:30``, ``28 Feb 2026 14:30`` or in German ``28. Feb. 2026 14:30``."""
     if not iso_str:
-        return "Never"
+        return t("Never")
     dt = _to_dt(iso_str, settings)
-    if settings.get("time_format") == "12h":
-        return dt.strftime("%b %d, %Y %-I:%M %p")
-    return dt.strftime("%b %d, %Y %H:%M")
+    # English has two orders, the other languages one
+    day_first = language() == "en" and settings.get("date_format", "").startswith("DD")
+    date = format_skeleton("yMMMd", dt, locale="en_GB" if day_first else language())
+    return f"{date} {format_time(iso_str, settings)}"
 
 
 # ── Day-of-week helpers ─────────────────────────────────────────────────────
@@ -185,34 +230,43 @@ def get_hour_label(hour: int, settings: dict) -> str:
 # Known Emby TranscodeReasons values, mapped to a readable label. Anything not
 # in this dict falls back to splitting the PascalCase code into words.
 _TRANSCODE_REASON_LABELS = {
-    "ContainerNotSupported": "Container not supported",
-    "VideoCodecNotSupported": "Video codec not supported",
-    "AudioCodecNotSupported": "Audio codec not supported",
-    "SubtitleCodecNotSupported": "Subtitle codec not supported",
-    "ContainerBitrateExceedsLimit": "Bitrate exceeds limit",
-    "AudioBitrateNotSupported": "Audio bitrate not supported",
-    "AudioChannelsNotSupported": "Audio channel count not supported",
-    "VideoResolutionNotSupported": "Video resolution not supported",
-    "VideoBitDepthNotSupported": "Video bit depth not supported",
-    "VideoFramerateNotSupported": "Video framerate not supported",
-    "VideoLevelNotSupported": "Video level not supported",
-    "VideoProfileNotSupported": "Video profile not supported",
-    "VideoRangeNotSupported": "Video range (HDR/SDR) not supported",
-    "VideoRangeTypeNotSupported": "Video range (HDR/SDR) not supported",
-    "RefFramesNotSupported": "Reference frame count not supported",
-    "AnamorphicVideoNotSupported": "Anamorphic video not supported",
-    "InterlacedVideoNotSupported": "Interlaced video not supported",
-    "SecondaryAudioNotSupported": "Secondary audio not supported",
-    "DirectPlayError": "Direct play error",
-    "UnknownVideoStreamInfo": "Unknown video stream info",
-    "UnknownAudioStreamInfo": "Unknown audio stream info",
-    "AudioIsExternal": "External audio track",
+    "ContainerNotSupported": mark("Container not supported"),
+    "VideoCodecNotSupported": mark("Video codec not supported"),
+    "AudioCodecNotSupported": mark("Audio codec not supported"),
+    "SubtitleCodecNotSupported": mark("Subtitle codec not supported"),
+    "ContainerBitrateExceedsLimit": mark("Bitrate exceeds limit"),
+    "AudioBitrateNotSupported": mark("Audio bitrate not supported"),
+    "AudioChannelsNotSupported": mark("Audio channel count not supported"),
+    "VideoResolutionNotSupported": mark("Video resolution not supported"),
+    "VideoBitrateNotSupported": mark("Video bitrate not supported"),
+    "VideoBitDepthNotSupported": mark("Video bit depth not supported"),
+    "VideoFramerateNotSupported": mark("Video framerate not supported"),
+    "VideoLevelNotSupported": mark("Video level not supported"),
+    "VideoProfileNotSupported": mark("Video profile not supported"),
+    "VideoRangeNotSupported": mark("Video range (HDR/SDR) not supported"),
+    "VideoRangeTypeNotSupported": mark("Video range (HDR/SDR) not supported"),
+    "RefFramesNotSupported": mark("Reference frame count not supported"),
+    "AnamorphicVideoNotSupported": mark("Anamorphic video not supported"),
+    "InterlacedVideoNotSupported": mark("Interlaced video not supported"),
+    "SecondaryAudioNotSupported": mark("Secondary audio not supported"),
+    "DirectPlayError": mark("Direct play error"),
+    "UnknownVideoStreamInfo": mark("Unknown video stream info"),
+    "UnknownAudioStreamInfo": mark("Unknown audio stream info"),
+    "AudioBitDepthNotSupported": mark("Audio bit depth not supported"),
+    "AudioProfileNotSupported": mark("Audio profile not supported"),
+    "AudioSampleRateNotSupported": mark("Audio sample rate not supported"),
+    "SubtitleContentOptionsEnabled": mark("Subtitle content options enabled"),
+    "AudioIsExternal": mark("External audio track"),
 }
 
 _PASCAL_CASE_SPLIT = re.compile(r"(?<!^)(?=[A-Z])")
 
 
 def format_transcode_reason(reason: str) -> str:
+    return t(english_transcode_reason(reason))
+
+
+def english_transcode_reason(reason: str) -> str:
     """Humanize an Emby TranscodeReasons code, e.g. ``VideoBitrateNotSupported``
     -> ``Video bitrate not supported``. Unknown codes fall back to splitting
     the PascalCase into words rather than showing the raw code."""
@@ -240,11 +294,11 @@ def derive_transcode_summary(info: dict) -> list[dict]:
     src_c = (media.get("container") or "").upper()
     dst_c = (tc.get("container") or "").upper()
     if src_c and dst_c and src_c != dst_c:
-        out.append({"kind": "Remux", "text": f"Container: {src_c} → {dst_c}"})
+        out.append({"kind": "Remux", "text": t("Container: %(source)s → %(target)s", source=src_c, target=dst_c)})
 
     if video:
         if tc.get("is_video_direct"):
-            out.append({"kind": "direct", "text": "Video: Direct Stream"})
+            out.append({"kind": "direct", "text": t("Video: %(changes)s", changes=t("Direct Stream"))})
         else:
             changes = []
             sc = (video.get("codec") or "").upper()
@@ -253,17 +307,17 @@ def derive_transcode_summary(info: dict) -> list[dict]:
                 changes.append(f"{sc} → {dc}")
             sh, dh = video.get("height"), tc.get("height")
             if sh and dh and dh < sh:
-                changes.append(f"Downscale {sh}p → {dh}p")
+                changes.append(t("Downscale %(source)sp → %(target)sp", source=sh, target=dh))
             sb, db = video.get("bitrate"), tc.get("video_bitrate")
             if sb and db and db < sb:
-                changes.append(f"Bitrate {sb // 1000} → {db // 1000} kbps")
-            text = "Video: " + (", ".join(changes) if changes else "Transcode")
+                changes.append(t("Bitrate %(source)s → %(target)s kbps", source=sb // 1000, target=db // 1000))
+            text = t("Video: %(changes)s", changes=", ".join(changes) or t("Transcode"))
             kind = "VideoTranscode" if tc.get("is_video_direct") is False else "Transcode"
             out.append({"kind": kind, "text": text})
 
     if audio:
         if tc.get("is_audio_direct"):
-            out.append({"kind": "direct", "text": "Audio: Direct"})
+            out.append({"kind": "direct", "text": t("Audio: %(changes)s", changes=t("Direct"))})
         else:
             changes = []
             sc = (audio.get("codec") or "").upper()
@@ -272,16 +326,16 @@ def derive_transcode_summary(info: dict) -> list[dict]:
                 changes.append(f"{sc} → {dc}")
             sch, dch = audio.get("channels"), tc.get("audio_channels")
             if sch and dch and dch != sch:
-                changes.append(f"Downmix {sch} → {dch}ch")
+                changes.append(tn("Downmix %(source)s → %(num)sch", "Downmix %(source)s → %(num)sch", dch, source=sch))
             sb, db = audio.get("bitrate"), tc.get("audio_bitrate")
             if sb and db and db < sb:
-                changes.append(f"Bitrate {sb // 1000} → {db // 1000} kbps")
+                changes.append(t("Bitrate %(source)s → %(target)s kbps", source=sb // 1000, target=db // 1000))
             # Same codec/channels/bitrate but still transcoding -> Emby did it for
             # container/track/compatibility reasons it didn't spell out.
             if not changes:
-                changes.append("compatibility / track")
+                changes.append(t("compatibility / track"))
             kind = "AudioTranscode" if tc.get("is_audio_direct") is False else "Transcode"
-            out.append({"kind": kind, "text": "Audio: " + ", ".join(changes)})
+            out.append({"kind": kind, "text": t("Audio: %(changes)s", changes=", ".join(changes))})
 
     return out
 
@@ -315,7 +369,7 @@ def _resolution(width: int | None, height: int | None) -> str:
 def _channels(count: int | None) -> str:
     if not count:
         return ""
-    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count, f"{count}ch")
+    return {1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"}.get(count) or tn("%(num)sch", "%(num)sch", count)
 
 
 def _bitrate(bits_per_second: int | None) -> str:
@@ -323,7 +377,8 @@ def _bitrate(bits_per_second: int | None) -> str:
         return ""
     if (kbps := round(bits_per_second / 1000)) < 1000:
         return f"{kbps}\u00a0kbps"
-    return f"{bits_per_second / 1_000_000:.1f}".removesuffix(".0") + "\u00a0Mbps"
+    mbps = round(bits_per_second / 1_000_000, 1)
+    return f"{number(mbps, 0 if mbps.is_integer() else 1)}\u00a0Mbps"
 
 
 def _join(separator: str, *parts: str | None) -> str:

@@ -1,6 +1,5 @@
 import re
 from dataclasses import replace
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, Request
 from starlette.responses import Response
@@ -8,10 +7,10 @@ from starlette.responses import Response
 from empulse import database
 from empulse.database import get_db
 from empulse.db import persons as persons_db
-from empulse.formatting import DEFAULT_DISPLAY
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
 from empulse.web.auth import SessionUser
+from empulse.web.display import display_tz
 from empulse.web.servers import SERVER_COOKIE, choosable_servers
 
 
@@ -25,17 +24,6 @@ def is_valid_id(value: str) -> bool:
 
 def get_database():
     return get_db()
-
-
-def display_tz(request: Request) -> str:
-    """The display timezone, or UTC if it is unset or unknown."""
-    display = getattr(request.app.state, "display_settings", None) or DEFAULT_DISPLAY
-    tz = display.get("timezone") or "UTC"
-    try:
-        ZoneInfo(tz)
-    except (ZoneInfoNotFoundError, ValueError):
-        return "UTC"
-    return tz
 
 
 def get_period(request: Request, days: int = 30) -> Period:

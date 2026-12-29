@@ -11,14 +11,14 @@
             <img src="/api/img/{{ target_id }}" alt="{{ item.Name }}" loading="lazy">
             {% if item.DateCreated %}<span class="recently-added-ago" data-added="{{ item.DateCreated }}"></span>{% endif %}
         </div>
-        <div class="recently-added-title">{{ item.Name or "Unknown" }}</div>
+        <div class="recently-added-title">{{ item.Name or _("Unknown") }}</div>
         <div class="recently-added-meta">
             {% if item.ProductionYear %}{{ item.ProductionYear }}{% endif %}
-            {% if item.Type %}<span class="recently-added-type">{{ item.Type }}</span>{% endif %}
+            {% if item.Type %}<span class="recently-added-type">{{ item.Type | translate }}</span>{% endif %}
         </div>
     </a>
     {% endfor %}
 </div>
 {% else %}
-<p class="empty-state">No recently added media available.</p>
+<p class="empty-state">{{ _("No recently added media available.") }}</p>
 {% endif %}

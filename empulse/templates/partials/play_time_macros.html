@@ -1,15 +1,16 @@
 {% macro duration(seconds) -%}
-{% if seconds >= 3600 %}{{ seconds // 3600 }}h {{ seconds % 3600 // 60 }}m{% else %}{{ seconds // 60 }}m {{ seconds % 60 }}s{% endif %}
+{{ seconds | fmt_duration }}
 {%- endmacro %}
 
+{# Behind a number that stands on its own #}
 {% macro play_unit(count) -%}
-play{{ '' if count == 1 else 's' }}
+{{ ngettext("play", "plays", count) }}
 {%- endmacro %}
 
 {% macro play_count_label(count) -%}
-{{ count }} {{ play_unit(count) }}
+{{ ngettext("%(num)s play", "%(num)s plays", count, num=count | number) }}
 {%- endmacro %}
 
 {% macro user_count_label(count) -%}
-{{ count }} user{{ '' if count == 1 else 's' }}
+{{ ngettext("%(num)s user", "%(num)s users", count, num=count | number) }}
 {%- endmacro %}

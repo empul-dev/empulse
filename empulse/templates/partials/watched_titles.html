@@ -6,8 +6,8 @@
     {% set tag = "a" if may_see(item.poster_id) else "div" %}
     <{{ tag }} class="user-watched-item"{% if tag == "a" %} href="/item/{{ item.poster_id }}{% if item.series_name %}?type=series&amp;name={{ item.series_name | urlencode }}{% endif %}"{% endif %}>
         {% if tag == "a" %}<img src="/api/img/{{ item.poster_id }}" alt="" loading="lazy">{% endif %}
-        <div class="watched-title" title="{{ item.title or 'Unknown' }}">{{ item.title or "Unknown" }}</div>
-        <div class="watched-plays">{{ play_count_label(item.plays) }}{% if with_users %} · {{ user_count_label(item.users) }}{% endif %}</div>
+        <div class="watched-title" title="{{ item.title or _('Unknown') }}">{{ item.title or _("Unknown") }}</div>
+        <div class="watched-plays"><span>{{ play_count_label(item.plays) }}{% if with_users %} ·{% endif %}</span>{% if with_users %} <span>{{ user_count_label(item.users) }}</span>{% endif %}</div>
     </{{ tag }}>
     {% endfor %}
 </div>

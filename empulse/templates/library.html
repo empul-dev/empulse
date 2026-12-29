@@ -10,41 +10,41 @@
 </div>
 
 <div class="library-stats-grid">
-    {% for key, lbl in [("last_7d", "7 Days"), ("last_30d", "30 Days"), ("all_time", "All Time")] %}
+    {% for key, lbl in [("last_7d", _("7 Days")), ("last_30d", _("30 Days")), ("all_time", _("All Time"))] %}
     {% set s = lib_stats.get(key, {}) %}
     <div class="library-stat-box">
         <div class="period-label">{{ lbl }}</div>
-        <div class="big-num">{{ s.get("plays", 0) }}</div>
+        <div class="big-num">{{ s.get("plays", 0) | number }}</div>
         <div class="stat-detail">{{ play_unit(s.get("plays", 0)) }}</div>
-        <div class="stat-detail">{{ (s.get("duration", 0) / 3600)|round(1) }}h{% if current_user.role == 'admin' %} · {{ user_count_label(s.get("users", 0)) }}{% endif %}</div>
+        <div class="stat-detail">{{ _("%(count)sh", count=(s.get("duration", 0) / 3600) | number(1)) }}{% if current_user.role == 'admin' %} · {{ user_count_label(s.get("users", 0)) }}{% endif %}</div>
     </div>
     {% endfor %}
 </div>
 
 <div class="section-header">
-    <h2>Charts <span class="section-period">Last {{ period.days }} days</span></h2>
+    <h2>{{ _("Charts") }} <span class="section-period">{{ _("Last %(days)s days", days=period.days) }}</span></h2>
     <div class="stat-controls">
         <div class="toggle-group" id="lib-metric-toggle">
-            <button class="toggle-btn active" data-value="plays">Play Count</button>
-            <button class="toggle-btn" data-value="duration">Play Duration</button>
+            <button class="toggle-btn active" data-value="plays">{{ _("Play Count") }}</button>
+            <button class="toggle-btn" data-value="duration">{{ _("Play Duration") }}</button>
         </div>
     </div>
 </div>
 
 <div class="charts-section">
     <div class="chart-card wide" style="margin-bottom:1rem">
-        <div class="chart-header" id="lib-daily-header">Daily Plays</div>
-        <div class="chart-body"><canvas id="lib-chart-daily" role="img" aria-label="Daily Plays chart"></canvas></div>
+        <div class="chart-header" id="lib-daily-header">{{ _("Daily Plays") }}</div>
+        <div class="chart-body"><canvas id="lib-chart-daily" role="img" aria-label="{{ _("Daily Plays") }}"></canvas></div>
     </div>
 </div>
 
 {% if top_items %}
-<div class="section-header"><h2>Most Watched <span class="section-period">Last {{ period.days }} days</span></h2></div>
+<div class="section-header"><h2>{{ _("Most Watched") }} <span class="section-period">{{ _("Last %(days)s days", days=period.days) }}</span></h2></div>
 {{ watched_titles(top_items, with_users=current_user.role == 'admin') }}
 {% endif %}
 
 {% if top_users %}
-<div class="section-header"><h2>Most Active Users <span class="section-period">Last {{ period.days }} days</span></h2></div>
+<div class="section-header"><h2>{{ _("Most Active Users") }} <span class="section-period">{{ _("Last %(days)s days", days=period.days) }}</span></h2></div>
 <div class="item-user-stats">
     {% for u in top_users %}
     <div class="item-user-card">
@@ -53,7 +53,7 @@
                  class="avatar-img">
         </div>
         <div>
-            <a href="/users/{{ u.user_id }}" class="item-user-name">{{ u.user_name or "Unknown" }}</a>
+            <a href="/users/{{ u.user_id }}" class="item-user-name">{{ u.user_name or _("Unknown") }}</a>
             <div style="font-size:0.78em;color:var(--text-muted)">{{ play_count_label(u.plays) }}</div>
         </div>
     </div>
@@ -61,6 +61,8 @@
 </div>
 {% endif %}
 {% endblock %}
+
+{% block libraries %}{% include "partials/chart_library.html" %}{% endblock %}
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
@@ -81,8 +83,8 @@
 
     function loadLibCharts() {
         var dur = isLibDuration();
-        var label = dur ? "Hours" : "Plays";
-        document.getElementById("lib-daily-header").textContent = dur ? "Daily Play Duration" : "Daily Plays";
+        var label = dur ? {{ _("Hours") | tojson }} : {{ _("Plays") | tojson }};
+        document.getElementById("lib-daily-header").textContent = dur ? {{ _("Daily Play Duration") | tojson }} : {{ _("Daily Plays") | tojson }};
 
         fetch("/api/charts/library/" + encodeURIComponent(itemType) + "/daily-plays?days={{ period.days }}")
             .then(function(r) { return r.json(); })

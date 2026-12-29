@@ -29,12 +29,12 @@
         player.setBusy(true);
         try {
             video = await createReviewVideo(player.film(), player.canvas, context, player.data(), function (p) {
-                el("video").textContent = "Creating video, " + p + "%";
+                el("video").textContent = t("Creating video, %(percent)s%", { percent: p });
             });
-            if (!video) outcome = "This browser cannot create a video";
+            if (!video) outcome = t("This browser cannot create a video");
         } catch (e) {
             console.error("Year in review video:", e);
-            outcome = "Video failed. Try again";
+            outcome = t("Video failed. Try again");
         }
         context.close();
         player.setBusy(false);
@@ -46,10 +46,10 @@
     function label() {
         var sharing = video && reviewFiles.canShare(video.file);
         el("about").textContent = video
-            ? ["The video is ready. Share or save it before you close this page, because Empulse does not keep it.", reviewFiles.problems(video)].join(" ").trim()
-            : "Create a video to send this review with a messenger.";
-        el("image").textContent = reviewFiles.canShare(new File([""], "a.png", { type: "image/png" })) ? "Share image" : "Save image";
-        el("video").textContent = !video ? "Create video" : sharing ? "Share video" : "Save video";
+            ? [t("The video is ready. Share or save it before you close this page, because Empulse does not keep it."), reviewFiles.problems(video)].join(" ").trim()
+            : t("Create a video to send this review with a messenger.");
+        el("image").textContent = reviewFiles.canShare(new File([""], "a.png", { type: "image/png" })) ? t("Share image") : t("Save image");
+        el("video").textContent = !video ? t("Create video") : sharing ? t("Share video") : t("Save video");
         // Sharing has no "save to disk" on desktops, so offer that next to it.
         el("save").hidden = !sharing;
     }

@@ -6,6 +6,7 @@ from empulse import database
 from empulse.connections import Connections
 from empulse.db import servers as servers_db
 from empulse.emby.client import NOT_ASKED, EmbyClient
+from empulse.i18n import t
 from empulse.play_scope import PlayScope
 
 SERVER_COOKIE = "empulse_server"  # the number of the chosen server
@@ -100,7 +101,7 @@ def by_server(request: Request, libraries: list[dict]) -> list[tuple[str, list[d
     if len(groups) == 1:
         return [("", libraries)]
     return [
-        (names.get(number) or "Unknown server", groups[number])
+        (names.get(number) or t("Unknown server"), groups[number])
         for number in sorted(groups, key=lambda number: (number is None, number))
     ]
 

@@ -1,20 +1,20 @@
-{% from "partials/play_time_macros.html" import duration, play_count_label %}
+{% from "partials/play_time_macros.html" import duration %}
 {% for r in repairs %}
 <div class="play-time-repair">
     <details>
         <summary hx-get="/api/play-time/repairs/{{ r.id }}" hx-trigger="click once" hx-target="next .play-time-changes">
-            {{ r.created_at | fmt_datetime(display) }}: {{ play_count_label(r.play_count) }}, {{ duration(r.removed_seconds) }} removed{% if r.undone %}, {{ r.undone }} undone{% endif %}
+            {{ r.created_at | fmt_datetime(display) }}: {{ ngettext("%(num)s play, %(time)s removed", "%(num)s plays, %(time)s removed", r.play_count, num=r.play_count | number, time=duration(r.removed_seconds)) }}{% if r.undone %}, {{ _("%(count)s undone", count=r.undone | number) }}{% endif %}
         </summary>
         <div class="play-time-changes"></div>
     </details>
     {% if r.restorable %}
     <button type="button" class="settings-btn settings-btn-secondary"
             hx-post="/api/play-time/repairs/{{ r.id }}/undo" hx-target="#play-time-result" hx-disabled-elt="this"
-            hx-confirm="Put back the old play time of {{ play_count_label(r.restorable) }}?">
-        Undo
+            hx-confirm="{{ ngettext("Put back the old play time of %(num)s play?", "Put back the old play time of %(num)s plays?", r.restorable, num=r.restorable | number) }}">
+        {{ _("Undo") }}
     </button>
     {% endif %}
 </div>
 {% else %}
-<p>No repairs yet.</p>
+<div class="play-time-repair">{{ _("No repairs yet.") }}</div>
 {% endfor %}

@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="{{ language() }}" data-theme="dark">
 <head>
     <meta charset="utf-8">
     <link rel="icon" type="image/svg+xml" href="{{ asset_url('favicon.svg') }}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <script nonce="{{ csp_nonce }}">(function(){var s=localStorage.getItem('empulse-theme'),t=s||(matchMedia('(prefers-color-scheme:light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t)})()</script>
-    <title>Login — Empulse</title>
+    <title>{{ _("Login") }} — Empulse</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" crossorigin="anonymous">
@@ -19,11 +19,11 @@
         <div class="login-wrap">
             <div class="login-card">
                 <h2>Empulse</h2>
-                <p class="login-subtitle">{{ 'Your password fits several servers' if servers else 'Sign in to your media server' }}</p>
+                <p class="login-subtitle">{{ _('Your password fits several servers') if servers else _('Sign in to your media server') }}</p>
                 {% if not auth_configured %}
                 <div class="error-msg">
-                    No authentication method configured. Set <code>AUTH_PASSWORD</code>
-                    or <code>EMBY_API_KEY</code> in your <code>.env</code> file, then restart Empulse.
+                    {{ _("No authentication method configured. Set %(password)s or %(key)s in your %(file)s file, then restart Empulse.",
+                         password="<code>AUTH_PASSWORD</code>" | safe, key="<code>EMBY_API_KEY</code>" | safe, file="<code>.env</code>" | safe) }}
                 </div>
                 {% else %}
                 {% if error %}
@@ -32,25 +32,25 @@
                 <form method="post" action="/login">
                     {%- if servers %}
                     <input type="hidden" name="choice" value="{{ choice }}">
-                    <label for="server">Server</label>
+                    <label for="server">{{ _("Server") }}</label>
                     <select id="server" name="server" autofocus>
                         {% for position, name in servers.items() %}
                         <option value="{{ position }}">{{ name }}</option>
                         {% endfor %}
                     </select>
-                    <button type="submit">Continue</button>
+                    <button type="submit">{{ _("Continue") }}</button>
                     {%- else %}
-                    <label for="username">Username</label>
+                    <label for="username">{{ _("Username") }}</label>
                     <input type="text" id="username" name="username"
-                           placeholder="Emby username" autofocus>
-                    <label for="password">Password</label>
+                           placeholder="{{ _("Emby username") }}" autofocus>
+                    <label for="password">{{ _("Password") }}</label>
                     <input type="password" id="password" name="password"
-                           placeholder="Password" required>
-                    <button type="submit">Sign in with Emby</button>
+                           placeholder="{{ _("Password") }}" required>
+                    <button type="submit">{{ _("Sign in with Emby") }}</button>
                     {%- endif %}
                 </form>
                 {% if has_fallback and not servers %}
-                <small class="login-hint">Or use your local admin password</small>
+                <small class="login-hint">{{ _("Or use your local admin password") }}</small>
                 {% endif %}
                 {% endif %}
             </div>

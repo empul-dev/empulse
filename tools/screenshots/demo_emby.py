@@ -104,6 +104,16 @@ async def query_plugin() -> dict:
     return {"colums": PLUGIN_COLUMNS, "results": PLUGIN_ROWS, "message": ""}
 
 
+@app.post("/Users/AuthenticateByName")
+async def sign_in(request: Request) -> Response:
+    """With any password."""
+    name = (await request.json())["Username"]
+    if name not in USERS:
+        return Response(status_code=401)
+    i = USERS.index(name)
+    return JSONResponse({"User": {"Id": f"u{i}", "Name": name, "Policy": {"IsAdministrator": i == 0}}, "ServerId": SERVER})
+
+
 @app.get("/{path:path}")
 async def answer(path: str, request: Request) -> Response:
     query = request.query_params

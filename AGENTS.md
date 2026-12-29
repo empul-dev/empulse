@@ -10,6 +10,7 @@ Activity monitoring dashboard for Emby media servers: active streams, playback h
 make test                                                    # all tests, about 10 s
 uv run --locked --extra dev pytest tests/test_auth.py -v     # one file
 make lint                                                    # Ruff, required by CI
+make translations                                            # collect new texts for empulse/locales
 make dev                                                     # dev server on port 8189
 uv lock                                                      # after changing pyproject.toml
 ```
@@ -25,6 +26,7 @@ Async tests run without `@pytest.mark.asyncio`. The fixture `db` is an in-memory
 - `GLOSSARY.md` defines the terms, `docs/adr/` the decisions behind the data model.
 - After changing queries, caching or middleware, compare with `origin/main` under load: `tools/bench/README.md`. Pass the changed endpoints. The test suite has missed a deadlock that this found.
 - After changing how a page looks, look at it with `tools/screenshots/look.py`: it starts a demo and takes pictures in both themes, on desktop and phone.
+- After adding or changing a text, run `make translations` and translate it, see `docs/translating.md`.
 - After changing scripts or filters of a page, run `tests/test_browser.py` and `tests/test_browser_diary.py` with Playwright (command in the first). `make test` skips it.
 - To publish a version, follow `docs/releasing.md`.
 
@@ -79,7 +81,10 @@ Three patterns:
 | `empulse/web/auth.py` | Auth middleware, tokens, CSRF |
 | `empulse/web/websocket.py` | Browser WebSocket manager |
 | `empulse/activity/processor.py` | State transition detection |
+| `empulse/i18n.py`, `empulse/locales/` | Texts and numbers in the language of the request, and the translations. `web/display.py` picks the language |
 | `empulse/play_scope.py` | Whose plays someone may see, and what of which servers; every statistics query takes it |
+| `empulse/translated_templates.py` | Compiles each template once per language, with its texts already in it |
+| `empulse/web/display.py` | Language and formats of a request: own display choice, display default, or what fits the browser. `db/display.py` stores them |
 | `empulse/stream_kind.py` | What Emby did to a stream (video or audio transcode, remux, direct). The only rule for it; the history stores the result as `stream_kind` |
 | `empulse/transcode_causes.py` | Page "Transcoding": groups video transcodes into causes, with the facts and the steps to check of each. `db/transcoding.py` has the query, `web/transcoding.py` the page |
 | `empulse/play_time_repair.py` | Check, repair and undo of overcounted play time |

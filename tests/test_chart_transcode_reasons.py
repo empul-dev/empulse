@@ -7,6 +7,7 @@ from unittest.mock import patch
 from empulse.db import history as history_db
 from empulse.db import stats as stats_db
 from empulse.period import Period
+from empulse import i18n
 from empulse.web.api import chart_transcode_reasons
 from empulse.play_scope import EVERYONE
 
@@ -166,4 +167,22 @@ async def test_endpoint_returns_json(db):
         "clients": ["Emby for Android TV"],
         "reasons": ["Audio codec not supported"],
         "counts": {"Audio codec not supported": [1]},
+        "labels": ["Audio codec not supported"],
     }
+
+
+async def test_only_the_labels_are_translated_because_the_page_picks_colours_by_the_reasons(db):
+    await play(db, reasons=["AudioCodecNotSupported"])
+    await play(db, reasons=[])
+
+    async def ask(language):
+        i18n.set_language(language)
+        return json.loads((await chart_transcode_reasons(EVERYONE, period=PERIOD)).body)
+
+    try:
+        with patch("empulse.web.api.get_db", return_value=db):
+            german, english = await ask("de"), await ask("en")
+    finally:
+        i18n.set_language("en")
+    assert german["reasons"] == english["reasons"] == english["labels"] == ["Audio codec not supported", "Unknown"]
+    assert german["labels"] == ["Audio-Codec nicht unterstützt", "Unbekannt"]

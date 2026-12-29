@@ -14,7 +14,7 @@ from empulse.db import history as history_db
 from empulse.db.transcoding import get_transcode_causes
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
-from empulse.transcode_causes import steps
+from empulse.transcode_causes import describe, steps
 from empulse.web import transcoding
 from empulse.web.auth import COOKIE_NAME
 from tests.test_linked_users import fill
@@ -173,7 +173,7 @@ H264 = {"video_codec": "H264", "width": 1920, "height": 800, "video_bitrate": 5_
 async def test_facts_are_about_the_reason(db, reasons, video, transcode, facts):
     await play(db, *reasons, plays=3, video=video, transcode=transcode)
 
-    assert [cause.facts for cause in (await causes(db)).causes] == [facts]
+    assert [tuple(map(describe, cause.facts)) for cause in (await causes(db)).causes] == [facts]
 
 
 async def test_facts_of_different_plays(db):
@@ -182,7 +182,7 @@ async def test_facts_of_different_plays(db):
     # An imported play has no source, and one that lost its details only has the codec it got
     await play(db, BITRATE, CODEC, transcode={"video_codec": "H264", "video_bitrate": 9 * 10**6})
 
-    assert [cause.facts for cause in (await causes(db)).causes] == [
+    assert [tuple(map(describe, cause.facts)) for cause in (await causes(db)).causes] == [
         ("files 20\u00a0Mbps, players get 5\u00a0Mbps", "HEVC → H264, AV1 → H264"),
     ]
 
@@ -191,7 +191,7 @@ async def test_facts_of_different_plays(db):
 async def test_plays_that_lost_their_details(db, stream_info):
     await play(db, plays=3, stream_info=stream_info, video_decision="Transcode", transcode_video_codec="h264")
 
-    assert [(cause.reasons, cause.facts) for cause in (await causes(db)).causes] == [((), ("to H264",))]
+    assert [(cause.reasons, tuple(map(describe, cause.facts))) for cause in (await causes(db)).causes] == [((), ("to H264",))]
 
 
 async def test_linked_users_are_one_person_and_the_last_ten_plays_are_named(db):
@@ -416,3 +416,25 @@ async def test_admins_have_the_two_charts_here_and_everyone_else_in_graphs(clien
     assert "/transcoding" not in graphs
     for url in ("/transcoding", "/api/transcode-causes"):
         assert (await client.get(url)).status_code == 403
+
+
+async def test_everyone_gets_the_causes_in_their_language(client):  # noqa: F811
+    """The query remembers them for whoever asks next."""
+    video = {"codec": "HEVC", "bitrate": 17_500_000, "framerate": 59.9}
+    await play(client._test_db, BITRATE, CODEC, "VideoFramerateNotSupported", plays=3, at=datetime.now(UTC), video=video, transcode=H264)
+    await play(client._test_db, SUBTITLES, at=datetime.now(UTC), device_name=None)
+
+    async def ask(language):
+        page = await client.get("/api/transcode-causes", headers={"Accept-Language": language})
+        return visible_text(page.text)
+
+    first, german, english = await ask("en"), await ask("de"), await ask("en")
+
+    assert first == english
+    for text in ("4 h of video converted in the last 30 days", "files 17.5 Mbps, players get 5 Mbps", "59.9 fps → 30 fps",
+                 "Bitrate exceeds limit", CHECK_QUALITY, OTHER_PLAYER, "3 plays", "1 more play with other causes"):
+        assert text in english, text
+    for text in ("In den letzten 30 Tagen wurden 4 h Video umgewandelt", "Dateien 17,5 Mbps, Player erhalten 5 Mbps", "59,9 fps → 30 fps",
+                 "Bitrate über dem Limit", "Prüfe die Qualitätseinstellung", "Versuche es mit einem anderen Player", "3 Wiedergaben",
+                 "1 weitere Wiedergabe mit anderer Ursache"):
+        assert text in german, text

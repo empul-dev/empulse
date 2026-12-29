@@ -4,10 +4,11 @@
 {% set tc = info.get('transcode', {}) %}
 {% set has_detail = video or audio %}
 {# Plays recorded until 0.2.26 have newer details than decisions #}
-{% macro decision(is_direct, recorded) %}{% if record.stream_kind == 'DirectPlay' %}Direct Play{% elif is_direct is none or is_direct is undefined %}{{ recorded or 'Direct Play' }}{% else %}{{ 'Direct Stream' if is_direct else 'Transcode' }}{% endif %}{% endmacro %}
+{% macro decision(is_direct, recorded) %}{% if record.stream_kind == 'DirectPlay' %}{{ _('Direct Play') }}{% elif is_direct is none or is_direct is undefined %}{{ (recorded or 'Direct Play') | translate }}{% else %}{{ _('Direct Stream') if is_direct else _('Transcode') }}{% endif %}{% endmacro %}
 {# Emby does not tell the bit depth and range of converted video #}
 {% set is_video_converted = record.stream_kind != 'DirectPlay' and tc.get('is_video_direct') is false %}
-{% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}Unknown{% else %}{{ '%d' % ((source if is_direct else sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
+{% macro sent_bitrate(source, sent, is_direct) %}{% if is_direct is false and not sent %}{{ _('Unknown') }}{% else %}{{ '%d' % ((source if is_direct else sent or source) / 1000) }} kbps{% endif %}{% endmacro %}
+{% macro channels(count) %}{% set name = {1: _('Mono'), 2: _('Stereo'), 6: '5.1', 8: '7.1'}.get(count) %}{{ count }}{% if name %} ({{ name }}){% endif %}{% endmacro %}
 
 <div class="detail-inner">
     <div class="detail-poster">
@@ -17,7 +18,7 @@
         <div class="detail-title">
             {% if may_see(record.poster_id) %}<a href="{{ record.item_link }}">{{ record.display_title }}</a>{% else %}<span>{{ record.display_title }}</span>{% endif %}
             <span class="detail-user">{{ record.user_name }}</span>
-            {% if record.imported %}<span class="detail-user">Imported from Playback Reporting</span>{% endif %}
+            {% if record.imported %}<span class="detail-user">{{ _("Imported from Playback Reporting") }}</span>{% endif %}
         </div>
 
         {# === Playback Timeline === #}
@@ -27,32 +28,32 @@
                 <div class="timeline-bar">
                     <div class="tl-fill" style="width: {{ [record.percent_complete or 0, 100] | min }}%"></div>
                     {% for m in markers %}
-                    <div class="tl-marker" style="left: {{ m.pct }}%" data-tip="{% if m.start_iso %}Paused at {{ m.start_iso | fmt_time(display) }}{% else %}{{ m.label }}{% endif %}"></div>
+                    <div class="tl-marker" style="left: {{ m.pct }}%" data-tip="{% if m.start_iso %}{{ _("Paused at %(time)s", time=m.start_iso | fmt_time(display)) }}{% else %}{{ m.label }}{% endif %}"></div>
                     {% endfor %}
                 </div>
-                <div class="timeline-pct">{% if record.percent_complete is none %}Progress unknown{% else %}{% if record.imported %}≈ {% endif %}{{ record.percent_complete }}%{% endif %}</div>
+                <div class="timeline-pct">{% if record.percent_complete is none %}{{ _("Progress unknown") }}{% else %}{% if record.imported %}≈ {% endif %}{{ record.percent_complete | exact_number }}%{% endif %}</div>
             </div>
             <div class="timeline-stats">
-                <div class="timeline-stat" data-tip="When playback started">
-                    <span class="ts-label">Started</span>
+                <div class="timeline-stat" data-tip="{{ _("When playback started") }}">
+                    <span class="ts-label">{{ _("Started") }}</span>
                     <span class="ts-value">{{ record.started_at | fmt_datetime(display) }}</span>
                 </div>
-                <div class="timeline-stat" data-tip="When playback stopped">
-                    <span class="ts-label">Stopped</span>
+                <div class="timeline-stat" data-tip="{{ _("When playback stopped") }}">
+                    <span class="ts-label">{{ _("Stopped") }}</span>
                     <span class="ts-value">{{ record.stopped_at | fmt_datetime(display) }}</span>
                 </div>
-                <div class="timeline-stat" data-tip="Content watched / total runtime">
-                    <span class="ts-label">Watched</span>
+                <div class="timeline-stat" data-tip="{{ _("Content watched / total runtime") }}">
+                    <span class="ts-label">{{ _("Watched") }}</span>
                     <span class="ts-value">{{ record.duration_display }}{% if record.runtime_display %} / {{ record.runtime_display }}{% endif %}</span>
                 </div>
                 {% if record.paused_seconds > 0 %}
-                <div class="timeline-stat" data-tip="Total time paused during this session">
-                    <span class="ts-label">Paused</span>
+                <div class="timeline-stat" data-tip="{{ _("Total time paused during this session") }}">
+                    <span class="ts-label">{{ _("Paused") }}</span>
                     <span class="ts-value">{{ record.paused_display }}{% if record.parsed_pause_events | length > 0 %} ({{ record.parsed_pause_events | length }}x){% endif %}</span>
                 </div>
                 {% endif %}
-                <div class="timeline-stat" data-tip="Wall-clock time from start to stop (includes pauses)">
-                    <span class="ts-label">Session</span>
+                <div class="timeline-stat" data-tip="{{ _("Wall-clock time from start to stop (includes pauses)") }}">
+                    <span class="ts-label">{{ _("Session") }}</span>
                     <span class="ts-value">{{ record.session_time_display }}</span>
                 </div>
             </div>
@@ -63,7 +64,7 @@
         <div class="detail-streams">
             <div class="detail-stream-section">
                 <div class="detail-stream-header">
-                    <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") }}</span>
+                    <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") | translate }}</span>
                 </div>
                 {% set summary = info | transcode_summary %}
                 {% if summary or tc.get('reasons') %}
@@ -80,23 +81,23 @@
                 <table class="detail-stream-tbl">
                     {% if media.get('container') %}
                     <tr>
-                        <td class="ds-label">Container</td>
+                        <td class="ds-label">{{ _("Container") }}</td>
                         <td class="ds-src">{{ media.get('container', '') }}</td>
                         <td class="ds-arrow">&rarr;</td>
                         <td class="ds-dst">{{ tc.get('container') or media.get('container', '') }}</td>
                     </tr>
                     {% endif %}
                     {% if video %}
-                    <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ decision(tc.get('is_video_direct'), record.video_decision) }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">{{ _("Video") }} <span class="ds-decision">{{ decision(tc.get('is_video_direct'), record.video_decision) }}</span></td></tr>
                     <tr>
-                        <td class="ds-label">Codec</td>
+                        <td class="ds-label">{{ _("Codec") }}</td>
                         <td class="ds-src">{{ video.get('codec', '') }}{% if video.get('profile') %} ({{ video.get('profile') }}){% endif %}</td>
                         <td class="ds-arrow">&rarr;</td>
                         <td class="ds-dst">{{ tc.get('video_codec') or video.get('codec', '') }}</td>
                     </tr>
                     {% if video.get('width') %}
                     <tr>
-                        <td class="ds-label">Resolution</td>
+                        <td class="ds-label">{{ _("Resolution") }}</td>
                         <td class="ds-src">{{ video.get('width', '') }}x{{ video.get('height', '') }}</td>
                         <td class="ds-arrow">&rarr;</td>
                         <td class="ds-dst">{% if tc.get('width') %}{{ tc.get('width') }}x{{ tc.get('height') }}{% else %}{{ video.get('width', '') }}x{{ video.get('height', '') }}{% endif %}</td>
@@ -104,7 +105,7 @@
                     {% endif %}
                     {% if video.get('bitrate') %}
                     <tr>
-                        <td class="ds-label">Bitrate</td>
+                        <td class="ds-label">{{ _("Bitrate") }}</td>
                         <td class="ds-src">{{ '%d' % ((video.get('bitrate', 0) or 0) / 1000) }} kbps</td>
                         <td class="ds-arrow">&rarr;</td>
                         <td class="ds-dst">{{ sent_bitrate(video.get('bitrate'), tc.get('video_bitrate'), tc.get('is_video_direct')) }}</td>
@@ -112,48 +113,48 @@
                     {% endif %}
                     {% if video.get('framerate') %}
                     <tr>
-                        <td class="ds-label">Framerate</td>
-                        <td class="ds-src">{{ video.get('framerate') }} fps</td>
+                        <td class="ds-label">{{ _("Framerate") }}</td>
+                        <td class="ds-src">{{ video.get('framerate') | exact_number }} fps</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{% if tc.get('framerate') %}{{ tc.get('framerate') }} fps{% else %}{{ video.get('framerate') }} fps{% endif %}</td>
+                        <td class="ds-dst">{% if tc.get('framerate') %}{{ tc.get('framerate') | exact_number }} fps{% else %}{{ video.get('framerate') | exact_number }} fps{% endif %}</td>
                     </tr>
                     {% endif %}
                     {% if video.get('bit_depth') %}
                     <tr>
-                        <td class="ds-label">Bit Depth</td>
-                        <td class="ds-src">{{ video.get('bit_depth') }}-bit</td>
+                        <td class="ds-label">{{ _("Bit Depth") }}</td>
+                        <td class="ds-src">{{ _("%(count)s-bit", count=video.get('bit_depth')) }}</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{% if is_video_converted %}Unknown{% else %}{{ video.get('bit_depth') }}-bit{% endif %}</td>
+                        <td class="ds-dst">{% if is_video_converted %}{{ _('Unknown') }}{% else %}{{ _("%(count)s-bit", count=video.get('bit_depth')) }}{% endif %}</td>
                     </tr>
                     {% endif %}
                     {% if video.get('video_range') %}
                     <tr>
-                        <td class="ds-label">Dynamic Range</td>
+                        <td class="ds-label">{{ _("Dynamic Range") }}</td>
                         <td class="ds-src">{{ video.get('video_range', '') }}</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ 'Unknown' if is_video_converted else video.get('video_range', '') }}</td>
+                        <td class="ds-dst">{{ _('Unknown') if is_video_converted else video.get('video_range', '') }}</td>
                     </tr>
                     {% endif %}
                     {% endif %}
                     {% if audio %}
-                    <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ decision(tc.get('is_audio_direct'), record.audio_decision) }}</span></td></tr>
+                    <tr class="ds-section-row"><td colspan="4">{{ _("Audio") }} <span class="ds-decision">{{ decision(tc.get('is_audio_direct'), record.audio_decision) }}</span></td></tr>
                     <tr>
-                        <td class="ds-label">Codec</td>
+                        <td class="ds-label">{{ _("Codec") }}</td>
                         <td class="ds-src">{{ audio.get('codec', '') }}</td>
                         <td class="ds-arrow">&rarr;</td>
                         <td class="ds-dst">{{ tc.get('audio_codec') or audio.get('codec', '') }}</td>
                     </tr>
                     {% if audio.get('channels') %}
                     <tr>
-                        <td class="ds-label">Channels</td>
-                        <td class="ds-src">{{ audio.get('channels', '') }}{% if audio.get('channels', 0) == 6 %} (5.1){% elif audio.get('channels', 0) == 8 %} (7.1){% elif audio.get('channels', 0) == 2 %} (Stereo){% elif audio.get('channels', 0) == 1 %} (Mono){% endif %}</td>
+                        <td class="ds-label">{{ _("Channels") }}</td>
+                        <td class="ds-src">{{ channels(audio.get('channels')) }}</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ tc.get('audio_channels') or audio.get('channels', '') }}{% set dst_ch = tc.get('audio_channels') or audio.get('channels', 0) %}{% if dst_ch == 6 %} (5.1){% elif dst_ch == 8 %} (7.1){% elif dst_ch == 2 %} (Stereo){% elif dst_ch == 1 %} (Mono){% endif %}</td>
+                        <td class="ds-dst">{{ channels(tc.get('audio_channels') or audio.get('channels')) }}</td>
                     </tr>
                     {% endif %}
                     {% if audio.get('bitrate') %}
                     <tr>
-                        <td class="ds-label">Bitrate</td>
+                        <td class="ds-label">{{ _("Bitrate") }}</td>
                         <td class="ds-src">{{ '%d' % ((audio.get('bitrate', 0) or 0) / 1000) }} kbps</td>
                         <td class="ds-arrow">&rarr;</td>
                         <td class="ds-dst">{{ sent_bitrate(audio.get('bitrate'), tc.get('audio_bitrate'), tc.get('is_audio_direct')) }}</td>
@@ -161,15 +162,15 @@
                     {% endif %}
                     {% if audio.get('sample_rate') %}
                     <tr>
-                        <td class="ds-label">Sample Rate</td>
-                        <td class="ds-src">{{ '%.1f' % ((audio.get('sample_rate', 0) or 0) / 1000) }} kHz</td>
+                        <td class="ds-label">{{ _("Sample Rate") }}</td>
+                        <td class="ds-src">{{ ((audio.get('sample_rate', 0) or 0) / 1000) | number(1) }} kHz</td>
                         <td class="ds-arrow">&rarr;</td>
-                        <td class="ds-dst">{{ '%.1f' % ((audio.get('sample_rate', 0) or 0) / 1000) }} kHz</td>
+                        <td class="ds-dst">{{ ((audio.get('sample_rate', 0) or 0) / 1000) | number(1) }} kHz</td>
                     </tr>
                     {% endif %}
                     {% if audio.get('language') %}
                     <tr>
-                        <td class="ds-label">Language</td>
+                        <td class="ds-label">{{ _("Language") }}</td>
                         <td class="ds-src">{{ audio.get('language', '') | title }}</td>
                         <td class="ds-arrow">&rarr;</td>
                         <td class="ds-dst">-</td>
@@ -184,23 +185,23 @@
         {# Fallback for old records without stream_info JSON #}
         <div class="detail-streams">
             <div class="detail-stream-header">
-                <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") }}</span>
+                <span class="play-method-badge" data-kind="{{ record.stream_kind }}">{{ stream_kinds.get(record.stream_kind, "Unknown") | translate }}</span>
             </div>
             <table class="detail-stream-tbl">
                 {% if record.video_decision %}
-                <tr class="ds-section-row"><td colspan="4">Video <span class="ds-decision">{{ decision(none, record.video_decision) }}</span></td></tr>
+                <tr class="ds-section-row"><td colspan="4">{{ _("Video") }} <span class="ds-decision">{{ decision(none, record.video_decision) }}</span></td></tr>
                 {% if record.transcode_video_codec %}
                 <tr>
-                    <td class="ds-label">Transcode Codec</td>
+                    <td class="ds-label">{{ _("Transcode Codec") }}</td>
                     <td class="ds-src" colspan="3">{{ record.transcode_video_codec | upper }}</td>
                 </tr>
                 {% endif %}
                 {% endif %}
                 {% if record.audio_decision %}
-                <tr class="ds-section-row"><td colspan="4">Audio <span class="ds-decision">{{ decision(none, record.audio_decision) }}</span></td></tr>
+                <tr class="ds-section-row"><td colspan="4">{{ _("Audio") }} <span class="ds-decision">{{ decision(none, record.audio_decision) }}</span></td></tr>
                 {% if record.transcode_audio_codec %}
                 <tr>
-                    <td class="ds-label">Transcode Codec</td>
+                    <td class="ds-label">{{ _("Transcode Codec") }}</td>
                     <td class="ds-src" colspan="3">{{ record.transcode_audio_codec | upper }}</td>
                 </tr>
                 {% endif %}
@@ -210,19 +211,19 @@
         {% endif %}
 
         <div class="detail-meta">
-            <span><strong>Player:</strong> {{ record.device_name or '' }}</span>
-            <span><strong>Product:</strong> {{ record.client or '' }}</span>
-            <span><strong>Platform:</strong> {{ record.platform_name }}</span>
-            {% if record.ip_address %}<span><strong>IP:</strong> {{ record.ip_address }}</span>{% endif %}
+            <span><strong>{{ _("Player") }}:</strong> {{ record.device_name or '' }}</span>
+            <span><strong>{{ _("Product") }}:</strong> {{ record.client or '' }}</span>
+            <span><strong>{{ _("Platform") }}:</strong> {{ record.platform_name }}</span>
+            {% if record.ip_address %}<span><strong>{{ _("IP") }}:</strong> {{ record.ip_address }}</span>{% endif %}
         </div>
         <div class="detail-actions">
             <button class="btn-delete"
                     hx-delete="/api/history/{{ record.id }}"
-                    hx-confirm="Delete this history record?"
+                    hx-confirm="{{ _("Delete this history record?") }}"
                     hx-target="closest tr.detail-row"
                     hx-swap="delete"
                     hx-on::after-request="if(event.detail.successful) { var prev = this.closest('tr').previousElementSibling; if(prev) prev.remove(); }">
-                Delete
+                {{ _("Delete") }}
             </button>
         </div>
     </div>

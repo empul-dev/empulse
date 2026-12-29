@@ -18,7 +18,9 @@ from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
 from empulse.database import get_db
 from empulse.db import persons as persons_db, users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
+from empulse.db.display import get_own_choice
 from empulse.formatting import LIBRARY_LABELS
+from empulse.i18n import mark, t
 from empulse.models import PersonInfo, HistoryRecord
 from empulse.period import Period
 from empulse.play_scope import PlayScope
@@ -26,7 +28,8 @@ from empulse.sign_in import Answers, SignIn, ask_only_server, ask_several, waiti
 from empulse.web.auth import (
     check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, LOCAL_ADMIN, SESSION_MAX_AGE,
 )
-from empulse.web.deps import admin_only, display_tz, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
+from empulse.web.deps import admin_only, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
+from empulse.web.display import choice_in_browser, display_defaults, display_tz, keep_language_for_login
 from empulse.web.playback_import import offers_import
 from empulse.web.review import review_banner
 
@@ -83,7 +86,7 @@ async def user_detail(request: Request, user_id: str, scope: PlayScope = Depends
     db = get_db()
     user_data = await users_db.get_person(db, user_id)
     if not user_data:
-        user_data = {"emby_user_id": user_id, "username": "Unknown", "total_plays": 0, "total_duration": 0}
+        user_data = {"emby_user_id": user_id, "username": t("Unknown"), "total_plays": 0, "total_duration": 0}
     user = PersonInfo(**user_data)
     user_stats = await stats_db.get_user_stats(db, user_id)
     period = Period.last(30, display_tz(request))
@@ -110,9 +113,9 @@ class EmbyStatus(Enum):
 
 
 _ITEM_NOTICES = {
-    EmbyStatus.MISSING: "This item is no longer in Emby.",
-    EmbyStatus.UNREACHABLE: "Emby is currently unreachable.",
-    EmbyStatus.NOT_CONNECTED: "The Emby server of this item is not connected.",
+    EmbyStatus.MISSING: mark("This item is no longer in Emby."),
+    EmbyStatus.UNREACHABLE: mark("Emby is currently unreachable."),
+    EmbyStatus.NOT_CONNECTED: mark("The Emby server of this item is not connected."),
 }
 
 
@@ -170,7 +173,7 @@ async def _item_from_history(db, scope: PlayScope, item_id: str, as_series: bool
     series_id = rec["series_id"] if scope.may_see(rec["series_id"]) else None
     item = {
         "Id": (series_id if as_series else None) or item_id,
-        "Name": (name or rec.get("series_name") or rec.get("item_name") or "Unknown"),
+        "Name": (name or rec.get("series_name") or rec.get("item_name") or t("Unknown")),
         "Type": "Series" if as_series else (rec.get("item_type") or ""),
         "ProductionYear": rec.get("year"),
         "SeriesName": rec.get("series_name") or "",
@@ -251,9 +254,9 @@ async def item_detail(
             (item_data, item_id), status = found, EmbyStatus.OK
 
     # Without an API key Emby refuses every request, which says nothing about the item
-    notice = _ITEM_NOTICES.get(status) if settings.emby_api_key else None
+    notice = t(_ITEM_NOTICES.get(status, "")) if settings.emby_api_key else ""
     if notice and item_data:
-        notice += " Showing saved details."
+        notice += " " + t("Showing saved details.")
 
     # For series/episodes, use series name for stats
     is_series = as_series or item_data.get("Type") == "Series" or bool(
@@ -422,21 +425,21 @@ async def library_detail(request: Request, item_type: str, scope: PlayScope = De
         top_users = await stats_db.get_library_top_users(db, scope, item_type, period, limit=10)
     return templates.TemplateResponse(request, "library.html", {
         "active": "libraries",
-        "item_type": item_type, "label": label, "period": period,
+        "item_type": item_type, "label": t(label), "period": period,
         "lib_stats": lib_stats, "top_items": top_items, "top_users": top_users,
     })
 
 
 _LOGIN_ERRORS = {
-    "invalid": "Invalid username or password.",
-    "rate_limited": "Too many attempts. Please try again later.",
-    "rejected": "Request rejected.",
-    "expired": "Please sign in again.",
-    "emby_down": "Emby is unavailable right now. Try again later.",
+    "invalid": mark("Invalid username or password."),
+    "rate_limited": mark("Too many attempts. Please try again later."),
+    "rejected": mark("Request rejected."),
+    "expired": mark("Please sign in again."),
+    "emby_down": mark("Emby is unavailable right now. Try again later."),
     # For every name, also one that is on no server
-    "partly_down": "Sign-in failed. Check your username and password, or try again later: Emby is not fully available.",
-    "unknown_server": "Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY.",
-    "disabled": "Your account has not been enabled yet. Ask an admin to enable it.",
+    "partly_down": mark("Sign-in failed. Check your username and password, or try again later: Emby is not fully available."),
+    "unknown_server": mark("Empulse cannot tell which Emby server this is. Ask an admin to check EMBY_API_KEY."),
+    "disabled": mark("Your account has not been enabled yet. Ask an admin to enable it."),
 }
 
 
@@ -459,7 +462,7 @@ def _client_ip(request: Request) -> str:
 
 @router.get("/login")
 async def login_page(request: Request, error: str = ""):
-    return _login_page(request, error=_LOGIN_ERRORS.get(error, ""))
+    return _login_page(request, error=t(_LOGIN_ERRORS.get(error, "")))
 
 
 @router.post("/login")
@@ -587,6 +590,8 @@ async def _open_session(request: Request, sign_in: SignIn | None, fallback_name:
         httponly=True, samesite="lax", max_age=SESSION_MAX_AGE,
         secure=request.url.scheme == "https",
     )
+    choice = await get_own_choice(db, sign_in.user_id) if sign_in else choice_in_browser(request)
+    keep_language_for_login(response, choice["language"])
     return response
 
 
@@ -628,6 +633,7 @@ async def settings_page(request: Request):
         "active": "settings",
         "settings": SettingsView.from_settings(), "server_info": server_info,
         "servers": await connections.status() if connections else [],
+        "display_defaults": display_defaults(request),
         "update_info": update_info,
         "update_check_enabled": bool(update_checker),
     })

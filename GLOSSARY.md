@@ -54,6 +54,16 @@ _Avoid_: viewer type (a viewer is a role)
 A series or movie that an admin keeps out of one person's year in review. It is not named or shown, but its plays still count in the totals. The dashboard banner of admins, which covers everyone's plays, leaves out what is hidden for any user.
 _Avoid_: excluded, deleted
 
+## Display
+
+**Display default**:
+The date format, time format and start of the week that an admin sets for everyone without an own display choice. Each is either fixed or automatic, which means that it fits the language and region of whoever is looking. The display timezone is not part of it, because it applies to everyone.
+_Avoid_: display settings (does not say whose), global format
+
+**Own display choice**:
+The language and the formats that a user has chosen for themselves. It belongs to the user, not to the person, so linked users can have different ones.
+_Avoid_: preferences, profile, locale
+
 ## Plays
 
 **Imported play**:

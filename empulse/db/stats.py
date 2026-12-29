@@ -6,7 +6,7 @@ import aiosqlite
 from empulse.db.cached import cached
 from empulse.db.movies import find_movie, with_visible_links
 from empulse.db.persons import get_person_scope, with_person_names
-from empulse.formatting import format_transcode_reason, video_format
+from empulse.formatting import english_transcode_reason, video_format
 from empulse.period import Period, _local, _zone
 from empulse.play_scope import PlayScope
 
@@ -682,7 +682,8 @@ async def get_transcode_reasons_by_client(
     """Transcoded plays per client split by Emby TranscodeReasons, for a
     stacked bar. A play with several reasons counts once per reason; plays
     with none stored (pre-0.2.8 rows, or Emby gave none) count as "Unknown".
-    Reasons beyond the top ``reasons`` overall collapse into "Other"."""
+    Reasons beyond the top ``reasons`` overall collapse into "Other". The names
+    of the reasons stay English."""
     cursor = await db.execute(
         f"""WITH t AS MATERIALIZED (  -- else SQLite joins it row by row
                SELECT client,
@@ -707,7 +708,7 @@ async def get_transcode_reasons_by_client(
     client_names = list(dict.fromkeys(r["client"] for r in rows))
     counts: dict[str, dict[str, int]] = {}
     for r in rows:
-        label = format_transcode_reason(r["reason"] or "") or "Unknown"
+        label = english_transcode_reason(r["reason"] or "") or "Unknown"
         per = counts.setdefault(label, {})
         per[r["client"]] = per.get(r["client"], 0) + r["plays"]
 

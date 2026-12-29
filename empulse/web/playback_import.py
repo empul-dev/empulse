@@ -10,11 +10,13 @@ from starlette.responses import Response
 from empulse.app import templates
 from empulse.database import MIN_PLAY_SECONDS, get_db
 from empulse.db import history as history_db, stats as stats_db
+from empulse.i18n import message_of, t
 from empulse.period import Period, _local_date
 from empulse.play_scope import PlayScope
 from empulse.playback_import import PlaybackImport
 from empulse.safe_write import ChangeError
-from empulse.web.deps import admin_only, display_tz, get_scope
+from empulse.web.deps import admin_only, get_scope
+from empulse.web.display import display_tz
 from empulse.web.servers import client_for_server
 
 router = APIRouter(prefix="/playback-import", dependencies=[Depends(admin_only)])
@@ -67,7 +69,7 @@ async def check(request: Request, recent: bool = False, service: PlaybackImport 
     try:
         found = await (service.recent_check() if recent else service.check())
     except ChangeError as error:
-        return _result(request, error=str(error))
+        return _result(request, error=t(message_of(error)))
     return templates.TemplateResponse(
         request, "partials/playback_import_check.html", {"found": found, "min_minutes": MIN_PLAY_SECONDS // 60}
     )
@@ -85,7 +87,7 @@ async def start_import(request: Request, service: PlaybackImport = Depends(get_i
     try:
         entry = await service.run()
     except ChangeError as error:
-        return _result(request, error=str(error))
+        return _result(request, error=t(message_of(error)))
     return _result(request, action="imported", count=entry.play_count if entry else 0)
 
 
@@ -94,7 +96,7 @@ async def remove_imports(request: Request, service: PlaybackImport = Depends(get
     try:
         count = await service.remove()
     except ChangeError as error:
-        return _result(request, error=str(error))
+        return _result(request, error=t(message_of(error)))
     return _result(request, action="removed", count=count or 0)
 
 

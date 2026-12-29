@@ -18,14 +18,14 @@
     <thead>
         <tr>
             <th class="col-expand"></th>
-            {{ sort_header('Date', 'date', sort_by, sort_order) }}
-            {{ sort_header('User', 'user', sort_by, sort_order) }}
-            {{ sort_header('IP Address', 'ip', sort_by, sort_order) }}
-            <th>Platform</th>
-            {{ sort_header('Product', 'product', sort_by, sort_order) }}
-            {{ sort_header('Player', 'player', sort_by, sort_order) }}
-            {{ sort_header('Title', 'title', sort_by, sort_order) }}
-            {{ sort_header('Duration', 'duration', sort_by, sort_order) }}
+            {{ sort_header(_('Date'), 'date', sort_by, sort_order) }}
+            {{ sort_header(_('User'), 'user', sort_by, sort_order) }}
+            {{ sort_header(_('IP Address'), 'ip', sort_by, sort_order) }}
+            <th>{{ _("Platform") }}</th>
+            {{ sort_header(_('Product'), 'product', sort_by, sort_order) }}
+            {{ sort_header(_('Player'), 'player', sort_by, sort_order) }}
+            {{ sort_header(_('Title'), 'title', sort_by, sort_order) }}
+            {{ sort_header(_('Duration'), 'duration', sort_by, sort_order) }}
         </tr>
     </thead>
     <tbody>
@@ -35,12 +35,12 @@
                 <span class="expand-chevron" id="chev-{{ r.id }}">&#9656;</span>
             </td>
             <td class="col-date">{{ r.started_at | fmt_date(display) }}</td>
-            <td class="col-user"><a href="/users/{{ r.user_id }}">{{ r.user_name or "Unknown" }}</a>{{ server_suffix.get(r.server_id, "") }}</td>
+            <td class="col-user"><a href="/users/{{ r.user_id }}">{{ r.user_name or _("Unknown") }}</a>{{ server_suffix.get(r.server_id, "") }}</td>
             <td class="col-ip">{{ r.ip_address or "" }}</td>
             <td class="col-platform">{{ r.platform_name }}</td>
             <td class="col-product">{{ r.client or "" }}</td>
             <td class="col-player">
-                {% set kind = stream_kinds.get(r.stream_kind, "Unknown") %}
+                {% set kind = stream_kinds.get(r.stream_kind, "Unknown") | translate %}
                 <span class="pm-dot" data-kind="{{ r.stream_kind }}" role="img" aria-label="{{ kind }}" title="{{ kind }}"></span>
                 {{ r.device_name or "" }}
             </td>
@@ -58,7 +58,7 @@
         <tr class="detail-row" id="detail-{{ r.id }}" style="display:none">
             <td colspan="9">
                 <div class="detail-content-wrap" id="detail-content-{{ r.id }}">
-                    <p class="detail-loading">Loading...</p>
+                    <p class="detail-loading">{{ _("Loading...") }}</p>
                 </div>
             </td>
         </tr>
@@ -72,17 +72,17 @@
     <ul>
         {% if page > 1 %}
         <li><a href="#" hx-get="/api/history-table?page={{ page - 1 }}{{ filter_params }}"
-               hx-target="#history-table">&laquo; Prev</a></li>
+               hx-target="#history-table">&laquo; {{ _("Prev") }}</a></li>
         {% endif %}
-        <li><small>Page {{ page }} of {{ total_pages }}</small></li>
+        <li><small>{{ _("Page %(page)s of %(pages)s", page=page, pages=total_pages) }}</small></li>
         {% if page < total_pages %}
         <li><a href="#" hx-get="/api/history-table?page={{ page + 1 }}{{ filter_params }}"
-               hx-target="#history-table">Next &raquo;</a></li>
+               hx-target="#history-table">{{ _("Next") }} &raquo;</a></li>
         {% endif %}
     </ul>
 </nav>
 {% endif %}
 
 {% else %}
-<p class="empty-state">No history records found.</p>
+<p class="empty-state">{{ _("No history records found.") }}</p>
 {% endif %}

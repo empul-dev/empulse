@@ -25,6 +25,7 @@ from empulse.db.history import FIRST_YEAR, OWN_PLAY, SAME_PLAY, insert_sql
 from empulse.emby.cache import remember_for
 from empulse.emby.client import EmbyClient, IncompleteAnswerError, PlaybackReportingError, describe_problem
 from empulse.emby.models import EmbyNowPlayingItem, PlaybackReportingRow
+from empulse.i18n import mark, message_of, t
 from empulse.safe_write import UnsavedSessions, ChangeError, SafeWriter
 from empulse.stream_kind import cost, stream_kind
 
@@ -150,12 +151,12 @@ class ImportCheck:
             by_user[play.user_id].append(play)
         totals = [
             UserTotal(
-                plays[0].user_name or "Unknown", len(plays), sum(p.duration_seconds for p in plays),
+                plays[0].user_name or t("Unknown"), len(plays), sum(p.duration_seconds for p in plays),
                 min(p.started_at for p in plays).isoformat(), max(p.started_at for p in plays).isoformat(),
             )
             for plays in by_user.values()
         ]
-        return sorted(totals, key=lambda t: (-t.plays, t.user_name.casefold()))
+        return sorted(totals, key=lambda total: (-total.plays, total.user_name.casefold()))
 
 
 @dataclass(frozen=True)
@@ -378,17 +379,17 @@ class PlaybackImport(SafeWriter):
             }
             items = await self._client.get_played_items(sorted(wanted))
         except PlaybackReportingError as error:
-            raise ChangeError(str(error)) from error
+            raise ChangeError(message_of(error)) from error
         except httpx.HTTPError as error:
             logger.warning("Could not read from Playback Reporting: %s", type(error).__name__)
             if isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 401:
-                raise ChangeError("Emby did not accept the API key.") from error
-            raise ChangeError("Emby could not be reached.") from error
+                raise ChangeError(mark("Emby did not accept the API key.")) from error
+            raise ChangeError(mark("Emby could not be reached.")) from error
         except IncompleteAnswerError as error:
             raise ChangeError(describe_problem(error)) from error
         except (ValueError, TypeError, AttributeError) as error:
             logger.warning("Unexpected answer while reading from Playback Reporting: %s", type(error).__name__)
-            raise ChangeError("Emby sent an unexpected answer.") from error
+            raise ChangeError(mark("Emby sent an unexpected answer.")) from error
         playing = {
             (s.user_id, s.now_playing_item.id) for s in sessions if s.user_id and s.now_playing_item
         }

@@ -138,3 +138,45 @@ async def test_retired_feature_removal_is_backed_up_and_recoverable(
             assert db.execute("SELECT value FROM app_metadata WHERE key = 'release'").fetchone() == (source_release,)
         else:
             assert db.execute("SELECT name FROM sqlite_master WHERE name = 'app_metadata'").fetchone() is None
+
+
+DISPLAY_OF_AN_EARLIER_VERSION = """CREATE TABLE display_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1), date_format TEXT DEFAULT 'YYYY-MM-DD', time_format TEXT DEFAULT '24h',
+    week_start TEXT DEFAULT 'monday', timezone TEXT DEFAULT 'UTC')"""
+
+
+@pytest.mark.parametrize("saved, expected", [
+    (("DD/MM/YYYY", "24h", "monday", "Europe/Berlin"), ("DD/MM/YYYY", "24h", "monday", "Europe/Berlin")),
+    (("YYYY-MM-DD", "24h", "monday", "Europe/Berlin"), ("YYYY-MM-DD", "24h", "monday", "Europe/Berlin")),
+    (None, ("auto", "auto", "auto", "UTC")),
+])
+async def test_an_upgrade_keeps_the_saved_display_settings(tmp_path, monkeypatch, saved, expected):
+    from empulse.db.display import get_display_settings, get_own_choice, save_display_settings
+
+    path = tmp_path / "empulse.db"
+    with sqlite3.connect(path) as db:
+        db.executescript(database.SCHEMA.replace("""person_id TEXT,  -- users.emby_user_id of the main user, NULL if not linked, see db/persons.py
+    language TEXT,  -- this and the next three: their own display choice, NULL without one
+    date_format TEXT,
+    time_format TEXT,
+    week_start TEXT
+""", "person_id TEXT\n"))
+        assert "language" not in {row[1] for row in db.execute("PRAGMA table_info(users)")}
+        db.execute("DROP TABLE display_settings")
+        db.execute(DISPLAY_OF_AN_EARLIER_VERSION)
+        db.execute("INSERT INTO users (emby_user_id, username) VALUES ('ann', 'Ann')")
+        if saved:
+            db.execute("INSERT INTO display_settings VALUES (1, ?, ?, ?, ?)", saved)
+
+    monkeypatch.setattr(database.settings, "db_path", str(path))
+    monkeypatch.setattr(database, "_db", None)
+    try:
+        for _ in range(2):
+            await database.init_db()
+            assert tuple((await get_display_settings(database.get_db())).values()) == expected
+            assert set((await get_own_choice(database.get_db(), "ann")).values()) == {None}
+        await save_display_settings(database.get_db(), {"timezone": "Europe/Berlin"})
+    finally:
+        await database.close_db()
+    with sqlite3.connect(path) as db:  # what the version before reads: nothing that it would take for a format
+        assert db.execute("SELECT * FROM display_settings").fetchone() == (1, None, None, None, "Europe/Berlin")

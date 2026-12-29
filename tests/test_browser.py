@@ -3,7 +3,9 @@
     uv run --locked --extra dev --with playwright==1.60.0 pytest tests/test_browser.py tests/test_browser_diary.py
 """
 
+import re
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -19,7 +21,7 @@ from demo import demo, sign_in  # noqa: E402
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
     with demo(tmp_path_factory.mktemp("demo")) as (browser, base_url):
-        context = browser.new_context()
+        context = browser.new_context(locale="en-GB")
         sign_in(context, base_url)
         yield context, base_url
 
@@ -47,11 +49,19 @@ def page(site):
 
 @pytest.fixture
 def phone(site):
-    context = site[0].browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    context = site[0].browser.new_context(locale="en-GB", viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     sign_in(context, site[1])
     with open_page(context, site[1]) as page:
         yield page
     context.close()
+
+
+def wait_until(page, expression: str, arg=None) -> None:
+    """Playwright's own wait_for_function needs eval, which the pages forbid."""
+    end = time.monotonic() + 10
+    while not page.evaluate(expression, arg):
+        assert time.monotonic() < end, f"Still not: {expression}"
+        page.wait_for_timeout(30)
 
 
 def asked(page, path: str, action) -> dict[str, str]:
@@ -98,5 +108,135 @@ def test_menu_does_not_overlap_the_name(page, path):
     assert len({round(box["y"]) for box in page.locator("nav.container-fluid > ul:last-child > li > a").evaluate_all("links => links.map(a => a.getBoundingClientRect().toJSON())")}) == 1
     assert page.locator(".nav-hamburger").is_hidden()
     page.set_viewport_size({"width": 1255, "height": 800})
-    assert page.locator(".nav-hamburger").is_visible()
+    page.locator(".nav-hamburger").wait_for()  # visible
 
+
+def test_longer_entries_of_the_menu_go_behind_the_button(page):
+    page.set_viewport_size({"width": 1400, "height": 800})
+    page.goto(page.base, wait_until="networkidle")
+    page.evaluate("document.querySelector('.nav-user-menu').style.width = '900px'; dispatchEvent(new Event('resize'))")
+    assert page.locator(".nav-hamburger").is_hidden()  # the closed menu of the user takes no room
+    page.evaluate("""() => {
+        document.querySelector('.nav-user-menu').style.width = '';
+        document.querySelectorAll('nav.container-fluid > ul:last-child a').forEach(a => { a.textContent += ' and more'; });
+        dispatchEvent(new Event('resize'));
+    }""")
+    assert page.locator(".nav-hamburger").is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+
+
+def test_language_and_formats_can_be_chosen_in_the_user_menu(site):
+    context = site[0].browser.new_context(locale="en-US")
+    sign_in(context, site[1])
+    with open_page(context, site[1]) as page:
+        page.goto(f"{page.base}/graphs", wait_until="networkidle")
+        assert page.evaluate("empulseFormat.formatDate('2026-02-28')") == "02/28/2026"
+        page.locator(".nav-user-btn").click()
+        page.get_by_role("button", name="Language & formats").click()
+        dialog = page.get_by_role("dialog", name="Language & formats")
+        default = dialog.get_by_label("Date format").locator("option").first
+        assert default.inner_text() == "Default (02/28/2026)"
+        dialog.get_by_label("Language", exact=True).select_option(label="Deutsch")
+        assert default.inner_text() == "Default (28.02.2026)"
+        page.keyboard.press("Escape")
+        assert page.evaluate("document.activeElement.className") == "nav-user-btn", "the entry of the menu is hidden again"
+        page.locator(".nav-user-btn").click()
+        page.get_by_role("button", name="Language & formats").click()
+        assert dialog.get_by_label("Language", exact=True).input_value() == "", "what was not saved is gone"
+        dialog.get_by_label("Language", exact=True).select_option(label="Deutsch")
+        dialog.get_by_label("Date format").select_option(label="28/02/2026")
+        dialog.get_by_role("button", name="Save").click()
+
+        page.locator("html[lang=de]").wait_for()
+        page.wait_for_load_state("networkidle")
+        assert page.locator("nav a[href='/diary']").inner_text() == "Tagebuch"
+        assert page.evaluate("[tn('Added %(num)s day ago', 'Added %(num)s days ago', 1), tn('Added %(num)s day ago', 'Added %(num)s days ago', 2)]") == [
+            "Vor 1 Tag hinzugefügt", "Vor 2 Tagen hinzugefügt"]
+        assert page.evaluate("empulseFormat.getDowLabels(true)") == ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+        labels = page.evaluate("[...document.querySelectorAll('canvas')].flatMap(c => Chart.getChart(c)?.data.labels ?? []).map(String)")
+        assert any(re.fullmatch(r"\d\d/\d\d", label) for label in labels) and "Mo" in {label[:2] for label in labels}
+        page.goto(f"{page.base}/history", wait_until="networkidle")
+        assert re.fullmatch(r"\d\d/\d\d/\d{4}", page.locator("td.col-date").first.inner_text())
+        page.goto(f"{page.base}/users/u0/diary", wait_until="networkidle")
+        assert re.search(r"(Mon|Diens|Mitt|Donners|Frei|Sams|Sonn)(tag|woch), \d+\. \w+ 20\d\d", page.locator("main").inner_text())
+    context.close()
+
+
+def test_a_failed_dialog_of_the_user_menu_does_not_reload_the_page(site):
+    """That would lose what someone has typed. Only someone who is signed out gets the login page."""
+    context = site[0].browser.new_context(locale="en-GB")
+    sign_in(context, site[1])
+    messages = []
+    with open_page(context, site[1]) as page:
+        page.on("dialog", lambda dialog: (messages.append(dialog.message), dialog.accept()))
+        page.goto(f"{page.base}/settings")
+        page.evaluate("window.notReloaded = true")
+
+        def open_dialog():
+            page.locator(".nav-user .nav-user-btn").click()
+            page.locator(".nav-display-choice").click()
+
+        for problem in (lambda route: route.fulfill(status=503), lambda route: route.abort()):
+            page.route("**/api/display-choice", problem)
+            with page.expect_event("dialog"):
+                open_dialog()
+            assert page.evaluate("window.notReloaded")
+            assert messages.pop() == "Could not be loaded. Try again."
+            page.unroute("**/api/display-choice")
+
+        open_dialog()
+        page.locator("#display-choice[open]").wait_for()
+        page.locator("#display-choice [data-close]").click()
+        context.clear_cookies()
+        open_dialog()
+        page.wait_for_url("**/login*")
+    context.close()
+    assert not messages
+
+
+def test_charts_in_german_keep_their_colours(site):
+    def charts(locale, path, names):
+        context = site[0].browser.new_context(locale=locale)
+        sign_in(context, site[1])
+        with open_page(context, site[1]) as page:
+            page.goto(f"{page.base}{path}", wait_until="networkidle")
+            sets = page.evaluate("""[...document.querySelectorAll('canvas')].map(c => Chart.getChart(c)).filter(Boolean)
+                .flatMap(chart => chart.data.datasets.map(set => [set.label, set.backgroundColor]))""")
+        context.close()
+        return [colour for name in names for label, colour in sets if label == name]
+
+    for path, english, german in (
+        ("/graphs", ("TV Shows", "Direct Play", "Video transcode"), ("Serien", "Direktwiedergabe", "Video-Transkodierung")),
+        ("/transcoding", ("Video codec not supported", "Direct Play"), ("Video-Codec nicht unterstützt", "Direktwiedergabe")),
+    ):
+        colours = charts("en-GB", path, english)
+        assert len(colours) >= len(english)
+        assert charts("de-DE", path, german) == colours
+
+
+def test_a_review_without_names_has_each_text_in_its_own_language(site):
+    """The page is German, the video English."""
+    context = site[0].browser.new_context(locale="de-DE")
+    sign_in(context, site[1])
+
+    def without_names(route):
+        answer = route.fetch()
+        review = answer.json() | {"username": ""}
+        for movie in review["movie_wall"]:
+            movie["title"] = ""
+        if review["movie_fact"]:
+            review["movie_fact"]["movie"] = ""
+        route.fulfill(json=review)
+
+    with open_page(context, site[1]) as page:
+        page.route("**/api/users/u0/review?*", without_names)
+        page.add_init_script("""window.drawn = []; const draw = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (text) { drawn.push(text); return draw.apply(this, arguments); };""")
+        page.goto(f"{page.base}/users/u0/review")
+        page.locator("#review-canvas[aria-label*='von Unbekannt']").wait_for()
+        page.evaluate("drawn.length = 0")
+        page.locator("#review-lang").select_option("en")
+        wait_until(page, "drawn.includes('Unknown')")
+        assert "Unbekannt" not in page.evaluate("drawn")
+        assert "Unbekannt" in page.locator("#review-titles-list").text_content()
+    context.close()

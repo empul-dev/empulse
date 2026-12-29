@@ -12,6 +12,10 @@ Who may sign in, and who may see what. For changes to login, roles or visibility
 - If an admin has linked them to other users, the plays of those are their own too. `PlayScope.user_ids` holds all users of the person and is looked up with every request (`tests/test_linked_users_access.py`).
 - A user who is not in Emby any more opens no server (`PlayScope.gone_ids`), but their plays stay.
 
+## Own display choice
+
+`PUT /api/display-choice` saves the language and formats of whoever is signed in. It takes no user ID, so nobody can change those of others, not even an admin. `GET` answers with the dialog, also only for whoever asks. The login check reads them together with the session. The local admin has no row in `users`, so theirs are in a cookie, whose values are checked with every request.
+
 ## Several servers
 
 - Viewers get nothing of servers other than their own. `PlayScope.may_see` tells by the prefix of an ID, and `require_visible` refuses before any cache is asked (`tests/test_access_per_server.py`).

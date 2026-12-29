@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% import "partials/stream_charts.html" as stream_charts %}
-{% block title %}Transcoding — Empulse{% endblock %}
+{% block title %}{{ _("Transcoding") }} — Empulse{% endblock %}
 
 {% block content %}
 <div class="section-header">
-    <h2>Transcoding</h2>
+    <h2>{{ _("Transcoding") }}</h2>
     <div class="stat-controls">
-        <span class="stat-controls-label">Last</span>
+        <span class="stat-controls-label">{{ pgettext("before a number of days", "Last") }}</span>
         <input type="number" id="transcoding-days" value="30" min="1" max="365" autocomplete="off"
-               aria-label="Days" class="days-input">
-        <span class="stat-controls-label">days</span>
+               aria-label="{{ _("Days") }}" class="days-input">
+        <span class="stat-controls-label">{{ pgettext("after a number", "days") }}</span>
         <div class="preset-btns">
-            <button class="preset-btn" data-days="7">7d</button>
-            <button class="preset-btn" data-days="30">30d</button>
-            <button class="preset-btn" data-days="90">90d</button>
-            <button class="preset-btn" data-days="365">1y</button>
+            <button class="preset-btn" data-days="7">{{ _("%(count)sd", count=7) }}</button>
+            <button class="preset-btn" data-days="30">{{ _("%(count)sd", count=30) }}</button>
+            <button class="preset-btn" data-days="90">{{ _("%(count)sd", count=90) }}</button>
+            <button class="preset-btn" data-days="365">{{ _("%(count)sy", count=1) }}</button>
         </div>
     </div>
 </div>
@@ -27,6 +27,8 @@
     {{ stream_charts.stream_type_by_date() }}
 </div>
 {% endblock %}
+
+{% block libraries %}{% include "partials/chart_library.html" %}{% endblock %}
 
 {% block scripts %}
 {% include "partials/stream_charts_script.html" %}

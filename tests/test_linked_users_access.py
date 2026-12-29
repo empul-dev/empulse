@@ -107,12 +107,12 @@ async def test_a_linked_user_sees_both_servers_on_every_route_until_unlinked(two
         assert {url for url in for_admin if admin_after[url] != for_admin[url]} <= {"/api/backup"}  # the file itself
 
 
-async def test_a_linked_user_can_change_nothing_but_the_chosen_server(two, ask_all):  # noqa: F811
+async def test_a_linked_user_can_change_nothing_but_the_chosen_server_and_the_display_choice(two, ask_all):  # noqa: F811
     async with two() as (admin, ben):
         await link(admin, "ann", "s2-ben")
         for route in own_data.api_routes(admin.app):
             for method, path in product(route.methods - {"GET", "HEAD"}, own_data.paths(route)):
-                if path not in ("/login", "/logout", "/api/chosen-server"):
+                if path not in ("/login", "/logout", "/api/chosen-server", "/api/display-choice"):
                     assert (await ben.request(method, path)).status_code == 403, f"{method} {path}"
 
 
@@ -200,7 +200,7 @@ async def test_history_filter_covers_the_person(two):  # noqa: F811
         await add_plays()
         await assign_plays()
         await link(admin, "ann", "s2-ben")
-        page = (await admin.get("/history")).text
+        page = (await admin.get("/history")).text.partition("</main>")[0]
         assert re.findall(r'<option value="([a-z][^"]*)">([^<]+)</option>', page) == [
             ("ann", "Ann · Cinema North, Cinema South"), ("sam", "Sam · Cinema North"), ("s2-sam", "Sam · Cinema South")]
         for user_id in ("ann", "s2-ben"):

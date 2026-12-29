@@ -11,34 +11,34 @@
         <div class="avatar-fallback" style="display:none">{{ (user.username or '?')[0]|upper }}</div>
     </div>
     <div>
-        <h2 style="margin:0">{{ user.username or "Unknown User" }}</h2>
+        <h2 style="margin:0">{{ user.username or _("Unknown User") }}</h2>
         <div class="user-stat-row">
             <div class="stat-item">
-                <span class="stat-label">Plays</span>
-                <span class="stat-value">{{ user_stats.total_plays }}</span>
+                <span class="stat-label">{{ _("Plays") }}</span>
+                <span class="stat-value">{{ user_stats.total_plays | number }}</span>
             </div>
             <div class="stat-item">
-                <span class="stat-label">Watch Time</span>
+                <span class="stat-label">{{ _("Watch Time") }}</span>
                 <span class="stat-value">{{ user.total_duration_display }}</span>
             </div>
             <div class="stat-item">
-                <span class="stat-label">Last Played</span>
-                <span class="stat-value" style="font-size:0.85em; color:var(--text-secondary)">{{ user_stats.last_play | fmt_date(display) if user_stats.last_play else "Never" }}</span>
+                <span class="stat-label">{{ _("Last Played") }}</span>
+                <span class="stat-value" style="font-size:0.85em; color:var(--text-secondary)">{{ user_stats.last_play | fmt_date(display) if user_stats.last_play else _("Never") }}</span>
             </div>
         </div>
         <div class="user-links">
-            <a class="settings-btn settings-btn-primary" href="/users/{{ user.emby_user_id | urlencode }}/diary">Diary</a>
-            <a class="settings-btn settings-btn-primary" href="/users/{{ user.emby_user_id | urlencode }}/review">Year in review</a>
+            <a class="settings-btn settings-btn-primary" href="/users/{{ user.emby_user_id | urlencode }}/diary">{{ _("Diary") }}</a>
+            <a class="settings-btn settings-btn-primary" href="/users/{{ user.emby_user_id | urlencode }}/review">{{ _("Year in review") }}</a>
         </div>
     </div>
 </div>
 
 <div class="section-header">
-    <h2>Charts <span class="section-period">Last {{ period.days }} days</span></h2>
+    <h2>{{ _("Charts") }} <span class="section-period">{{ _("Last %(days)s days", days=period.days) }}</span></h2>
     <div class="stat-controls">
         <div class="toggle-group" id="user-metric-toggle">
-            <button class="toggle-btn active" data-value="plays">Play Count</button>
-            <button class="toggle-btn" data-value="duration">Play Duration</button>
+            <button class="toggle-btn active" data-value="plays">{{ _("Play Count") }}</button>
+            <button class="toggle-btn" data-value="duration">{{ _("Play Duration") }}</button>
         </div>
     </div>
 </div>
@@ -46,38 +46,38 @@
 <div class="charts-section">
     <div class="charts-grid">
         <div class="chart-card wide">
-            <div class="chart-header" id="user-daily-header">Daily Plays</div>
-            <div class="chart-body"><canvas id="user-chart-daily" role="img" aria-label="Daily Plays chart"></canvas></div>
+            <div class="chart-header" id="user-daily-header">{{ _("Daily Plays") }}</div>
+            <div class="chart-body"><canvas id="user-chart-daily" role="img" aria-label="{{ _("Daily Plays") }}"></canvas></div>
         </div>
         <div class="chart-card">
-            <div class="chart-header" id="user-type-header">Plays by Type</div>
-            <div class="chart-body"><canvas id="user-chart-type" role="img" aria-label="Plays by Type chart"></canvas></div>
+            <div class="chart-header" id="user-type-header">{{ _("Plays by Type") }}</div>
+            <div class="chart-body"><canvas id="user-chart-type" role="img" aria-label="{{ _("Plays by Type") }}"></canvas></div>
         </div>
     </div>
 </div>
 
 {% if most_watched %}
-<div class="section-header"><h2>Most Watched <span class="section-period">Last {{ period.days }} days</span></h2></div>
+<div class="section-header"><h2>{{ _("Most Watched") }} <span class="section-period">{{ _("Last %(days)s days", days=period.days) }}</span></h2></div>
 {{ watched_titles(most_watched) }}
 {% endif %}
 
-<div class="section-header"><h2>Recent Activity</h2></div>
+<div class="section-header"><h2>{{ _("Recent Activity") }}</h2></div>
 {% if history %}
 <div class="history-table-wrap">
 <table class="history-tbl">
     <thead>
         <tr>
-            <th>Title</th>
-            <th>Type</th>
-            <th>Duration</th>
-            <th>Date</th>
+            <th>{{ _("Title") }}</th>
+            <th>{{ _("Type") }}</th>
+            <th>{{ _("Duration") }}</th>
+            <th>{{ _("Date") }}</th>
         </tr>
     </thead>
     <tbody>
         {% for h in history %}
         <tr>
             <td class="col-user">{% if may_see(h.poster_id) %}<a href="{{ h.item_link }}">{{ h.display_title }}</a>{% else %}{{ h.display_title }}{% endif %}{{ server_suffix.get(h.server_id, "") }}</td>
-            <td class="col-date">{{ h.item_type or "" }}</td>
+            <td class="col-date">{{ h.item_type | translate }}</td>
             <td class="col-date">{{ h.duration_display }}</td>
             <td class="col-date">{{ h.started_at | fmt_datetime(display) }}</td>
         </tr>
@@ -86,9 +86,11 @@
 </table>
 </div>
 {% else %}
-<p class="empty-state">No watch history yet.</p>
+<p class="empty-state">{{ _("No watch history yet.") }}</p>
 {% endif %}
 {% endblock %}
+
+{% block libraries %}{% include "partials/chart_library.html" %}{% endblock %}
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
@@ -109,9 +111,9 @@
 
     function loadUserCharts() {
         var dur = isUserDuration();
-        var label = dur ? "Hours" : "Plays";
-        document.getElementById("user-daily-header").textContent = dur ? "Daily Play Duration" : "Daily Plays";
-        document.getElementById("user-type-header").textContent = dur ? "Duration by Type" : "Plays by Type";
+        var label = dur ? {{ _("Hours") | tojson }} : {{ _("Plays") | tojson }};
+        document.getElementById("user-daily-header").textContent = dur ? {{ _("Daily Play Duration") | tojson }} : {{ _("Daily Plays") | tojson }};
+        document.getElementById("user-type-header").textContent = dur ? {{ _("Duration by Type") | tojson }} : {{ _("Plays by Type") | tojson }};
 
         fetch("/api/charts/user/" + userId + "/daily-plays?days={{ period.days }}")
             .then(function(r) { return r.json(); })

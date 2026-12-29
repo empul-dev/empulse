@@ -7,6 +7,7 @@ import pytest
 from empulse import database
 from empulse.backups import backup_root, validate_backup
 from empulse.db import servers as servers_db, users as users_db
+from empulse.db.display import get_own_choice, save_own_choice
 from empulse.db.servers import OtherServers
 from empulse.emby.server import KnownServer, UnknownServerError
 from empulse.returning_server import ReturningServer
@@ -50,12 +51,15 @@ class TestRecognise:
     @pytest.mark.parametrize("server_of_ben", ["B", None])  # None: from before server IDs were stored
     async def test_gets_its_old_data_back_under_new_ids(self, live, returning, tmp_path, server_of_ben):  # noqa: F811
         await fill(live, server_of_ben)
+        choice = {"language": "de", "date_format": "DD.MM.YYYY", "time_format": "12h", "week_start": "sunday"}
+        await save_own_choice(live, "ben", choice)
 
         server = await servers_db.recognise(
             live, "B", answers("ben"), others=OtherServers(frozenset("A")), is_first=False, give_prefix=returning.give_prefix)
 
         assert server == KnownServer(2, "s2-")
         assert await servers_db.recognise(live, "B", answers()) == server
+        assert await get_own_choice(live, "s2-ben") == choice
         assert await rows(live, "SELECT emby_user_id, server_id, enabled FROM users ORDER BY id") == [
             ("ann", "A", 1), ("s2-ben", "B", 1)]
         assert await rows(live, "SELECT user_id, item_id, series_id, server_id FROM history ORDER BY id") == [

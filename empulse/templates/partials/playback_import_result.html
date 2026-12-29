@@ -1,10 +1,11 @@
-{% from "partials/play_time_macros.html" import play_count_label %}
 {% if error %}
 <p class="error">{{ error }}</p>
+{% elif count and action == "imported" %}
+<p class="success">{{ ngettext("%(num)s play imported.", "%(num)s plays imported.", count, num=count | number) }}</p>
 {% elif count %}
-<p class="success">{{ play_count_label(count) }} {{ action }}.</p>
+<p class="success">{{ ngettext("%(num)s play removed.", "%(num)s plays removed.", count, num=count | number) }}</p>
 {% elif action == "imported" %}
-<p>No plays to import.</p>
+<p>{{ _("No plays to import.") }}</p>
 {% else %}
-<p>No imported plays to remove.</p>
+<p>{{ _("No imported plays to remove.") }}</p>
 {% endif %}

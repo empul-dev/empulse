@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import AsyncIterator, Callable, Iterator, Protocol, TypeVar
 
 from empulse.backups import BackupKind, backup_root, create_backup, run_io
+from empulse.i18n import mark
 from empulse.version import get_version
 
 logger = logging.getLogger("empulse.safe_write")
@@ -47,7 +48,7 @@ class SafeWriter:
     @asynccontextmanager
     async def _exclusive(self) -> AsyncIterator[None]:
         if self._busy.locked():
-            raise ChangeError("Another change is still running.")
+            raise ChangeError(mark("Another change is still running."))
         async with self._busy:
             yield
 
@@ -61,9 +62,7 @@ class SafeWriter:
             )
         except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
             logger.exception("The %s was not started, the backup failed", self._backup_kind)
-            raise ChangeError(
-                "The backup failed, so nothing was changed. See the server log."
-            ) from error
+            raise ChangeError(mark("The backup failed, so nothing was changed. See the server log.")) from error
         # Without a change, the backup of the last one stays the latest. A cancelled
         # request keeps its backup, because the change may have been saved.
         try:
@@ -91,7 +90,7 @@ class SafeWriter:
                 return await run_io(self._write, change, self._sessions.get_unsaved_sessions(), *args)
             except sqlite3.Error as error:
                 logger.exception("The change failed and was rolled back")
-                raise ChangeError("It failed and nothing was changed. See the server log.") from error
+                raise ChangeError(mark("It failed and nothing was changed. See the server log.")) from error
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

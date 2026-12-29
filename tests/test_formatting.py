@@ -99,6 +99,15 @@ def test_format_time_empty():
     assert format_time("", {"timezone": "UTC"}) == ""
 
 
+@pytest.mark.parametrize("date_format, expected", [
+    ("DD/MM/YYYY", "28 Feb 2026 14:30"), ("DD.MM.YYYY", "28 Feb 2026 14:30"),
+    ("MM/DD/YYYY", "Feb 28, 2026 14:30"), ("YYYY-MM-DD", "Feb 28, 2026 14:30"),
+])
+def test_format_last_seen_has_the_order_of_the_date_format(date_format, expected):
+    settings = {"date_format": date_format, "time_format": "24h", "timezone": "UTC"}
+    assert format_last_seen("2026-02-28T14:30:00", settings) == expected
+
+
 # ── Datetime formatting ────────────────────────────────────────────────────
 
 

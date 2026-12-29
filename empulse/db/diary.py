@@ -17,6 +17,7 @@ from empulse.db.users import get_all_users
 from empulse.emby.models import EmbyUsedItem
 from empulse.finished import WATCHED_PERCENT, Finished
 from empulse.period import _local, _zone
+from empulse.i18n import t
 from empulse.play_scope import EVERYONE, PlayScope
 
 
@@ -88,7 +89,7 @@ async def get_diary(
         "titles": [
             {
                 "id": title["id"] if scope.may_see(title["id"]) else None,
-                "name": title["name"] or "Unknown", "year": title["year"], "type": title_key.type,
+                "name": title["name"] or t("Unknown"), "year": title["year"], "type": title_key.type,
             }
             for title_key, title in titles.items()
         ],
@@ -132,7 +133,7 @@ async def get_seen_according_to_emby(
             title_key, item_id, name = TitleKey("Episode", item.id), item.id, item.name
         if title_key not in in_diary and scope.may_see(item_id):
             year = item.production_year if item.type == "Movie" else None
-            found.setdefault(title_key, {"id": item_id, "name": name or "Unknown", "year": year, "type": title_key.type})
+            found.setdefault(title_key, {"id": item_id, "name": name or t("Unknown"), "year": year, "type": title_key.type})
     return sorted(found.values(), key=lambda title: (title["name"].casefold(), title["year"] or 0, title["id"]))
 
 
@@ -208,7 +209,7 @@ def _add_to_title(title: dict, play: aiosqlite.Row, scope: PlayScope, current_id
 
 
 def _add_to_part(part: dict, play: aiosqlite.Row, done: bool, was_stopped: bool) -> None:
-    part.update(season=play["season_number"], number=play["episode_number"], name=play["item_name"] or "Unknown")
+    part.update(season=play["season_number"], number=play["episode_number"], name=play["item_name"] or t("Unknown"))
     part["finished"] = part.get("finished", False) or done
     part["was_stopped"] = part.get("was_stopped", True) and was_stopped
     part["percent"] = max(part.get("percent", 0), play["percent_complete"] or 0)

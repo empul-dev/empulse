@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Settings — Empulse{% endblock %}
+{% block title %}{{ _("Settings") }} — Empulse{% endblock %}
 
 {% block content %}
 <div class="section-header">
-    <h2>Settings</h2>
+    <h2>{{ _("Settings") }}</h2>
 </div>
 
 {% include "partials/update_status.html" %}
@@ -12,14 +12,14 @@
 <div class="settings-section">
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1"/><circle cx="6" cy="18" r="1"/></svg>
-        <span>Server Connection</span>
+        <span>{{ _("Server Connection") }}</span>
     </div>
 
     <div class="settings-grid">
         <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
-                <span class="chart-title">Emby Servers</span>
-                {% if servers | length > 1 %}<span class="chart-desc">Poll interval: {{ settings.poll_interval }}s</span>{% endif %}
+                <span class="chart-title">{{ _("Emby Servers") }}</span>
+                {% if servers | length > 1 %}<span class="chart-desc">{{ _("Poll interval: %(seconds)ss", seconds=settings.poll_interval) }}</span>{% endif %}
             </div>
             <div class="settings-card-body" id="servers">
                 {% include "partials/servers.html" %}
@@ -29,8 +29,8 @@
         {% if servers | length > 1 %}
         <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
-                <span class="chart-title">Linked Users</span>
-                <span class="chart-desc">Link the users of the same person. They count as one in the statistics, and each of them sees the plays of all and the servers they are on.</span>
+                <span class="chart-title">{{ _("Linked Users") }}</span>
+                <span class="chart-desc">{{ _("Link the users of the same person. They count as one in the statistics, and each of them sees the plays of all and the servers they are on.") }}</span>
             </div>
             <div class="settings-card-body" id="linked-users" hx-get="/api/linked-users" hx-trigger="load"></div>
         </div>
@@ -39,30 +39,29 @@
         {% if server_info and servers | length == 1 %}
         <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
-                <span class="chart-title">Server Info</span>
-                <span class="chart-desc">Details reported by the connected Emby instance.</span>
+                <span class="chart-title">{{ _("Server Info") }}</span>
             </div>
             <div class="settings-card-body">
                 <div class="settings-info-grid">
                     <div class="settings-info-item">
-                        <span class="settings-info-label">Operating System</span>
-                        <span class="settings-info-value">{{ server_info.os or "N/A" }}</span>
+                        <span class="settings-info-label">{{ _("Operating System") }}</span>
+                        <span class="settings-info-value">{{ server_info.os or _("N/A") }}</span>
                     </div>
                     {% if server_info.local_address %}
                     <div class="settings-info-item">
-                        <span class="settings-info-label">Local Address</span>
+                        <span class="settings-info-label">{{ _("Local Address") }}</span>
                         <span class="settings-info-value">{{ server_info.local_address }}</span>
                     </div>
                     {% endif %}
                     {% if server_info.wan_address %}
                     <div class="settings-info-item">
-                        <span class="settings-info-label">WAN Address</span>
+                        <span class="settings-info-label">{{ _("WAN Address") }}</span>
                         <span class="settings-info-value">{{ server_info.wan_address }}</span>
                     </div>
                     {% endif %}
                     <div class="settings-info-item">
-                        <span class="settings-info-label">Poll Interval</span>
-                        <span class="settings-info-value">{{ settings.poll_interval }}s</span>
+                        <span class="settings-info-label">{{ _("Poll Interval") }}</span>
+                        <span class="settings-info-value">{{ _("%(seconds)ss", seconds=settings.poll_interval) }}</span>
                     </div>
                 </div>
             </div>
@@ -71,82 +70,62 @@
     </div>
 </div>
 
-<!-- ===== Display & Locale ===== -->
+<!-- ===== Display ===== -->
+{% from "partials/display_choice.html" import format_fields with context %}
 <div class="settings-section">
     <div class="graphs-section-divider">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-        <span>Display & Locale</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span>{{ _("Display") }}</span>
     </div>
 
-    <div class="settings-grid">
-        <div class="chart-card" style="grid-column: 1 / -1;">
+    <form id="display-settings-form" class="settings-grid">
+        <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Date, Time & Timezone</span>
-                <span class="chart-desc">Controls how dates, times, and charts are displayed throughout the app.</span>
+                <span class="chart-title">{{ _("Default formats") }}</span>
+                <span class="chart-desc">{{ _("For everyone who has not chosen their own in the user menu.") }}</span>
             </div>
             <div class="settings-card-body">
-                <form id="display-settings-form">
-                    <div class="settings-field-grid">
-                        <div class="settings-field">
-                            <label class="settings-label">Date Format</label>
-                            <select id="ds-date-format" class="settings-input">
-                                <option value="YYYY-MM-DD" {% if display.date_format == 'YYYY-MM-DD' %}selected{% endif %}>2026-02-28 (ISO)</option>
-                                <option value="DD/MM/YYYY" {% if display.date_format == 'DD/MM/YYYY' %}selected{% endif %}>28/02/2026 (EU)</option>
-                                <option value="MM/DD/YYYY" {% if display.date_format == 'MM/DD/YYYY' %}selected{% endif %}>02/28/2026 (US)</option>
-                            </select>
-                        </div>
-                        <div class="settings-field">
-                            <label class="settings-label">Time Format</label>
-                            <select id="ds-time-format" class="settings-input">
-                                <option value="24h" {% if display.time_format == '24h' %}selected{% endif %}>24-hour (14:30)</option>
-                                <option value="12h" {% if display.time_format == '12h' %}selected{% endif %}>12-hour (2:30 PM)</option>
-                            </select>
-                        </div>
-                        <div class="settings-field">
-                            <label class="settings-label">Week Starts On</label>
-                            <select id="ds-week-start" class="settings-input">
-                                <option value="monday" {% if display.week_start == 'monday' %}selected{% endif %}>Monday</option>
-                                <option value="sunday" {% if display.week_start == 'sunday' %}selected{% endif %}>Sunday</option>
-                            </select>
-                        </div>
-                        <div class="settings-field">
-                            <label class="settings-label">Timezone</label>
-                            <select id="ds-timezone" class="settings-input">
-                                <option value="">Loading...</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="settings-actions">
-                        <button type="submit" class="settings-btn settings-btn-primary">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                            Save Display Settings
-                        </button>
-                    </div>
-                    <div id="display-settings-result"></div>
-                </form>
+                {% call(name) format_fields("ds-", display_defaults) %}
+                <option value="auto"{% if display_defaults[name] == "auto" %} selected{% endif %}>{{ _("Automatic, to fit the language") }}</option>
+                {% endcall %}
             </div>
         </div>
-    </div>
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="chart-title">{{ _("Timezone") }}</span>
+                <span class="chart-desc">{{ _("Applies to everyone, because it decides which day a play belongs to.") }}</span>
+            </div>
+            <div class="settings-card-body">
+                <select id="ds-timezone" name="timezone" class="settings-input" aria-label="{{ _("Timezone") }}" autocomplete="off">
+                    <option value="{{ display_defaults.timezone }}" selected>{{ display_defaults.timezone }}</option>
+                </select>
+            </div>
+        </div>
+        <div class="settings-actions">
+            <button type="submit" class="settings-btn settings-btn-primary">{{ _("Save") }}</button>
+        </div>
+        <div id="display-settings-result" aria-live="polite"></div>
+    </form>
 </div>
 
 <!-- ===== Data Management ===== -->
 <div class="settings-section">
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>Data Management</span>
+        <span>{{ _("Data Management") }}</span>
     </div>
 
     <div class="settings-grid">
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Backup</span>
-                <span class="chart-desc">Download a copy of the current database.</span>
+                <span class="chart-title">{{ _("Backup") }}</span>
+                <span class="chart-desc">{{ _("Download a copy of the current database.") }}</span>
             </div>
             <div class="settings-card-body">
                 <div class="settings-actions">
                     <a href="/api/backup" class="settings-btn settings-btn-secondary">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                        Download Backup
+                        {{ _("Download Backup") }}
                     </a>
                 </div>
             </div>
@@ -154,19 +133,19 @@
 
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Restore</span>
-                <span class="chart-desc">Replace the current database from a backup file.</span>
+                <span class="chart-title">{{ _("Restore") }}</span>
+                <span class="chart-desc">{{ _("Replace the current database from a backup file.") }}</span>
             </div>
             <div class="settings-card-body">
                 <form id="restore-form">
                     <div class="settings-field">
-                        <label class="settings-label">Database file (.db)</label>
+                        <label class="settings-label">{{ _("Database file (.db)") }}</label>
                         <input type="file" name="file" accept=".db" required class="settings-input">
                     </div>
                     <div class="settings-actions">
                         <button type="submit" class="settings-btn settings-btn-secondary">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
-                            Restore Database
+                            {{ _("Restore Database") }}
                         </button>
                     </div>
                 </form>
@@ -176,20 +155,20 @@
 
         <div class="chart-card" id="playback-import" style="grid-column: 1 / -1;">
             <div class="chart-header">
-                <span class="chart-title">Import from Playback Reporting</span>
-                <span class="chart-desc">Adds plays from before you installed Empulse. By default, the plugin deletes plays after 3 months.</span>
+                <span class="chart-title">{{ _("Import from Playback Reporting") }}</span>
+                <span class="chart-desc">{{ _("Adds plays from before you installed Empulse. By default, the plugin deletes plays after 3 months.") }}</span>
             </div>
             <div class="settings-card-body">
                 <div class="settings-actions">
                     <button type="button" class="settings-btn settings-btn-secondary"
                             hx-get="/api/playback-import/check" hx-target="#playback-import-result" hx-disabled-elt="this">
-                        Check Playback Reporting
+                        {{ _("Check Playback Reporting") }}
                     </button>
                 </div>
                 <div id="playback-import-result" aria-live="polite"
                      {% if request.query_params.get("import") == "review" %}hx-get="/api/playback-import/check?recent=1"
                      hx-trigger="load"{% endif %}></div>
-                <div class="settings-label">Imports</div>
+                <div class="settings-label">{{ _("Imports") }}</div>
                 <div hx-get="/api/playback-import/imports"
                      hx-trigger="load, playback-import-changed from:body"></div>
             </div>
@@ -197,18 +176,18 @@
 
         <div class="chart-card" style="grid-column: 1 / -1;">
             <div class="chart-header">
-                <span class="chart-title">Database Check</span>
-                <span class="chart-desc">Finds plays whose counted play time is longer than the time from start to stop without pauses. Up to version 0.2.22, skipping ahead could be counted as play time. The check changes nothing.</span>
+                <span class="chart-title">{{ _("Database Check") }}</span>
+                <span class="chart-desc">{{ _("Finds plays whose counted play time is longer than the time from start to stop without pauses. Up to version 0.2.22, skipping ahead could be counted as play time. The check changes nothing.") }}</span>
             </div>
             <div class="settings-card-body">
                 <div class="settings-actions">
                     <button type="button" class="settings-btn settings-btn-secondary"
                             hx-get="/api/play-time/check" hx-target="#play-time-result" hx-disabled-elt="this">
-                        Check Play Time
+                        {{ _("Check Play Time") }}
                     </button>
                 </div>
                 <div id="play-time-result" aria-live="polite"></div>
-                <div class="settings-label">Repairs</div>
+                <div class="settings-label">{{ _("Repairs") }}</div>
                 <div id="play-time-repairs" hx-get="/api/play-time/repairs"
                      hx-trigger="load, play-time-changed from:body"></div>
             </div>
@@ -244,51 +223,30 @@
 // Display settings
 (function() {
     var tzSelect = document.getElementById('ds-timezone');
-    var currentTz = {{ display.timezone | tojson }};
+    var detected = {{ _("%(timezone)s (detected)", timezone="{}") | tojson }};
 
-    // Populate timezone dropdown
     fetch('/api/timezones').then(function(r) { return r.json(); }).then(function(zones) {
-        tzSelect.textContent = '';
-        // Detect browser timezone
-        var browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        // Add browser TZ option at top if not in the list
-        var hasIt = zones.indexOf(browserTz) !== -1;
-        if (!hasIt && browserTz) {
-            var opt = document.createElement('option');
-            opt.value = browserTz;
-            opt.textContent = browserTz + ' (detected)';
-            tzSelect.appendChild(opt);
-        }
-        zones.forEach(function(tz) {
-            var opt = document.createElement('option');
-            opt.value = tz;
-            opt.textContent = tz === browserTz ? tz + ' (detected)' : tz;
-            tzSelect.appendChild(opt);
+        var currentTz = tzSelect.value, browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        [currentTz, browserTz].forEach(function(tz) {
+            if (tz && zones.indexOf(tz) === -1) zones.unshift(tz);
         });
+        tzSelect.replaceChildren.apply(tzSelect, zones.map(function(tz) {
+            return new Option(tz === browserTz ? detected.replace('{}', tz) : tz, tz);
+        }));
         tzSelect.value = currentTz;
     });
 
     document.getElementById('display-settings-form').addEventListener('submit', function(e) {
         e.preventDefault();
-        var payload = {
-            date_format: document.getElementById('ds-date-format').value,
-            time_format: document.getElementById('ds-time-format').value,
-            week_start: document.getElementById('ds-week-start').value,
-            timezone: document.getElementById('ds-timezone').value,
-        };
         var el = document.getElementById('display-settings-result');
         fetch('/api/display-settings', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload),
-        }).then(function(r) { return r.json(); }).then(function(data) {
-            if (data.error) {
-                _setResult(el, 'error', data.error);
-            } else {
-                window.EMPULSE_DISPLAY = data;
-                _setResult(el, 'success', 'Display settings saved. Refresh to see changes everywhere.');
-            }
-        }).catch(function() { _setResult(el, 'error', 'Failed to save'); });
+            body: JSON.stringify(Object.fromEntries(new FormData(this))),
+        }).then(function(r) {
+            if (!r.ok) throw new Error();
+            _setResult(el, 'success', {{ _("Saved. Reload the page to see it everywhere.") | tojson }});
+        }).catch(function() { _setResult(el, 'error', {{ _("Could not be saved.") | tojson }}); });
     });
 })();
 
@@ -300,11 +258,11 @@ function _setResult(el, cls, text) {
 }
 document.getElementById('restore-form').addEventListener('submit', function(e) {
     e.preventDefault();
-    if (!confirm('The current database will be replaced on the next restart and kept as a rescue copy. Continue?')) return;
+    if (!confirm({{ _("The current database will be replaced on the next restart and kept as a rescue copy. Continue?") | tojson }})) return;
     var form = document.getElementById('restore-form');
     var data = new FormData(form);
     var el = document.getElementById('restore-result');
-    _setResult(el, '', 'Uploading...');
+    _setResult(el, '', {{ _("Uploading...") | tojson }});
     fetch('/api/restore', { method: 'POST', body: data })
         .then(function(r) { return r.json(); })
         .then(function(d) {
@@ -314,7 +272,7 @@ document.getElementById('restore-form').addEventListener('submit', function(e) {
                 _setResult(el, 'success', d.message);
             }
         })
-        .catch(function() { _setResult(el, 'error', 'Upload failed'); });
+        .catch(function() { _setResult(el, 'error', {{ _("Upload failed") | tojson }}); });
 });
 </script>
 {% endblock %}

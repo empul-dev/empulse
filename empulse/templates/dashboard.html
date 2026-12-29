@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — Empulse{% endblock %}
+{% block title %}{{ _("Dashboard") }} — Empulse{% endblock %}
 
 {% block content %}
 {% if review_banner %}{% include "partials/review_banner.html" %}{% endif %}
 {% if offer_import %}{% include "partials/playback_import_panel.html" %}{% endif %}
 <div class="section-header">
-    <h2>Activity</h2>
+    <h2>{{ _("Activity") }}</h2>
 </div>
 <div id="now-playing" aria-live="polite"
      hx-get="/api/now-playing"
@@ -24,22 +24,22 @@
 </div>
 
 <div class="section-header">
-    <h2>Watch Statistics</h2>
+    <h2>{{ _("Watch Statistics") }}</h2>
     <div class="stat-controls">
         <div class="toggle-group" id="metric-toggle">
-            <button class="toggle-btn active" data-value="plays">Play Count</button>
-            <button class="toggle-btn" data-value="duration">Play Duration</button>
+            <button class="toggle-btn active" data-value="plays">{{ _("Play Count") }}</button>
+            <button class="toggle-btn" data-value="duration">{{ _("Play Duration") }}</button>
         </div>
         <input type="hidden" id="metric-input" name="metric" value="plays">
-        <span class="stat-controls-label">Last</span>
+        <span class="stat-controls-label">{{ pgettext("before a number of days", "Last") }}</span>
         <input type="number" id="days-input" name="days" value="30" min="1" max="365"
                class="days-input">
-        <span class="stat-controls-label">days</span>
+        <span class="stat-controls-label">{{ pgettext("after a number", "days") }}</span>
         <div class="preset-btns">
-            <button class="preset-btn" data-days="7">7d</button>
-            <button class="preset-btn" data-days="30">30d</button>
-            <button class="preset-btn" data-days="90">90d</button>
-            <button class="preset-btn" data-days="365">1y</button>
+            <button class="preset-btn" data-days="7">{{ _("%(count)sd", count=7) }}</button>
+            <button class="preset-btn" data-days="30">{{ _("%(count)sd", count=30) }}</button>
+            <button class="preset-btn" data-days="90">{{ _("%(count)sd", count=90) }}</button>
+            <button class="preset-btn" data-days="365">{{ _("%(count)sy", count=1) }}</button>
         </div>
     </div>
 </div>
@@ -47,16 +47,16 @@
 <div class="charts-section">
     <div class="charts-grid">
         <div class="chart-card wide">
-            <div class="chart-header"><span class="chart-title">Daily Plays</span><span class="chart-desc">Play activity over the selected period.</span></div>
-            <div class="chart-body"><canvas id="chart-daily" role="img" aria-label="Daily Plays chart"></canvas></div>
+            <div class="chart-header"><span class="chart-title">{{ _("Daily Plays") }}</span><span class="chart-desc">{{ _("Play activity over the selected period.") }}</span></div>
+            <div class="chart-body"><canvas id="chart-daily" role="img" aria-label="{{ _("Daily Plays") }}"></canvas></div>
         </div>
         <div class="chart-card">
-            <div class="chart-header"><span class="chart-title">Plays by Type</span><span class="chart-desc">Movies, TV Shows, and Music breakdown.</span></div>
-            <div class="chart-body"><canvas id="chart-type" role="img" aria-label="Plays by Type chart"></canvas></div>
+            <div class="chart-header"><span class="chart-title">{{ _("Plays by Type") }}</span><span class="chart-desc">{{ _("Movies, TV Shows, and Music breakdown.") }}</span></div>
+            <div class="chart-body"><canvas id="chart-type" role="img" aria-label="{{ _("Plays by Type") }}"></canvas></div>
         </div>
         <div class="chart-card">
-            <div class="chart-header"><span class="chart-title">Plays by Platform</span><span class="chart-desc">Most used player applications.</span></div>
-            <div class="chart-body"><canvas id="chart-platform" role="img" aria-label="Plays by Platform chart"></canvas></div>
+            <div class="chart-header"><span class="chart-title">{{ _("Plays by Platform") }}</span><span class="chart-desc">{{ _("Most used player applications.") }}</span></div>
+            <div class="chart-body"><canvas id="chart-platform" role="img" aria-label="{{ _("Plays by Platform") }}"></canvas></div>
         </div>
     </div>
 </div>
@@ -69,12 +69,12 @@
 </div>
 
 <div class="section-header">
-    <h2>Recently Added</h2>
+    <h2>{{ _("Recently Added") }}</h2>
     <div class="recently-added-filters">
-        <button class="filter-btn active" data-type="">All</button>
-        <button class="filter-btn" data-type="Movie">Movies</button>
-        <button class="filter-btn" data-type="Series">TV Shows</button>
-        <button class="filter-btn" data-type="Audio">Music</button>
+        <button class="filter-btn active" data-type="">{{ _("All") }}</button>
+        <button class="filter-btn" data-type="Movie">{{ _("Movies") }}</button>
+        <button class="filter-btn" data-type="Series">{{ _("TV Shows") }}</button>
+        <button class="filter-btn" data-type="Audio">{{ _("Music") }}</button>
     </div>
 </div>
 <div id="recently-added" aria-live="polite"
@@ -83,6 +83,8 @@
      hx-swap="innerHTML">
 </div>
 {% endblock %}
+
+{% block libraries %}{% include "partials/chart_library.html" %}{% endblock %}
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">

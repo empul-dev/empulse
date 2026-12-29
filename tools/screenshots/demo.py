@@ -1,6 +1,7 @@
 """The demo: Empulse from this checkout with invented users and titles, in a browser."""
 
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -76,10 +77,18 @@ def demo(work: Path, draw_posters: Callable[[Browser], None] | None = None) -> I
                 server.wait()
 
 
-def sign_in(context: BrowserContext, base_url: str) -> None:
-    """As admin. The seasonal banner and the offer to import plays stay closed."""
+def sign_in(context: BrowserContext, base_url: str, user: str = "") -> None:
+    """As admin, or as a user of the invented Emby such as Jonas. The seasonal banner and the offer to import plays stay closed."""
     page = context.new_page()
+    if user:  # an admin has to let them in first
+        with page.context.browser.new_context() as admin:
+            sign_in(admin, base_url)
+            answer = admin.request.get(f"{base_url}/users").text()
+            user_id = re.search(rf'/users/(u\d+)"[^>]*>\s*{user}\b', answer)[1]
+            admin.request.put(f"{base_url}/api/users/{user_id}/enabled", data={"enabled": True}, headers={"Origin": base_url})
     page.goto(f"{base_url}/login")
+    if user:
+        page.fill("input[name=username]", user)
     page.fill("input[type=password]", PASSWORD)
     page.press("input[type=password]", "Enter")
     page.wait_for_url(f"{base_url}/")

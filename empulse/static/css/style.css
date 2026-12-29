@@ -259,40 +259,44 @@ nav.container-fluid ul:has(.nav-server) {
     display: block;
 }
 
-/* Until all nine entries for admins fit beside the name, also with a long user name */
-@media (max-width: 1255px) {
-    .nav-hamburger {
-        display: flex;
-        align-items: center;
-    }
+nav.container-fluid > ul:last-child {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
 
-    nav.container-fluid ul:last-child {
-        display: none;
-        position: absolute;
-        top: 100%;
-        left: 0;
-        right: 0;
-        flex-direction: column;
-        background: var(--bg-secondary);
-        border-bottom: 1px solid var(--border);
-        padding: 0.5rem;
-        gap: 0;
-        z-index: 101;
-    }
+/* The entries behind a button. base.html decides, because their width depends on the language */
+.nav-compact .nav-hamburger {
+    display: flex;
+    align-items: center;
+}
 
-    nav.container-fluid ul:last-child li {
-        width: 100%;
-    }
+nav.container-fluid.nav-compact ul:last-child {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin: 0;  /* Pico moves it 8px out of the window */
+    flex-direction: column;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border);
+    padding: 0.5rem;
+    gap: 0;
+    z-index: 101;
+}
 
-    nav.container-fluid ul:last-child li a {
-        display: block;
-        padding: 0.6rem 1rem;
-        border-radius: 6px;
-    }
+nav.container-fluid.nav-compact ul:last-child li {
+    width: 100%;
+}
 
-    nav.container-fluid.nav-open ul:last-child {
-        display: flex;
-    }
+nav.container-fluid.nav-compact ul:last-child li a {
+    display: block;
+    padding: 0.6rem 1rem;
+    border-radius: 6px;
+}
+
+nav.container-fluid.nav-compact.nav-open ul:last-child {
+    display: flex;
 }
 
 /* === Section Headers === */
@@ -546,9 +550,12 @@ input.days-input {
     margin-bottom: 0.4rem;
     padding-bottom: 0.3rem;
     border-bottom: 1px solid var(--border);
+    gap: 0.5rem;
 }
 
 .stat-card-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-family: var(--font-display);
     font-size: 0.75em;
     font-weight: 700;
@@ -1423,8 +1430,13 @@ table a {
 .ds-decision {
     font-weight: 500;
     color: var(--text-muted);
-    text-transform: lowercase;
+    text-transform: none;
     margin-left: 0.3rem;
+}
+
+/* A German noun keeps its capital */
+.ds-decision:lang(en) {
+    text-transform: lowercase;
 }
 
 .detail-meta {
@@ -1840,10 +1852,15 @@ a.title-link:hover .title-text {
     margin-bottom: 0.4rem;
 }
 
-.item-stat-values {
+.item-stat-values,
+.stat-pair {
     display: flex;
     align-items: baseline;
     gap: 0.3rem;
+}
+
+/* A number stays with its unit */
+.item-stat-values {
     flex-wrap: wrap;
 }
 
@@ -2016,6 +2033,36 @@ article header {
     color: var(--text-primary);
     font-size: 0.85em;
     font-family: var(--font-body);
+}
+
+.display-choice form {
+    width: min(22rem, 94vw);
+    margin: 0;
+    padding: 1.2rem;
+}
+
+.display-choice h2 {
+    margin-bottom: 1rem;
+    font-size: 1.1rem;
+}
+
+.display-choice .settings-input,
+#display-settings-form .settings-input {
+    margin-bottom: 0;
+}
+
+.display-choice .settings-btn,
+#display-settings-form .settings-btn {
+    width: auto;
+    margin: 0;
+}
+
+.display-choice .settings-actions {
+    margin-top: 1rem;
+}
+
+#display-settings-form {
+    margin: 0;
 }
 
 .settings-input[readonly] {
@@ -2363,6 +2410,10 @@ input[readonly] {
     background: none;
 }
 
+.cause-plays td:nth-child(2) {
+    white-space: nowrap;
+}
+
 .cause-plays td:last-child {
     padding-right: 0;
     text-align: right;
@@ -2576,7 +2627,8 @@ input[readonly] {
 
 .user-stat-row {
     display: flex;
-    gap: 2rem;
+    flex-wrap: wrap;
+    gap: 0.5rem 2rem;
     margin-top: 0.5rem;
 }
 
@@ -2644,6 +2696,10 @@ input[readonly] {
     font-size: 0.72em;
     color: var(--accent);
     font-weight: 700;
+}
+
+.user-watched-item .watched-plays span {
+    display: inline-block;
 }
 
 /* === Unwatched === */
@@ -3448,6 +3504,18 @@ html[data-theme="light"] .login-poster-wall {
     cursor: pointer;
 }
 
+.nav-compact .nav-user-menu {
+    left: 0;
+    right: auto;
+}
+
+.nav-user-menu .nav-display-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+}
+
 .nav-user-menu button:hover,
 .nav-user-menu button:focus-visible {
     background: var(--accent-dim);
@@ -3942,7 +4010,7 @@ img[loading="lazy"] {
 .review-batch td button { width: auto; margin: 0 8px 0 0; }
 .review-state { font-variant-numeric: tabular-nums; }
 .review-state:not(:empty) { margin-right: 8px; }
-.review-batch td .review-watch { margin: 0; }
+.review-batch td .review-watch { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .review-batch > .review-actions { position: sticky; top: 96px; }
 .review-actions p:empty { display: none; }
 /* Pico makes a dialog as large as the window and centres its content, which cuts off the top of tall content. */
@@ -3964,11 +4032,12 @@ img[loading="lazy"] {
     .review-hours { display: none; }
     .review-batch th, .review-batch td { padding-left: 8px; padding-right: 8px; }
     .review-batch .review-check { width: 36px; }
-    .review-batch .review-action { width: 84px; }
+    .review-batch .review-action { width: 92px; }
     .review-batch .review-result { width: 148px; }
     .review-batch > .review-actions { position: static; }
     .review-dialog .review-page { padding: 16px; }
     .review-batch td button { margin-right: 4px; padding-left: 12px; padding-right: 12px; }
+    .review-batch td .review-share, .review-batch td .review-save { margin-top: 3px; margin-bottom: 3px; }
     .review-page { grid-template-columns: minmax(0, 420px); gap: 24px; }
     .review-page canvas { width: 100%; height: auto; }
     /* leaves room for the buttons */

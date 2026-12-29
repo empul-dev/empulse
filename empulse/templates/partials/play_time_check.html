@@ -1,28 +1,32 @@
-{% from "partials/play_time_macros.html" import duration, play_count_label %}
+{% from "partials/play_time_macros.html" import duration %}
 {% if found.plays %}
 <p>
-    {{ play_count_label(found.plays | length) }} counted longer than possible,
-    {{ duration(found.removed_seconds) }} too much in total.
+    {{ ngettext("%(num)s play counted longer than possible, %(time)s too much in total.", "%(num)s plays counted longer than possible, %(time)s too much in total.",
+                found.plays | length, num=found.plays | length | number, time=duration(found.removed_seconds)) }}
     {% if found.no_longer_counted %}
-    {{ play_count_label(found.no_longer_counted) }} would fall below {{ min_minutes }} minutes and no longer count in statistics.
+    {{ ngettext("%(num)s play would fall below %(minutes)s minutes and no longer count in statistics.",
+                "%(num)s plays would fall below %(minutes)s minutes and no longer count in statistics.",
+                found.no_longer_counted, num=found.no_longer_counted | number, minutes=min_minutes) }}
     {% endif %}
 </p>
 {% else %}
-<p class="success">No play needs a repair.</p>
+<p class="success">{{ _("No play needs a repair.") }}</p>
 {% endif %}
 {% if found.running %}
-<p>{{ play_count_label(found.running) }} skipped because playback is running or not saved yet.</p>
+<p>{{ ngettext("%(num)s play skipped because playback is running or not saved yet.", "%(num)s plays skipped because playback is running or not saved yet.",
+               found.running, num=found.running | number) }}</p>
 {% endif %}
 {% if found.unusable %}
-<p>{{ play_count_label(found.unusable) }} skipped because the start, stop and pause times do not fit together.</p>
+<p>{{ ngettext("%(num)s play skipped because the start, stop and pause times do not fit together.",
+               "%(num)s plays skipped because the start, stop and pause times do not fit together.", found.unusable, num=found.unusable | number) }}</p>
 {% endif %}
 {% if found.plays %}
 {% with plays = found.plays %}{% include "partials/play_time_plays.html" %}{% endwith %}
 <div class="settings-actions">
     <button type="button" class="settings-btn settings-btn-primary"
             hx-post="/api/play-time/repairs" hx-target="#play-time-result" hx-disabled-elt="this"
-            hx-confirm="Lower the counted play time of these plays? A backup is created first, and the repair can be undone.">
-        Repair
+            hx-confirm="{{ _("Lower the counted play time of these plays? A backup is created first, and the repair can be undone.") }}">
+        {{ _("Repair") }}
     </button>
 </div>
 {% endif %}

@@ -247,7 +247,7 @@
             addSeen(titles, isLast);
         }, SEEN_TRIES, new Set());
     }).catch(function(error) {
-        say("The diary could not be loaded.");
+        say(t("The diary could not be loaded."));
         console.error("Diary:", error);
     });
 })();

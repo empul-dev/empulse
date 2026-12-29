@@ -66,6 +66,5 @@ async def upsert_server_info(db: aiosqlite.Connection, data: dict):
 
 
 async def get_server_info(db: aiosqlite.Connection) -> dict | None:
-    cursor = await db.execute("SELECT * FROM server_info WHERE id = 1")
-    row = await cursor.fetchone()
-    return dict(row) if row else None
+    rows = await db.execute_fetchall("SELECT * FROM server_info WHERE id = 1")
+    return next(map(dict, rows), None)

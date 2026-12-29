@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Year in review — Empulse{% endblock %}
+{% block title %}{{ _("Year in review") }} — Empulse{% endblock %}
 
 {% block content %}
 {% if users %}
 <div class="review-batch" id="reviews" data-year="{{ year }}">
     <div class="review-actions">
-        <h1>Year in review {{ year }}</h1>
-        <p>Select the people you want to send a video to. The videos are created one after another.</p>
-        <p>Share or save them before you close this page, because Empulse does not keep them.</p>
+        <h1>{{ _("Year in review %(year)s", year=year) }}</h1>
+        <p>{{ _("Select the people you want to send a video to. The videos are created one after another.") }}</p>
+        <p>{{ _("Share or save them before you close this page, because Empulse does not keep them.") }}</p>
         {% include "partials/review_options.html" %}
-        <button id="review-start" class="settings-btn settings-btn-primary" disabled>Create videos</button>
+        <button id="review-start" class="settings-btn settings-btn-primary" disabled>{{ _("Create videos") }}</button>
     </div>
     <figure>
     <table>
         <thead>
             <tr>
-                <th class="review-check"><input type="checkbox" id="review-everyone" aria-label="Select all"></th>
-                <th>User</th>
-                <th class="review-hours">Watched</th>
-                <th class="review-action">Review</th>
-                <th class="review-result">Video</th>
+                <th class="review-check"><input type="checkbox" id="review-everyone" aria-label="{{ _("Select all") }}"></th>
+                <th>{{ _("User") }}</th>
+                <th class="review-hours">{{ _("Watched") }}</th>
+                <th class="review-action">{{ _("Review") }}</th>
+                <th class="review-result">{{ _("Video") }}</th>
             </tr>
         </thead>
         <tbody>
             {% for user in users %}
             <tr data-user="{{ user.user_id }}">
-                <td><input type="checkbox" aria-label="{{ user.username }}"></td>
-                <td class="review-user">{{ user.username }}</td>
-                <td class="review-hours">{{ "%.0f" | format(user.seconds / 3600) }} h</td>
-                <td><button class="review-watch settings-btn settings-btn-secondary">Watch</button></td>
+                <td><input type="checkbox" aria-label="{{ user.username or _("Unknown") }}"></td>
+                <td class="review-user">{{ user.username or _("Unknown") }}</td>
+                <td class="review-hours">{{ (user.seconds / 3600) | number }} h</td>
+                <td><button class="review-watch settings-btn settings-btn-secondary">{{ _("Watch") }}</button></td>
                 <td>
                     <span class="review-state"></span>
-                    <button class="review-share settings-btn settings-btn-primary" hidden>Share</button>
-                    <button class="review-save settings-btn settings-btn-secondary" hidden>Save</button>
+                    <button class="review-share settings-btn settings-btn-primary" hidden>{{ _("Share") }}</button>
+                    <button class="review-save settings-btn settings-btn-secondary" hidden>{{ _("Save") }}</button>
                 </td>
             </tr>
             {% endfor %}
@@ -46,7 +46,7 @@
         <div class="review-actions">
             <div class="review-row">
                 <h1 id="review-name"></h1>
-                <button class="review-close settings-btn settings-btn-secondary">Close</button>
+                <button class="review-close settings-btn settings-btn-secondary">{{ _("Close") }}</button>
             </div>
             {% include "partials/review_controls.html" %}
             {% include "partials/review_titles.html" %}
@@ -54,7 +54,7 @@
     </div>
 </dialog>
 {% else %}
-<p class="empty-state">No plays yet, so there is no year to review. It appears here after the first play.</p>
+<p class="empty-state">{{ _("No plays yet, so there is no year to review. It appears here after the first play.") }}</p>
 {% endif %}
 {% endblock %}
 

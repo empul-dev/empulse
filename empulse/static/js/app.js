@@ -1,3 +1,14 @@
+// === Texts: the same as t() and tn() in i18n.py. base.html loads the translations, English has none ===
+function t(text, values) {
+    var found = (window.EMPULSE_TEXTS || {})[text] || text;
+    return values ? found.replace(/%\((\w+)\)s/g, function(_, name) { return values[name]; }) : found;
+}
+
+function tn(one, many, count) {
+    var forms = (window.EMPULSE_TEXTS || {})[one] || [one, many];
+    return (forms[window.EMPULSE_PLURAL ? window.EMPULSE_PLURAL(count) : +(count !== 1)] || many).replace("%(num)s", window.empulseFormat.number(count));
+}
+
 // === Display format helpers (reads from window.EMPULSE_DISPLAY) ===
 (function() {
     var D = window.EMPULSE_DISPLAY || {};
@@ -8,6 +19,7 @@
         var m = isoDate.slice(5, 7);
         var d = isoDate.slice(8, 10);
         var fmt = D.date_format || 'YYYY-MM-DD';
+        if (fmt === 'DD.MM.YYYY') return d + '.' + m + '.';
         if (fmt === 'DD/MM/YYYY') return d + '/' + m;
         if (fmt === 'MM/DD/YYYY') return m + '/' + d;
         return m + '-' + d;
@@ -16,6 +28,7 @@
     // With the year, for charts that cover more than one
     function formatDate(isoDate) {
         var short = formatDateShort(isoDate), year = isoDate.slice(0, 4);
+        if (short.slice(-1) === '.') return short + year;
         return short.indexOf('/') > 0 ? short + '/' + year : year + '-' + short;
     }
 
@@ -31,14 +44,11 @@
 
     function getDowLabels(short) {
         var monday = (D.week_start || 'monday') === 'monday';
-        if (short) {
-            return monday
-                ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
-                : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-        }
-        return monday
-            ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-            : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        var name = new Intl.DateTimeFormat(document.documentElement.lang, { weekday: 'short' });
+        return [0, 1, 2, 3, 4, 5, 6].map(function(i) {
+            var label = name.format(new Date(2026, 1, i + (monday ? 2 : 1)));  // February 1 is a Sunday
+            return short ? label.slice(0, 2) : label;
+        });
     }
 
     function getDowOrder() {
@@ -49,13 +59,80 @@
         return [0, 1, 2, 3, 4, 5, 6];
     }
 
+    // Kept, because creating one takes much longer than using it
+    var monthName, numberFormat;
+
+    // "2026-02" as "Feb 26"
+    function formatMonth(isoMonth) {
+        monthName = monthName || new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short' });
+        return monthName.format(new Date(+isoMonth.slice(0, 4), isoMonth.slice(5, 7) - 1)) + ' ' + isoMonth.slice(2, 4);
+    }
+
+    // 1,234.5, or 1.234,5 in German
+    function number(value) {
+        numberFormat = numberFormat || new Intl.NumberFormat(document.documentElement.lang);
+        return numberFormat.format(value);
+    }
+
     window.empulseFormat = {
+        number: number,
+        playCount: function(count) { return tn('%(num)s play', '%(num)s plays', count); },
+        formatMonth: formatMonth,
         formatDateShort: formatDateShort,
         formatDate: formatDate,
         formatHourLabel: formatHourLabel,
         getDowLabels: getDowLabels,
         getDowOrder: getDowOrder
     };
+})();
+
+// The dialog "Language & formats" of the user menu
+(function() {
+    var opener = document.querySelector(".nav-display-choice"), dialog = null;
+    if (!opener) return;
+
+    // Loaded each time, so that no page has to bring it along and it shows what is saved
+    opener.addEventListener("click", function() {
+        opener.closest(".nav-user").classList.remove("open");
+        document.querySelector(".nav-user-btn").focus();  // the dialog gives it back there, not to the hidden entry
+        fetch("/api/display-choice").then(function(answer) {
+            if (answer.redirected) return location.reload();  // signed out
+            if (!answer.ok) throw new Error();
+            return answer.text().then(show);
+        }).catch(function() { alert(t("Could not be loaded. Try again.")); });
+    });
+
+    function show(html) {
+        if (dialog) dialog.remove();
+        document.body.insertAdjacentHTML("beforeend", html);
+        dialog = document.getElementById("display-choice");
+        connect(dialog.querySelector("form"));
+        dialog.showModal();
+    }
+
+    function connect(form) {
+        var problem = form.querySelector("[role=alert]");
+
+        // What someone gets without a choice can depend on the language
+        function showDefaults() {
+            var labels = form.elements.language.selectedOptions[0].dataset;
+            Object.keys(labels).forEach(function(name) { form.elements[name].options[0].text = labels[name]; });
+        }
+
+        form.elements.language.addEventListener("change", showDefaults);
+        form.querySelector("[data-close]").addEventListener("click", function() { dialog.close(); });
+        form.addEventListener("submit", function(e) {
+            e.preventDefault();
+            fetch("/api/display-choice", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(Object.fromEntries(new FormData(form)))
+            }).then(function(answer) {
+                if (!answer.ok) throw new Error();
+                location.reload();
+            }).catch(function() { problem.hidden = false; });
+        });
+    }
 })();
 
 // Browser WebSocket for push updates
@@ -243,11 +320,11 @@ document.body.addEventListener("htmx:responseError", function(evt) {
     };
 
     // The same as TYPE_LABELS in formatting.py
-    var TYPE_LABELS = { Movie: "Movies", Episode: "TV Shows", Audio: "Music", TvChannel: "Live TV" };
+    var TYPE_LABELS = { Movie: t("Movies"), Episode: t("TV Shows"), Audio: t("Music"), TvChannel: t("Live TV"), MusicVideo: t("MusicVideo") };
 
     function typeColor(type) { return TYPE_COLORS[type] || TYPE_COLORS.Other; }
 
-    function typeLabel(type) { return TYPE_LABELS[type] || type || "Other"; }
+    function typeLabel(type) { return TYPE_LABELS[type] || type || t("Other"); }
 
     function getCSS(prop) {
         return getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
@@ -256,6 +333,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
     function setupDefaults() {
         var textMuted = getCSS("--text-muted") || "#666";
         var border = getCSS("--border") || "#2a2a2a";
+        Chart.defaults.locale = document.documentElement.lang;
         Chart.defaults.color = textMuted;
         Chart.defaults.borderColor = border;
         Chart.defaults.font.family = "'Source Sans 3', system-ui, sans-serif";
@@ -291,7 +369,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         return isDuration() ? toHours(d.total_duration) : d.plays;
     }
 
-    function metricLabel() { return isDuration() ? "Hours" : "Plays"; }
+    function metricLabel() { return isDuration() ? t("Hours") : t("Plays"); }
 
     function destroyChart(chart) {
         if (chart) chart.destroy();
@@ -574,13 +652,13 @@ function toggleTheme() {
 (function() {
     function timeAgo(iso) {
         var diff = (Date.now() - new Date(iso).getTime()) / 1000;
-        if (diff < 60) return 'Added just now';
+        if (diff < 60) return t('Added just now');
         var m = Math.floor(diff / 60);
-        if (m < 60) return 'Added ' + m + (m === 1 ? ' minute' : ' minutes') + ' ago';
+        if (m < 60) return tn('Added %(num)s minute ago', 'Added %(num)s minutes ago', m);
         var h = Math.floor(m / 60);
-        if (h < 24) return 'Added ' + h + (h === 1 ? ' hour' : ' hours') + ' ago';
+        if (h < 24) return tn('Added %(num)s hour ago', 'Added %(num)s hours ago', h);
         var d = Math.floor(h / 24);
-        return 'Added ' + d + (d === 1 ? ' day' : ' days') + ' ago';
+        return tn('Added %(num)s day ago', 'Added %(num)s days ago', d);
     }
 
     function updateAll() {
@@ -602,7 +680,7 @@ document.addEventListener('click', function(e) {
     e.stopPropagation();
     var sessionKey = btn.dataset.sessionKey;
     if (!sessionKey) return;
-    if (!confirm('Stop this stream?')) return;
+    if (!confirm(t('Stop this stream?'))) return;
     btn.disabled = true;
     btn.style.opacity = '0.4';
     fetch('/api/sessions/' + encodeURIComponent(sessionKey) + '/stop', {
@@ -618,14 +696,14 @@ document.addEventListener('click', function(e) {
             btn.disabled = false;
             btn.style.opacity = '';
             r.json().then(function(data) {
-                alert(data.error || 'Failed to stop session');
+                alert(data.error || t('Failed to stop session'));
             }).catch(function() {
-                alert('Failed to stop session (status ' + r.status + ')');
+                alert(t('Failed to stop session (status %(status)s)', { status: r.status }));
             });
         }
     }).catch(function(err) {
         btn.disabled = false;
         btn.style.opacity = '';
-        alert('Network error — could not stop session');
+        alert(t('Network error — could not stop session'));
     });
 });

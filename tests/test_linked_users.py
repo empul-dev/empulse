@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from empulse.db import history as history_db, review as review_db, stats as stats_db, users as users_db
+from empulse.i18n import message_of, set_language, t
 from empulse.linked_users import LinkedUsers
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
@@ -184,6 +185,22 @@ async def test_link_needs_two_users_who_are_not_linked(live, linked, users):  # 
     with pytest.raises(ChangeError):
         await linked.link(users)
     assert await tables(live) == before
+
+
+@pytest.mark.parametrize("users, reason", [
+    (["ann"], "Wähle mindestens zwei Benutzer aus."), (["ann", "nobody"], "Einen dieser Benutzer gibt es nicht mehr."),
+    (["kim", "s2-ben"], "Einer dieser Benutzer ist schon verknüpft."),
+])
+async def test_why_users_cannot_be_linked_in_german(live, linked, users, reason):  # noqa: F811
+    await fill(live)
+    await linked.link(["s2-ben", "s2-zoe"])
+    with pytest.raises(ChangeError) as error:
+        await linked.link(users)
+    set_language("de")
+    try:
+        assert t(message_of(error.value)) == reason
+    finally:
+        set_language("en")
 
 
 async def test_link_and_unlink_again_after_an_earlier_version_recorded_plays(live, linked):  # noqa: F811

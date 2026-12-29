@@ -165,7 +165,11 @@ CREATE TABLE IF NOT EXISTS users (
     last_seen TEXT,
     total_plays INTEGER DEFAULT 0,
     total_duration INTEGER DEFAULT 0,
-    person_id TEXT  -- users.emby_user_id of the main user, NULL if not linked, see db/persons.py
+    person_id TEXT,  -- users.emby_user_id of the main user, NULL if not linked, see db/persons.py
+    language TEXT,  -- this and the next three: their own display choice, NULL without one
+    date_format TEXT,
+    time_format TEXT,
+    week_start TEXT
 );
 
 CREATE TABLE IF NOT EXISTS libraries (
@@ -446,6 +450,10 @@ async def _migrate(db: aiosqlite.Connection):
     if "person_id" not in user_cols:
         await db.execute("ALTER TABLE users ADD COLUMN person_id TEXT")
         logger.info("Migration: added person_id column to users")
+    for column in ("language", "date_format", "time_format", "week_start"):
+        if column not in user_cols:
+            await db.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
+            logger.info("Migration: added %s column to users", column)
 
     if "pause_events" not in cols:
         await db.execute(

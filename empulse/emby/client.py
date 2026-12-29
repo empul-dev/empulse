@@ -17,21 +17,22 @@ from empulse.emby.models import (
     EmbyStoredItem, EmbyUsedItem, PlaybackReportingAnswer, PlaybackReportingRow,
 )
 from empulse.emby.server import EmbyServer, KnownServer, ServerUsers, UnknownServerError
+from empulse.i18n import mark, message_of
 
 logger = logging.getLogger("empulse.emby")
 
 # (primary_item_type, child_item_type, display_label, empty_unit) per Emby collection type.
 LIBRARY_ITEM_TYPES = {
-    "movies": ("Movie", "Movie", "Movies", "movie"),
-    "tvshows": ("Series", "Episode", "TV Shows", "series"),
-    "music": ("Audio", "Audio", "Music", "track"),
+    "movies": ("Movie", "Movie", mark("Movies"), "movie"),
+    "tvshows": ("Series", "Episode", mark("TV Shows"), "series"),
+    "music": ("Audio", "Audio", mark("Music"), "track"),
 }
 DEFAULT_ITEM_TYPES = "Movie,Series,Audio"
 
 PLAYBACK_REPORTING_PAGE = 5000
 ITEMS_PAGE = 1000
 Item = TypeVar("Item", EmbyStoredItem, EmbyUsedItem)
-NOT_ASKED = "Emby has not answered yet."
+NOT_ASKED = mark("Emby has not answered yet.")
 
 
 class PlaybackReportingError(Exception):
@@ -51,19 +52,21 @@ def require_new_items(seen: set[str], ids: Iterable[str]) -> None:
 
 
 def describe_problem(error: Exception) -> str:
-    """Why a request failed. Safe to show to admins."""
+    """Why a request failed. Safe to show to admins. In English, so translate it with t()."""
     if isinstance(error, UnknownServerError):
-        return str(error)
+        return message_of(error)
     if isinstance(error, IncompleteAnswerError):
-        return "Emby sent an incomplete answer."
+        return mark("Emby sent an incomplete answer.")
     if isinstance(error, httpx.HTTPStatusError):
         status = error.response.status_code
-        return "Emby did not accept the API key." if status == 401 else f"Emby answered with status {status}."
+        if status == 401:
+            return mark("Emby did not accept the API key.")
+        return mark("Emby answered with status %(status)s.", status=status)
     if isinstance(error, httpx.TimeoutException):
-        return "Emby did not answer in time."
+        return mark("Emby did not answer in time.")
     if isinstance(error, httpx.HTTPError):
-        return "Emby could not be reached."
-    return "Emby sent an unexpected answer."
+        return mark("Emby could not be reached.")
+    return mark("Emby sent an unexpected answer.")
 
 
 _LINK_LOCAL_NETS = [
@@ -195,7 +198,7 @@ class EmbyClient:
         try:
             return EmbyPublicInfo.model_validate(r.json())
         except ValueError as error:
-            raise UnknownServerError("Emby did not send the ID of its server") from error
+            raise UnknownServerError(mark("Emby did not send the ID of its server")) from error
 
     async def recognise(
         self, user_id: str = "", timeout: float | None = None, *, info: EmbyPublicInfo | None = None
@@ -213,7 +216,7 @@ class EmbyClient:
 
         info = info or await self.public_info(timeout)
         if self.pinned and self.server_id and self.server_id != info.server_id:
-            raise UnknownServerError("The Emby server at this address changed. Restart Empulse.")
+            raise UnknownServerError(mark("The Emby server at this address changed. Restart Empulse."))
         self._known = await self._recognise(info.server_id, load_users)
         self.server_id = info.server_id
         self.server_name = info.server_name or info.server_id
@@ -586,7 +589,7 @@ class EmbyClient:
             timeout=60,
         )
         if r.status_code == 404:
-            raise PlaybackReportingError("Playback Reporting is not installed in Emby.")
+            raise PlaybackReportingError(mark("Playback Reporting is not installed in Emby."))
         r.raise_for_status()
         answer = PlaybackReportingAnswer.model_validate(r.json())
         # Errors come as HTML with a stack trace. Without any rows it can also say "Query executed".
@@ -596,7 +599,7 @@ class EmbyClient:
             reason = re.search(r"<pre>Error: ([^\r\n<]+)", answer.message)
             text = reason[1] if reason else re.sub(r"<[^>]*>", " ", answer.message.partition("<pre>")[0])
             text = " ".join(html.unescape(text).split())
-            raise PlaybackReportingError(f"Playback Reporting answered with an error: {text[:200]}")
+            raise PlaybackReportingError(mark("Playback Reporting answered with an error: %(error)s", error=text[:200]))
         return [dict(zip(answer.columns, row, strict=True)) for row in answer.results]
 
     async def get_random_poster_ids(self, limit: int) -> list[str]:
@@ -666,7 +669,7 @@ class EmbyClient:
     async def _refuse_other_server(self) -> None:
         """Before a password is sent. Only with several servers, where someone chose this one."""
         if self.pinned and self.server_id and (await self.public_info()).server_id != self.server_id:
-            raise UnknownServerError("The Emby server at this address changed. Restart Empulse.")
+            raise UnknownServerError(mark("The Emby server at this address changed. Restart Empulse."))
 
     async def authenticate_user(self, username: str, password: str) -> dict | None:
         """Authenticate a user against Emby via AuthenticateByName.

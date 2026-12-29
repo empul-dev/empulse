@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% import "partials/stream_charts.html" as stream_charts %}
-{% block title %}Graphs — Empulse{% endblock %}
+{% block title %}{{ _("Graphs") }} — Empulse{% endblock %}
 
 {% block content %}
 <div class="section-header">
     <div class="stat-controls">
         <div class="toggle-group" id="graph-metric-toggle">
-            <button class="toggle-btn active" data-value="plays">Play Count</button>
-            <button class="toggle-btn" data-value="duration">Play Duration</button>
+            <button class="toggle-btn active" data-value="plays">{{ _("Play Count") }}</button>
+            <button class="toggle-btn" data-value="duration">{{ _("Play Duration") }}</button>
         </div>
-        <span class="stat-controls-label">Last</span>
+        <span class="stat-controls-label">{{ pgettext("before a number of days", "Last") }}</span>
         <input type="number" id="graph-days" value="30" min="1" max="365"
                class="days-input">
-        <span class="stat-controls-label">days</span>
+        <span class="stat-controls-label">{{ pgettext("after a number", "days") }}</span>
         <div class="preset-btns">
-            <button class="preset-btn" data-days="7">7d</button>
-            <button class="preset-btn" data-days="30">30d</button>
-            <button class="preset-btn" data-days="90">90d</button>
-            <button class="preset-btn" data-days="365">1y</button>
+            <button class="preset-btn" data-days="7">{{ _("%(count)sd", count=7) }}</button>
+            <button class="preset-btn" data-days="30">{{ _("%(count)sd", count=30) }}</button>
+            <button class="preset-btn" data-days="90">{{ _("%(count)sd", count=90) }}</button>
+            <button class="preset-btn" data-days="365">{{ _("%(count)sy", count=1) }}</button>
         </div>
     </div>
 </div>
@@ -29,32 +29,32 @@
     <!-- ===== Activity Overview ===== -->
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        <span>Activity Overview</span>
+        <span>{{ _("Activity Overview") }}</span>
     </div>
     <div class="charts-grid">
         <!-- Daily plays by media type (stacked) — hero chart -->
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">Daily Play Activity</span>
-                <span class="chart-desc">Plays broken down by media type (Movies, TV, Music) per day.</span>
+                <span class="chart-title">{{ _("Daily Play Activity") }}</span>
+                <span class="chart-desc">{{ _("Plays broken down by media type (Movies, TV, Music) per day.") }}</span>
             </div>
-            <div class="chart-body chart-body-xl"><canvas id="g-daily-stacked" role="img" aria-label="Daily Play Activity chart"></canvas></div>
+            <div class="chart-body chart-body-xl"><canvas id="g-daily-stacked" role="img" aria-label="{{ _("Daily Play Activity") }}"></canvas></div>
         </div>
 
         <!-- Day of week + Hour of day side by side -->
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Plays by Day of Week</span>
-                <span class="chart-desc">Which days see the most viewing activity.</span>
+                <span class="chart-title">{{ _("Plays by Day of Week") }}</span>
+                <span class="chart-desc">{{ _("Which days see the most viewing activity.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-dow" role="img" aria-label="Plays by Day of Week chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-dow" role="img" aria-label="{{ _("Plays by Day of Week") }}"></canvas></div>
         </div>
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Plays by Hour of Day</span>
-                <span class="chart-desc">Peak viewing hours throughout the day.</span>
+                <span class="chart-title">{{ _("Plays by Hour of Day") }}</span>
+                <span class="chart-desc">{{ _("Peak viewing hours throughout the day.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-hour" role="img" aria-label="Plays by Hour of Day chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-hour" role="img" aria-label="{{ _("Plays by Hour of Day") }}"></canvas></div>
         </div>
     </div>
 
@@ -62,39 +62,39 @@
     <div class="charts-grid" style="margin-top: 0.75rem;">
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">Watch Time Heatmap</span>
-                <span class="chart-desc">Activity intensity by day of week and hour of day.</span>
+                <span class="chart-title">{{ _("Watch Time Heatmap") }}</span>
+                <span class="chart-desc">{{ _("Activity intensity by day of week and hour of day.") }}</span>
             </div>
-            <div class="chart-body" style="height: 240px;"><canvas id="g-heatmap" role="img" aria-label="Watch Time Heatmap"></canvas></div>
+            <div class="chart-body" style="height: 240px;"><canvas id="g-heatmap" role="img" aria-label="{{ _("Watch Time Heatmap") }}"></canvas></div>
         </div>
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">Concurrent Streams</span>
-                <span class="chart-desc">Peak simultaneous streams per day, and how many of them were video transcodes.</span>
+                <span class="chart-title">{{ _("Concurrent Streams") }}</span>
+                <span class="chart-desc">{{ _("Peak simultaneous streams per day, and how many of them were video transcodes.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-concurrent" role="img" aria-label="Concurrent Streams chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-concurrent" role="img" aria-label="{{ _("Concurrent Streams") }}"></canvas></div>
         </div>
     </div>
 
     <!-- ===== Monthly Trends ===== -->
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span>Monthly Trends</span>
+        <span>{{ _("Monthly Trends") }}</span>
     </div>
     <div class="charts-grid">
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">Monthly Totals</span>
-                <span class="chart-desc">Calendar-month totals within the selected range.</span>
+                <span class="chart-title">{{ _("Monthly Totals") }}</span>
+                <span class="chart-desc">{{ _("Calendar-month totals within the selected range.") }}</span>
             </div>
-            <div class="chart-body chart-body-tall"><canvas id="g-monthly" role="img" aria-label="Monthly Totals chart"></canvas></div>
+            <div class="chart-body chart-body-tall"><canvas id="g-monthly" role="img" aria-label="{{ _("Monthly Totals") }}"></canvas></div>
         </div>
     </div>
 
     <!-- ===== Stream Analysis ===== -->
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-        <span>Stream Analysis</span>
+        <span>{{ _("Stream Analysis") }}</span>
     </div>
     {% if current_user.role != 'admin' %}{# Admins have it on the page Transcoding #}
     {{ stream_charts.stream_type_by_date() }}
@@ -104,24 +104,24 @@
     <div class="charts-grid-3">
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Source Resolution</span>
-                <span class="chart-desc">Distribution of video source quality.</span>
+                <span class="chart-title">{{ _("Source Resolution") }}</span>
+                <span class="chart-desc">{{ _("Distribution of video source quality.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-resolution" role="img" aria-label="Source Resolution chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-resolution" role="img" aria-label="{{ _("Source Resolution") }}"></canvas></div>
         </div>
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Play Method</span>
-                <span class="chart-desc">Plays by the most expensive thing Emby did to the stream.</span>
+                <span class="chart-title">{{ _("Play Method") }}</span>
+                <span class="chart-desc">{{ _("Plays by the most expensive thing Emby did to the stream.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-transcode" role="img" aria-label="Play Method chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-transcode" role="img" aria-label="{{ _("Play Method") }}"></canvas></div>
         </div>
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Content Type</span>
-                <span class="chart-desc">Split between Movies, TV, and Music.</span>
+                <span class="chart-title">{{ _("Content Type") }}</span>
+                <span class="chart-desc">{{ _("Split between Movies, TV, and Music.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-content-type" role="img" aria-label="Content Type chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-content-type" role="img" aria-label="{{ _("Content Type") }}"></canvas></div>
         </div>
     </div>
 
@@ -129,17 +129,17 @@
     <div class="charts-grid">
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Completion Rate</span>
-                <span class="chart-desc">How much content is watched before stopping.</span>
+                <span class="chart-title">{{ _("Completion Rate") }}</span>
+                <span class="chart-desc">{{ _("How much content is watched before stopping.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-completion" role="img" aria-label="Completion Rate chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-completion" role="img" aria-label="{{ _("Completion Rate") }}"></canvas></div>
         </div>
         <div class="chart-card">
             <div class="chart-header">
-                <span class="chart-title">Average Bitrate</span>
-                <span class="chart-desc">Average stream bitrate over time (Mbps).</span>
+                <span class="chart-title">{{ _("Average Bitrate") }}</span>
+                <span class="chart-desc">{{ _("Average stream bitrate over time (Mbps).") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-bandwidth" role="img" aria-label="Average Bitrate chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-bandwidth" role="img" aria-label="{{ _("Average Bitrate") }}"></canvas></div>
         </div>
     </div>
 
@@ -147,25 +147,25 @@
     <div class="charts-grid">
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">Local vs Remote</span>
-                <span class="chart-desc">Plays per day from the local network vs. outside, with average remote bitrate (Mbps). Behind a reverse proxy all plays may appear local.</span>
+                <span class="chart-title">{{ _("Local vs Remote") }}</span>
+                <span class="chart-desc">{{ _("Plays per day from the local network vs. outside, with average remote bitrate (Mbps). Behind a reverse proxy all plays may appear local.") }}</span>
             </div>
-            <div class="chart-body"><canvas id="g-location" role="img" aria-label="Local vs Remote plays chart"></canvas></div>
+            <div class="chart-body"><canvas id="g-location" role="img" aria-label="{{ _("Local vs Remote") }}"></canvas></div>
         </div>
     </div>
 
     <!-- ===== Content & Platforms ===== -->
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        <span>Content & Platforms</span>
+        <span>{{ _("Content & Platforms") }}</span>
     </div>
     <div class="charts-grid">
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">Platform Stream Decisions</span>
-                <span class="chart-desc">What Emby converts for each platform.</span>
+                <span class="chart-title">{{ _("Platform Stream Decisions") }}</span>
+                <span class="chart-desc">{{ _("What Emby converts for each platform.") }}</span>
             </div>
-            <div class="chart-body chart-body-med"><canvas id="g-platform-stream" role="img" aria-label="Platform Stream Decisions chart"></canvas></div>
+            <div class="chart-body chart-body-med"><canvas id="g-platform-stream" role="img" aria-label="{{ _("Platform Stream Decisions") }}"></canvas></div>
         </div>
     </div>
     {% if current_user.role != 'admin' %}
@@ -176,25 +176,25 @@
     <!-- ===== User Activity ===== -->
     <div class="graphs-section-divider">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span>User Activity</span>
+        <span>{{ _("User Activity") }}</span>
     </div>
     <div class="charts-grid">
         <!-- User Stream Decisions — full width -->
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">User Stream Decisions</span>
-                <span class="chart-desc">What Emby converts for each user.</span>
+                <span class="chart-title">{{ _("User Stream Decisions") }}</span>
+                <span class="chart-desc">{{ _("What Emby converts for each user.") }}</span>
             </div>
-            <div class="chart-body chart-body-med"><canvas id="g-user-stream" role="img" aria-label="User Stream Decisions chart"></canvas></div>
+            <div class="chart-body chart-body-med"><canvas id="g-user-stream" role="img" aria-label="{{ _("User Stream Decisions") }}"></canvas></div>
         </div>
 
         <!-- Most Active Users — full width -->
         <div class="chart-card wide">
             <div class="chart-header">
-                <span class="chart-title">Most Active Users</span>
-                <span class="chart-desc">Users ranked by total plays or watch time.</span>
+                <span class="chart-title">{{ _("Most Active Users") }}</span>
+                <span class="chart-desc">{{ _("Users ranked by total plays or watch time.") }}</span>
             </div>
-            <div class="chart-body chart-body-tall"><canvas id="g-top-users" role="img" aria-label="Most Active Users chart"></canvas></div>
+            <div class="chart-body chart-body-tall"><canvas id="g-top-users" role="img" aria-label="{{ _("Most Active Users") }}"></canvas></div>
         </div>
     </div>
     {% endif %}
@@ -202,9 +202,13 @@
 </div>
 {% endblock %}
 
+{% block libraries %}{% include "partials/chart_library.html" %}{% endblock %}
+
 {% block scripts %}
 {% include "partials/stream_charts_script.html" %}
 <script nonce="{{ csp_nonce }}">
+var TREND = {{ _("Trend") | tojson }};
+var RES_LABELS = { Other: {{ _("Other") | tojson }}, Unknown: {{ _("Unknown") | tojson }} };  // the rest is the same in every language
 var RES_COLORS = {
     '4K':      '#52b54b',
     '1440p':   '#7e57c2',
@@ -231,9 +235,10 @@ function getGraphMetric() {
 function isDuration() { return getGraphMetric() === 'duration'; }
 function toHours(s) { return Math.round((s || 0) / 360) / 10; }
 function pickVal(row) { return isDuration() ? toHours(row.total_duration) : row.plays; }
-function metricLabel() { return isDuration() ? 'Hours' : 'Plays'; }
+function metricLabel() { return isDuration() ? {{ _("Hours") | tojson }} : {{ _("Plays") | tojson }}; }
 function precision() { return isDuration() ? 1 : 0; }
 function metricUnit() { return isDuration() ? 'h' : ''; }
+function hours(count) { return {{ _("%(count)sh", count="{}") | tojson }}.replace('{}', F.number(count)); }
 
 document.getElementById('graph-metric-toggle').addEventListener('click', function(e) {
     var btn = e.target.closest('.toggle-btn');
@@ -306,7 +311,7 @@ function loadGraphs() {
         });
         var dailyTrend = linearRegression(dailyTotals);
         stackedDatasets.push({
-            label: 'Trend',
+            label: TREND,
             type: 'line',
             data: dailyTrend,
             borderColor: '#888',
@@ -326,12 +331,12 @@ function loadGraphs() {
             options: baseOpts({
                 scales: barScales(true, precision()),
                 plugins: {
-                    legend: { display: true, position: 'top', labels: { boxWidth: 12, padding: 12, font: { family: "'Source Sans 3', sans-serif", size: 11 }, filter: function(item) { return item.text !== 'Trend'; } } },
+                    legend: { display: true, position: 'top', labels: { boxWidth: 12, padding: 12, font: { family: "'Source Sans 3', sans-serif", size: 11 }, filter: function(item) { return item.text !== TREND; } } },
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        filter: function(item) { return item.dataset.label !== 'Trend'; },
+                        filter: function(item) { return item.dataset.label !== TREND; },
                         callbacks: {
                             label: function(ctx) {
-                                return ctx.dataset.label + ': ' + ctx.parsed.y + (unit ? ' ' + unit : '');
+                                return ctx.dataset.label + ': ' + ctx.formattedValue + (unit ? ' ' + unit : '');
                             }
                         }
                     })
@@ -368,7 +373,7 @@ function loadGraphs() {
                 scales: barScales(false, precision()),
                 plugins: {
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return label + ': ' + ctx.parsed.y + (unit ? ' ' + unit : ''); } }
+                        callbacks: { label: function(ctx) { return label + ': ' + ctx.formattedValue + (unit ? ' ' + unit : ''); } }
                     })
                 }
             })
@@ -404,7 +409,7 @@ function loadGraphs() {
                 scales: barScales(false, precision()),
                 plugins: {
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return label + ': ' + ctx.parsed.y + (unit ? ' ' + unit : ''); } }
+                        callbacks: { label: function(ctx) { return label + ': ' + ctx.formattedValue + (unit ? ' ' + unit : ''); } }
                     })
                 }
             })
@@ -419,11 +424,7 @@ function loadGraphs() {
         gCharts.monthly = new Chart(document.getElementById('g-monthly'), {
             type: 'bar',
             data: {
-                labels: data.map(function(r) {
-                    var parts = r.month.split('-');
-                    var monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-                    return monthNames[parseInt(parts[1]) - 1] + ' ' + parts[0].slice(2);
-                }),
+                labels: data.map(function(r) { return F.formatMonth(r.month); }),
                 datasets: [{
                     label: label,
                     data: monthlyValues,
@@ -431,7 +432,7 @@ function loadGraphs() {
                     borderRadius: 4,
                     borderSkipped: false
                 }, {
-                    label: 'Trend',
+                    label: TREND,
                     type: 'line',
                     data: monthlyTrend,
                     borderColor: '#888',
@@ -446,8 +447,8 @@ function loadGraphs() {
                 scales: barScales(false, precision()),
                 plugins: {
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        filter: function(item) { return item.dataset.label !== 'Trend'; },
-                        callbacks: { label: function(ctx) { return label + ': ' + ctx.parsed.y + (unit ? ' ' + unit : ''); } }
+                        filter: function(item) { return item.dataset.label !== TREND; },
+                        callbacks: { label: function(ctx) { return label + ': ' + ctx.formattedValue + (unit ? ' ' + unit : ''); } }
                     })
                 }
             })
@@ -461,7 +462,7 @@ function loadGraphs() {
         gCharts.resolution = new Chart(document.getElementById('g-resolution'), {
             type: 'doughnut',
             data: {
-                labels: data.map(function(r) { return r.resolution; }),
+                labels: data.map(function(r) { return RES_LABELS[r.resolution] || r.resolution; }),
                 datasets: [{
                     data: data.map(function(r) { return r.plays; }),
                     backgroundColor: data.map(function(r) { return RES_COLORS[r.resolution] || PALETTE[0]; }),
@@ -477,7 +478,7 @@ function loadGraphs() {
                             label: function(ctx) {
                                 var total = ctx.dataset.data.reduce(function(a, b) { return a + b; }, 0);
                                 var pct = total > 0 ? Math.round(ctx.parsed * 100 / total) : 0;
-                                return ctx.label + ': ' + ctx.parsed + ' (' + pct + '%)';
+                                return ctx.label + ': ' + ctx.formattedValue + ' (' + pct + '%)';
                             }
                         }
                     })
@@ -509,7 +510,7 @@ function loadGraphs() {
                             label: function(ctx) {
                                 var total = ctx.dataset.data.reduce(function(a, b) { return a + b; }, 0);
                                 var pct = total > 0 ? Math.round(ctx.parsed * 100 / total) : 0;
-                                return ctx.label + ': ' + ctx.parsed + ' (' + pct + '%)';
+                                return ctx.label + ': ' + ctx.formattedValue + ' (' + pct + '%)';
                             }
                         }
                     })
@@ -541,7 +542,7 @@ function loadGraphs() {
                             label: function(ctx) {
                                 var total = ctx.dataset.data.reduce(function(a, b) { return a + b; }, 0);
                                 var pct = total > 0 ? Math.round(ctx.parsed * 100 / total) : 0;
-                                return ctx.label + ': ' + ctx.parsed + (unit ? ' ' + unit : '') + ' (' + pct + '%)';
+                                return ctx.label + ': ' + ctx.formattedValue + (unit ? ' ' + unit : '') + ' (' + pct + '%)';
                             }
                         }
                     })
@@ -573,7 +574,7 @@ function loadGraphs() {
                 plugins: {
                     legend: legendOpts('top'),
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.x; } }
+                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; } }
                     })
                 }
             })
@@ -606,7 +607,7 @@ function loadGraphs() {
                 plugins: {
                     legend: legendOpts('top'),
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.x; } }
+                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; } }
                     })
                 }
             })
@@ -634,7 +635,7 @@ function loadGraphs() {
                 scales: horizScales(false),
                 plugins: {
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return label + ': ' + ctx.parsed.x + (unit ? ' ' + unit : ''); } }
+                        callbacks: { label: function(ctx) { return label + ': ' + ctx.formattedValue + (unit ? ' ' + unit : ''); } }
                     })
                 }
             })
@@ -666,7 +667,7 @@ function loadGraphs() {
                             label: function(ctx) {
                                 var total = ctx.dataset.data.reduce(function(a, b) { return a + b; }, 0);
                                 var pct = total > 0 ? Math.round(ctx.parsed * 100 / total) : 0;
-                                return ctx.label + ': ' + ctx.parsed + ' (' + pct + '%)';
+                                return ctx.label + ': ' + ctx.formattedValue + ' (' + pct + '%)';
                             }
                         }
                     })
@@ -685,7 +686,7 @@ function loadGraphs() {
             data: {
                 labels: data.map(function(r) { return F.formatDateShort(r.date); }),
                 datasets: [{
-                    label: 'Avg Bitrate (Mbps)',
+                    label: {{ _("Avg Bitrate (Mbps)") | tojson }},
                     data: data.map(function(r) { return Math.round((r.avg_bitrate || 0) / 100000) / 10; }),
                     backgroundColor: soften(PALETTE[1]),
                     borderRadius: 3,
@@ -696,7 +697,7 @@ function loadGraphs() {
                 scales: barScales(false, precision()),
                 plugins: {
                     tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return 'Avg: ' + ctx.parsed.y + ' Mbps'; } }
+                        callbacks: { label: function(ctx) { return {{ _("Avg: %(bitrate)s", bitrate="{}") | tojson }}.replace('{}', ctx.formattedValue + ' Mbps'); } }
                     })
                 }
             })
@@ -707,8 +708,8 @@ function loadGraphs() {
     fetch('/api/charts/plays-by-location?days=' + d).then(function(r) { return r.json(); }).then(function(data) {
         destroy('location');
         if (!data.some(function(r) { return r.lan || r.remote || r.unknown; })) return;
-        var series = [['LAN', 'lan', PALETTE[0]], ['Remote', 'remote', PALETTE[2]]];
-        if (data.some(function(r) { return r.unknown; })) series.push(['Unknown', 'unknown', PALETTE[9]]);
+        var series = [[{{ _("LAN") | tojson }}, 'lan', PALETTE[0]], [{{ _("Remote") | tojson }}, 'remote', PALETTE[2]]];
+        if (data.some(function(r) { return r.unknown; })) series.push([{{ _("Unknown") | tojson }}, 'unknown', PALETTE[9]]);
         var datasets = series.map(function(s) {
             return {
                 label: s[0],
@@ -719,7 +720,7 @@ function loadGraphs() {
             };
         });
         datasets.push({
-            label: 'Remote Avg Bitrate (Mbps)',
+            label: {{ _("Remote Avg Bitrate (Mbps)") | tojson }},
             type: 'line',
             data: data.map(function(r) { return r.remote_avg_bitrate ? Math.round(r.remote_avg_bitrate / 100000) / 10 : null; }),
             borderColor: PALETTE[3],
@@ -743,7 +744,9 @@ function loadGraphs() {
                     legend: legendOpts(),
                     tooltip: Object.assign({}, tooltipConfig(), {
                         callbacks: { label: function(ctx) {
-                            return ctx.dataset.yAxisID === 'y1' ? 'Remote avg: ' + ctx.parsed.y + ' Mbps' : ctx.dataset.label + ': ' + ctx.parsed.y;
+                            return ctx.dataset.yAxisID === 'y1'
+                                ? {{ _("Remote avg: %(bitrate)s", bitrate="{}") | tojson }}.replace('{}', ctx.formattedValue + ' Mbps')
+                                : ctx.dataset.label + ': ' + ctx.formattedValue;
                         } }
                     })
                 }
@@ -855,7 +858,7 @@ function loadGraphs() {
                 }
                 if (hit) {
                     var hStr = F.formatHourLabel(hit.hour);
-                    var valStr = isDuration() ? hit.val + 'h' : hit.val + (hit.val === 1 ? ' play' : ' plays');
+                    var valStr = isDuration() ? hours(hit.val) : F.playCount(hit.val);
                     // Build tooltip content safely via DOM
                     var strong = document.createElement('strong');
                     strong.textContent = hit.dow + ' ' + hStr;
@@ -895,7 +898,7 @@ function loadGraphs() {
                     backgroundColor: soften(STREAM_COLORS.VideoTranscode),
                     borderRadius: 1
                 }, {
-                    label: 'Other streams',
+                    label: {{ _("Other streams") | tojson }},
                     data: data.map(function(r) { return r.peak - r.peak_video_transcode; }),
                     backgroundColor: soften(PALETTE[2]),
                     borderRadius: 1
@@ -907,8 +910,10 @@ function loadGraphs() {
                     legend: legendOpts('top'),
                     tooltip: Object.assign({}, tooltipConfig(), {
                         callbacks: {
-                            label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.y; },
-                            footer: function(items) { return items.length ? 'Peak: ' + data[items[0].dataIndex].peak : ''; }
+                            label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; },
+                            footer: function(items) {
+                                return items.length ? {{ _("Peak: %(count)s", count="{}") | tojson }}.replace('{}', F.number(data[items[0].dataIndex].peak)) : '';
+                            }
                         }
                     })
                 }
@@ -932,7 +937,7 @@ function loadGraphs() {
         }
         var watchHrs = Math.round(c.total_duration / 3600);
         var prevHrs = Math.round(p.total_duration / 3600);
-        function makeCard(lbl, val, u, curr, prev) {
+        function makeCard(lbl, val, curr, prev) {
             var card = document.createElement('div');
             card.className = 'comp-card';
             var label = document.createElement('span');
@@ -942,7 +947,7 @@ function loadGraphs() {
             main.className = 'comp-main';
             var value = document.createElement('span');
             value.className = 'comp-value';
-            value.textContent = val + (u || '');
+            value.textContent = val;
             var dt = document.createElement('span');
             dt.className = 'comp-delta ' + cls(curr, prev);
             dt.textContent = delta(curr, prev);
@@ -953,12 +958,12 @@ function loadGraphs() {
             return card;
         }
         el.replaceChildren(
-            makeCard('Total Plays', c.plays, '', c.plays, p.plays),
-            makeCard('Watch Time', watchHrs, 'h', watchHrs, prevHrs),
+            makeCard({{ _("Total Plays") | tojson }}, F.number(c.plays), c.plays, p.plays),
+            makeCard({{ _("Watch Time") | tojson }}, hours(watchHrs), watchHrs, prevHrs),
             {% if current_user.role == 'admin' %}
-            makeCard('Unique Users', c.unique_users, '', c.unique_users, p.unique_users),
+            makeCard({{ _("Unique Users") | tojson }}, F.number(c.unique_users), c.unique_users, p.unique_users),
             {% endif %}
-            makeCard('Unique Items', c.unique_items, '', c.unique_items, p.unique_items)
+            makeCard({{ _("Unique Items") | tojson }}, F.number(c.unique_items), c.unique_items, p.unique_items)
         );
         el.style.display = '';
     });

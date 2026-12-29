@@ -96,10 +96,10 @@ async def get_review_users(
 ) -> list[dict]:
     """Everyone with something to review in that year, by name."""
     cursor = await db.execute(
-        f"""SELECT p.person as user_id, COALESCE(u.username, 'Unknown') as username, SUM(p.duration_seconds) as seconds
+        f"""SELECT p.person as user_id, u.username, SUM(p.duration_seconds) as seconds
             FROM recorded_plays p LEFT JOIN users u ON u.emby_user_id = p.person
             WHERE p.user_id IS NOT NULL AND p.started_at >= ? AND p.started_at < ? AND {_WATCHED}
-            GROUP BY 1 ORDER BY username COLLATE NOCASE, p.person""",
+            GROUP BY 1 ORDER BY COALESCE(u.username, 'Unknown') COLLATE NOCASE, p.person""",
         _review_year(year, tz, now).bounds,
     )
     return [dict(r) for r in await cursor.fetchall()]
@@ -268,7 +268,7 @@ async def _movies(
         viewings = movies.pop(key, {"viewings": 0})["viewings"]
         viewings += finished.add(key, row["duration_seconds"], bool(row["watched"]), row["runtime"])
         movies[key] = {
-            "title": row["item_name"] or "Unknown",
+            "title": row["item_name"] or "",
             "poster_id": row["link_id"],
             "play_id": row["id"],
             "runtime": row["runtime"],
