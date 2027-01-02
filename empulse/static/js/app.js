@@ -610,7 +610,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
 
         function choose(chart, part) {
             var parts = part ? [part] : [], centre = part && chart.getDatasetMeta(part.datasetIndex).data[part.index].getCenterPoint();
-            isTyping = true;
+            if (part) isTyping = true;
             chart.setActiveElements(parts);
             chart.tooltip.setActiveElements(parts, centre || { x: 0, y: 0 });
             chart.render();
@@ -650,7 +650,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         });
         canvas.addEventListener('blur', function() {
             var chart = Chart.getChart(canvas);
-            if (chart && isTyping) choose(chart, null);
+            if (chart && spoken.textContent) choose(chart, null);  // also if the mouse has moved since
         });
         canvas.addEventListener('keydown', function(event) {
             var chart = Chart.getChart(canvas);

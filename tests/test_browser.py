@@ -376,9 +376,22 @@ def test_leaving_a_chart_with_the_keyboard_closes_its_tooltip(page):
     page.keyboard.press("Tab")
     page.locator("#g-stream-time").focus()
     wait_until(page, "() => Chart.getChart('g-stream-time').tooltip.opacity === 1")
+    page.mouse.move(5, 5)  # must not keep it open
     page.keyboard.press("Shift+Tab")
     wait_until(page, "() => !Chart.getChart('g-stream-time').tooltip.opacity")
     assert page.locator("#chart-part").inner_text() == ""
+
+
+def test_the_first_tap_after_the_keyboard_only_shows_the_tooltip(phone):
+    part = part_of_chart(phone, "g-stream-time")
+    phone.keyboard.press("Tab")
+    phone.locator("#g-transcode-reasons").focus()
+    wait_until(phone, "() => Chart.getChart('g-transcode-reasons').tooltip.opacity === 1")
+    phone.locator("#g-stream-time").scroll_into_view_if_needed()
+    phone.tap("#g-stream-time", position=part["position"])
+    phone.wait_for_timeout(500)
+    assert urlsplit(phone.url).path == "/transcoding"
+    assert phone.evaluate("Chart.getChart('g-transcode-reasons').tooltip.opacity") == 0
 
 
 def test_another_stream_kind_stays_after_a_reload(page):
