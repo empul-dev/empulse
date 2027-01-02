@@ -9,7 +9,7 @@ import math
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -20,6 +20,7 @@ from empulse.config import settings
 from empulse.database import get_db
 from empulse.db import history as history_db, stats as stats_db, users as users_db
 from empulse.db.cached import remember
+from empulse.db.history import ChartPart
 from empulse.db.display import CHOICES, save_display_settings, save_own_choice
 from empulse.emby import cache as emby_cache
 from empulse.emby.answers import gather_answers
@@ -31,6 +32,7 @@ from empulse.period import Period
 from empulse.play_scope import PlayScope
 from empulse.safe_write import ChangeError
 from empulse.web.deps import (
+    get_chart_part,
     admin_only,
     get_full_scope,
     get_period,
@@ -283,6 +285,7 @@ async def history_table(
     sort_by: str = "date",
     sort_order: str = "desc",
     scope: PlayScope = Depends(get_filtered_scope),
+    part: ChartPart = Depends(get_chart_part),
 ):
     db = get_db()
     page = max(1, page)
@@ -301,6 +304,7 @@ async def history_table(
         search=search or None,
         sort_by=sort_by,
         sort_order=sort_order,
+        part=part,
     )
     total = await history_db.get_history_count(
         db,
@@ -309,6 +313,7 @@ async def history_table(
         play_method=play_method or None,
         stream_kind=stream_kind or None,
         search=search or None,
+        part=part,
     )
     records = [HistoryRecord(**r) for r in rows]
     total_pages = max(1, (total + per_page - 1) // per_page)
@@ -329,6 +334,8 @@ async def history_table(
         filter_params += f"&sort_by={quote(sort_by)}"
     if sort_order != "desc":
         filter_params += f"&sort_order={quote(sort_order)}"
+    if part.parameters:
+        filter_params += "&" + urlencode(part.parameters, doseq=True)
 
     return templates.TemplateResponse(
         request,
@@ -414,6 +421,7 @@ async def export_history(
     stream_kind: str = "",
     search: str = "",
     scope: PlayScope = Depends(get_filtered_scope),
+    part: ChartPart = Depends(get_chart_part),
 ):
     db = get_db()
     search = search[:256]
@@ -428,6 +436,7 @@ async def export_history(
         search=search or None,
         sort_by="date",
         sort_order="desc",
+        part=part,
     )
 
     if format == "json":
@@ -799,7 +808,8 @@ async def chart_transcode_reasons(scope: PlayScope = Depends(get_scope), period:
     db = get_db()
     data = await stats_db.get_transcode_reasons_by_client(db, scope, period=period)
     # The page has a colour for "Unknown" and "Other", so these stay as they are
-    return JSONResponse({**data, "labels": [t(reason) for reason in data["reasons"]]})
+    return JSONResponse({**data, "labels": [t(reason) for reason in data["reasons"]],
+                         "from": period.first_day.isoformat(), "to": period.last_day.isoformat()})
 
 
 @router.get("/charts/top-platforms-stream-type")

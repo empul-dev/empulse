@@ -71,6 +71,11 @@ msgstr "%(days)s T %(hours)s h"
 msgid "%(hours)sh %(minutes)sm"
 msgstr "%(hours)s h %(minutes)s min"
 
+#: empulse/templates/history.html
+#, python-format
+msgid "%(min)s min or more"
+msgstr "ab %(min)s min"
+
 #: empulse/formatting.py
 #, python-format
 msgid "%(minutes)sm %(seconds)ss"
@@ -109,7 +114,7 @@ msgid_plural "%(num)s items"
 msgstr[0] "%(num)s Titel"
 msgstr[1] "%(num)s Titel"
 
-#: empulse/static/js/diary-calendar.js
+#: empulse/static/js/app.js empulse/static/js/diary-calendar.js
 #, python-format
 msgid "%(num)s more"
 msgid_plural "%(num)s more"
@@ -633,6 +638,10 @@ msgstr ""
 #: empulse/templates/base.html empulse/templates/cleanup.html
 msgid "Cleanup"
 msgstr "Aufräumen"
+
+#: empulse/static/js/app.js
+msgid "Click to see the plays"
+msgstr "Klicken zeigt die Wiedergaben"
 
 #: empulse/templates/reviews.html
 msgid "Close"
@@ -1935,6 +1944,10 @@ msgstr "Ø extern: %(bitrate)s"
 msgid "Remove all imported plays? Playback Reporting may no longer have them."
 msgstr "Alle importierten Wiedergaben entfernen? Playback Reporting hat sie vielleicht nicht mehr."
 
+#: empulse/templates/history.html
+msgid "Remove filter"
+msgstr "Filter entfernen"
+
 #: empulse/templates/partials/playback_import_list.html
 msgid "Remove import"
 msgid_plural "Remove imports"
@@ -2245,6 +2258,10 @@ msgstr "TMDB-Bewertung"
 msgid "TV Shows"
 msgstr "Serien"
 
+#: empulse/static/js/app.js
+msgid "Tap again to see the plays"
+msgstr "Erneut tippen zeigt die Wiedergaben"
+
 #: empulse/templates/partials/servers.html
 msgid "Test"
 msgstr "Testen"
@@ -2463,16 +2480,16 @@ msgstr "Verschiedene Titel"
 msgid "Unique Users"
 msgstr "Verschiedene Benutzer"
 
-#: empulse/db/diary.py empulse/models.py empulse/playback_import.py empulse/static/js/review-player.js
-#: empulse/templates/diaries.html empulse/templates/graphs.html empulse/templates/item.html empulse/templates/library.html
-#: empulse/templates/partials/cleanup_table.html empulse/templates/partials/history_detail.html
-#: empulse/templates/partials/history_table.html empulse/templates/partials/linked_users.html
-#: empulse/templates/partials/now_playing.html empulse/templates/partials/play_time_plays.html
-#: empulse/templates/partials/recently_added.html empulse/templates/partials/servers.html
-#: empulse/templates/partials/stats_cards.html empulse/templates/partials/stream_charts_script.html
-#: empulse/templates/partials/transcode_causes.html empulse/templates/partials/watched_titles.html
-#: empulse/templates/reviews.html empulse/templates/users.html empulse/web/api.py empulse/web/diary.py
-#: empulse/web/router.py
+#: empulse/db/diary.py empulse/models.py empulse/playback_import.py empulse/static/js/app.js
+#: empulse/static/js/review-player.js empulse/templates/diaries.html empulse/templates/graphs.html
+#: empulse/templates/item.html empulse/templates/library.html empulse/templates/partials/cleanup_table.html
+#: empulse/templates/partials/history_detail.html empulse/templates/partials/history_table.html
+#: empulse/templates/partials/linked_users.html empulse/templates/partials/now_playing.html
+#: empulse/templates/partials/play_time_plays.html empulse/templates/partials/recently_added.html
+#: empulse/templates/partials/servers.html empulse/templates/partials/stats_cards.html
+#: empulse/templates/partials/stream_charts_script.html empulse/templates/partials/transcode_causes.html
+#: empulse/templates/partials/watched_titles.html empulse/templates/reviews.html empulse/templates/users.html
+#: empulse/web/api.py empulse/web/diary.py empulse/web/router.py
 msgid "Unknown"
 msgstr "Unbekannt"
 
@@ -2480,7 +2497,7 @@ msgstr "Unbekannt"
 msgid "Unknown User"
 msgstr "Unbekannter Benutzer"
 
-#: empulse/templates/partials/transcode_causes.html
+#: empulse/templates/history.html empulse/templates/partials/transcode_causes.html
 msgid "Unknown app"
 msgstr "Unbekannte App"
 
@@ -2488,7 +2505,7 @@ msgstr "Unbekannte App"
 msgid "Unknown audio stream info"
 msgstr "Unbekannte Angaben zur Tonspur"
 
-#: empulse/templates/partials/transcode_causes.html
+#: empulse/static/js/app.js empulse/templates/partials/transcode_causes.html
 msgid "Unknown device"
 msgstr "Unbekanntes Gerät"
 

@@ -1006,6 +1006,36 @@ select.filter-select {
     margin-left: auto;
 }
 
+.filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    flex-basis: 100%;
+}
+
+.filter-chip {
+    width: auto;
+    margin: 0;
+    padding: 0.25rem 0.7rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 0.78em;
+    text-align: left;
+    cursor: pointer;
+}
+
+.filter-chip span {
+    margin-left: 0.25rem;
+    color: var(--text-secondary);
+}
+
+.filter-chip:hover span {
+    color: var(--text-primary);
+}
+
 .search-input {
     background: var(--bg-secondary) !important;
     border: 1px solid var(--border) !important;

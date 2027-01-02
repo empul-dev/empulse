@@ -16,9 +16,10 @@ from empulse.app import templates
 from empulse.config import settings
 from empulse.emby.client import EmbyClient
 from empulse.emby.server import UnknownServerError
-from empulse.database import get_db
+from empulse.database import MIN_PLAY_SECONDS, get_db
 from empulse.db import persons as persons_db, users as users_db, libraries as libraries_db, history as history_db, movies as movies_db, series as series_db, stats as stats_db
 from empulse.db.display import get_own_choice
+from empulse.db.history import ChartPart
 from empulse.formatting import LIBRARY_LABELS
 from empulse.i18n import mark, t
 from empulse.models import PersonInfo, HistoryRecord
@@ -28,7 +29,7 @@ from empulse.sign_in import Answers, SignIn, ask_only_server, ask_several, waiti
 from empulse.web.auth import (
     check_origin, create_session_token, hash_token, login_limiter, COOKIE_NAME, LOCAL_ADMIN, SESSION_MAX_AGE,
 )
-from empulse.web.deps import admin_only, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
+from empulse.web.deps import admin_only, get_chart_part, get_full_scope, get_scope, is_valid_id, require_self_or_admin, require_visible
 from empulse.web.display import choice_in_browser, display_defaults, display_tz, keep_language_for_login
 from empulse.web.playback_import import offers_import
 from empulse.web.review import review_banner
@@ -47,12 +48,15 @@ async def dashboard(request: Request, scope: PlayScope = Depends(get_scope)):
 
 
 @router.get("/history")
-async def history_page(request: Request, scope: PlayScope = Depends(get_scope)):
+async def history_page(
+    request: Request, stream_kind: str = "", scope: PlayScope = Depends(get_scope), part: ChartPart = Depends(get_chart_part)
+):
     # For the filter, which someone who only sees their own plays does not get
     all_users = await users_db.get_all_users(get_db(), scope) if scope.is_everyone else []
     user_list = [PersonInfo(**u) for u in all_users]
     return templates.TemplateResponse(request, "history.html", {
-        "active": "history", "users": user_list,
+        "active": "history", "users": user_list, "part": part, "chosen_kind": stream_kind,
+        "min_minutes": MIN_PLAY_SECONDS // 60,
     })
 
 

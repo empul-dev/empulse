@@ -1,4 +1,6 @@
+import json
 from collections import Counter
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta, timezone
 
 import aiosqlite
@@ -9,6 +11,7 @@ from empulse.db.persons import get_person_scope, with_person_names
 from empulse.formatting import english_transcode_reason, video_format
 from empulse.period import Period, _local, _zone
 from empulse.play_scope import PlayScope
+from empulse.stream_kind import IS_TRANSCODE_SQL, NO_REASON, REASONS_SQL
 
 
 def _safe_order(metric: str) -> str:
@@ -623,20 +626,46 @@ async def get_plays_by_date_stacked(
     )
 
 
+async def _names_for_admins(db: aiosqlite.Connection, scope: PlayScope, rows: Iterable[aiosqlite.Row]) -> dict | None:
+    """The name of each person in the rows. None for everyone else, who only sees plays of their own."""
+    if not scope.is_everyone:
+        return None
+    people = {r["person"]: {"user_id": r["person"], "user_name": r["user_name"]} for r in rows}
+    return {person["user_id"]: person["user_name"] for person in await with_person_names(db, list(people.values()))}
+
+
+def _most_plays_first(devices: dict[tuple, int], names: dict | None) -> list[dict]:
+    """The plays of each (device, app, person), as the charts list them."""
+    ranked = sorted(devices.items(), key=lambda entry: (-entry[1], *(value or "" for value in entry[0])))
+    return [
+        {"name": name, "client": client, "plays": plays, **({} if names is None else {"user": names[person]})}
+        for (name, client, person), plays in ranked
+    ]
+
+
 async def get_plays_by_stream_type(
     db: aiosqlite.Connection, scope: PlayScope, period: Period
 ) -> list[dict]:
+    """Plays per day and stream kind, on which devices they were and, for admins, whose."""
     cursor = await db.execute(
-        f"""SELECT local_date(started_at, ?) as date, stream_kind,
+        f"""SELECT local_date(started_at, ?) as date, stream_kind, device_name, client, person, user_name,
                   COUNT(*) as plays
            FROM recorded_plays
            WHERE started_at >= ? AND started_at < ?{scope.sql}
-           GROUP BY date, stream_kind
+           GROUP BY date, stream_kind, device_name, client, person
            ORDER BY date""",
         [period.tz, *period.bounds, *scope.params],
     )
-    rows = await cursor.fetchall()
-    return period.fill_days([dict(r) for r in rows], by="stream_kind", plays=0)
+    plays = await cursor.fetchall()
+    names = await _names_for_admins(db, scope, plays)
+    found: dict[tuple, dict[tuple, int]] = {}
+    for r in plays:
+        found.setdefault((r["date"], r["stream_kind"]), {})[r["device_name"], r["client"], r["person"]] = r["plays"]
+    rows = [
+        {"date": date, "stream_kind": kind, "plays": sum(devices.values()), "devices": _most_plays_first(devices, names)}
+        for (date, kind), devices in found.items()
+    ]
+    return period.fill_days(rows, by="stream_kind", plays=0, devices=[])
 
 
 async def get_source_resolution_distribution(
@@ -682,55 +711,62 @@ async def get_transcode_reasons_by_client(
     """Transcoded plays per client split by Emby TranscodeReasons, for a
     stacked bar. A play with several reasons counts once per reason; plays
     with none stored (pre-0.2.8 rows, or Emby gave none) count as "Unknown".
-    Reasons beyond the top ``reasons`` overall collapse into "Other". The names
-    of the reasons stay English."""
+    Reasons beyond the top ``reasons`` overall collapse into "Other", where a
+    play counts once. The names of the reasons stay English. ``devices`` has
+    the devices of each segment and, for admins, whose plays they were,
+    ``codes`` what Emby calls each reason."""
     cursor = await db.execute(
-        f"""WITH t AS MATERIALIZED (  -- else SQLite joins it row by row
-               SELECT client,
-                      CASE WHEN json_valid(stream_info)
-                           THEN stream_info -> '$.transcode.reasons' END AS reasons
+        f"""WITH t AS MATERIALIZED (
+               SELECT client, device_name, person, user_name, {REASONS_SQL} AS reasons
                FROM recorded_plays
-               WHERE started_at >= ? AND started_at < ?{scope.sql}
-                 AND stream_kind NOT IN ('DirectPlay', 'DirectStream') AND client IS NOT NULL
+               WHERE started_at >= ? AND started_at < ?{scope.sql} AND {IS_TRANSCODE_SQL} AND client IS NOT NULL
            ), top AS (
                SELECT client, COUNT(*) AS n FROM t
                GROUP BY client ORDER BY n DESC, client LIMIT ?
            )
-           SELECT t.client, r.value AS reason, COUNT(*) AS plays
+           SELECT t.client, t.device_name, t.person, t.user_name, t.reasons, COUNT(*) AS plays
            FROM t JOIN top USING (client)
-           LEFT JOIN json_each(t.reasons) r
-           GROUP BY t.client, r.value
+           GROUP BY t.client, t.device_name, t.person, t.reasons
            ORDER BY MAX(top.n) DESC, t.client""",
         [*period.bounds, *scope.params, clients],
     )
     rows = await cursor.fetchall()
 
-    client_names = list(dict.fromkeys(r["client"] for r in rows))
-    counts: dict[str, dict[str, int]] = {}
+    codes: dict[str, set[str]] = {}  # of Emby, two can have the same label
+    labels_of: dict[str | None, set[str]] = {}  # by the recorded reasons
+    for recorded in {r["reasons"] for r in rows}:
+        labels_of[recorded] = set()
+        for code in [code for code in json.loads(recorded or "[]") or [] if code] or [NO_REASON]:
+            label = english_transcode_reason(code)
+            codes.setdefault(label, set()).add(code)
+            labels_of[recorded].add(label)
+
+    totals: Counter[str] = Counter()
     for r in rows:
-        label = english_transcode_reason(r["reason"] or "") or "Unknown"
-        per = counts.setdefault(label, {})
-        per[r["client"]] = per.get(r["client"], 0) + r["plays"]
-
+        totals.update(dict.fromkeys(labels_of[r["reasons"]], r["plays"]))
     # ponytail: "Unknown" is kept as its own bucket, never folded into "Other".
-    ranked = sorted(
-        (k for k in counts if k != "Unknown"), key=lambda k: (-sum(counts[k].values()), k)
-    )
+    ranked = sorted((k for k in totals if k != NO_REASON), key=lambda k: (-totals[k], k))
+    rare = set(ranked[reasons:])
     labels = ranked[:reasons]
-    if ranked[reasons:]:
-        other: dict[str, int] = {}
-        for k in ranked[reasons:]:
-            for c, n in counts[k].items():
-                other[c] = other.get(c, 0) + n
-        counts["Other"] = other
+    if rare:
+        codes["Other"] = set().union(*(codes[k] for k in rare))
         labels.append("Other")
-    if "Unknown" in counts:
-        labels.append("Unknown")
+    if NO_REASON in totals:
+        labels.append(NO_REASON)
 
+    client_names = list(dict.fromkeys(r["client"] for r in rows))
+    devices: dict[tuple, Counter[tuple]] = {}  # by reason and app, then by (device, app, person)
+    for r in rows:
+        for label in {"Other" if k in rare else k for k in labels_of[r["reasons"]]}:
+            segment = devices.setdefault((label, r["client"]), Counter())
+            segment[r["device_name"], r["client"], r["person"]] += r["plays"]
+    names = await _names_for_admins(db, scope, rows)
     return {
         "clients": client_names,
         "reasons": labels,
-        "counts": {k: [counts[k].get(c, 0) for c in client_names] for k in labels},
+        "counts": {k: [sum(devices.get((k, c), {}).values()) for c in client_names] for k in labels},
+        "codes": {k: sorted(codes[k]) for k in labels},
+        "devices": {k: [_most_plays_first(devices.get((k, c), {}), names) for c in client_names] for k in labels},
     }
 
 

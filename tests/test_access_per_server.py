@@ -3,6 +3,7 @@
 import asyncio
 import re
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
@@ -179,7 +180,7 @@ async def test_links_lead_to_a_server_the_user_may_see(db):
         "INSERT INTO history (session_key, user_id, item_id, item_name, item_type, year, duration_seconds, started_at,"
         " stopped_at) VALUES ('k', 's2-ben', 's2-40', 'Old Name', 'Movie', 2020, 3600, '2026-01-02T20:00:00+00:00',"
         " '2026-01-02T21:00:00+00:00')")
-    period = Period.last(3650)
+    period = Period.last(365, now=datetime(2026, 2, 1, tzinfo=timezone.utc))
 
     async def links(scope):
         review = await review_db.get_year_review(db, scope, "s2-ben", 2026)

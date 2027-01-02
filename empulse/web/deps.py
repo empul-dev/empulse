@@ -1,5 +1,6 @@
 import re
 from dataclasses import replace
+from datetime import date
 
 from fastapi import Depends, HTTPException, Request
 from starlette.responses import Response
@@ -7,6 +8,7 @@ from starlette.responses import Response
 from empulse import database
 from empulse.database import get_db
 from empulse.db import persons as persons_db
+from empulse.db.history import ChartPart
 from empulse.period import Period
 from empulse.play_scope import EVERYONE, PlayScope
 from empulse.web.auth import SessionUser
@@ -29,6 +31,20 @@ def get_database():
 def get_period(request: Request, days: int = 30) -> Period:
     """Route dependency: the Period for ``?days=`` in the display timezone."""
     return Period.last(days, display_tz(request))
+
+
+def get_chart_part(request: Request) -> ChartPart:
+    """Route dependency: the part of a chart whose plays the history shows, from the link behind it."""
+    asked = request.query_params
+    try:
+        first, last = date.fromisoformat(asked.get("from", "")), date.fromisoformat(asked.get("to", ""))
+        if last < first:
+            raise ValueError
+        period = Period((last - first).days + 1, display_tz(request), last)
+        period.bounds  # fails outside the calendar
+    except (ValueError, OverflowError):
+        period = None
+    return ChartPart(period, asked.get("client"), tuple(asked.getlist("reason")[:50]), bool(asked.get("counted")))
 
 
 def forbidden_response(request: Request) -> Response:

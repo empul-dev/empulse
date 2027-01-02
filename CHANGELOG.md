@@ -6,6 +6,7 @@
 - **Everyone chooses their own language, date format, time format and start of the week,** under "Language & formats" in the user menu. The choice is the same on every device. Only someone who signs in with `AUTH_PASSWORD` has it in the browser. Without one, the language is that of the browser.
 - Settings: the date format, time format and start of the week are defaults now, for everyone who has not chosen. They can also be "Automatic", which fits the language and region of each user. Saved settings stay as they are. If nobody has ever saved any, all three start as "Automatic". The timezone still applies to everyone.
 - Unwatched and the pages of titles show dates in the chosen format, instead of always as 2026-02-28. "Last Seen" in the list of users has the day first if the date format has.
+- **"Transcode Reasons by Client" and "Stream Type by Date" tell which devices it was.** Point at a part of a bar, or tap it, to see its devices and how many plays each had. Admins also see whose they are. A click, or a second tap, opens exactly these plays in the history. The chosen period stays when you go back. In the chart of the reasons, a play now counts only once as "Other", and once for reasons with the same name, so some bars are shorter.
 - Large numbers have a separator on every page, such as 14,108 or, in German, 14.108. On phones, a number stays beside its unit.
 - Most pages take a little less time on the server, and pages without charts no longer load the chart library.
 - Settings: the line below "Server Info" is gone, because it said nothing.
