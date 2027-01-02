@@ -117,7 +117,7 @@ async def test_the_history_shows_what_was_chosen(plays):
     assert 'class="filter-chip"' not in (await plays.get("/history")).text
 
 
-@pytest.mark.parametrize("days", [("x", "y"), ("", ""), ("0001-01-01", "9999-12-31"), ("2026-13-01", "2026-13-02")])
+@pytest.mark.parametrize("days", [("x", "y"), ("", ""), ("0001-01-01", "9999-12-31"), ("2026-13-01", "2026-13-02"), ("2026-12-02", "2026-12-01")])
 async def test_impossible_days_are_ignored(plays, days):
     params = dict(zip(("from", "to"), days))
     assert (await plays.get("/history", params=params)).status_code == 200

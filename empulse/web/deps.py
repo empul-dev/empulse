@@ -38,6 +38,8 @@ def get_chart_part(request: Request) -> ChartPart:
     asked = request.query_params
     try:
         first, last = date.fromisoformat(asked.get("from", "")), date.fromisoformat(asked.get("to", ""))
+        if last < first:
+            raise ValueError
         period = Period((last - first).days + 1, display_tz(request), last)
         period.bounds  # fails outside the calendar
     except (ValueError, OverflowError):

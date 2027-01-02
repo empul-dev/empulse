@@ -226,8 +226,6 @@ var PALETTE = [
     '#e57373', '#78909c', '#ab47bc', '#29b6f6'
 ];
 
-function getDays() { return C.keepDays(document.getElementById('graph-days')); }
-
 function getGraphMetric() {
     var active = document.querySelector('#graph-metric-toggle .toggle-btn.active');
     return active ? (active.dataset.value || 'plays') : 'plays';
@@ -276,7 +274,7 @@ function gradient(ctx, height) {
 
 function loadGraphs() {
     C.setupDefaults();
-    var d = getDays();
+    var d = C.keepDays(document.getElementById('graph-days'));
     var label = metricLabel();
     var unit = metricUnit();
     loadStreamCharts(d);

@@ -511,15 +511,33 @@ document.body.addEventListener("htmx:responseError", function(evt) {
 
     // Whether the last pointer was a finger, also on a computer that has a mouse as well
     var isTouching = matchMedia('(hover: none)').matches;
-    var tapped = null;  // the part of a chart that shows its tooltip since a tap
+    var tapped = null;  // the chart and the part of it that a tap has chosen
+    function keyOf(part) { return part && part.datasetIndex + '|' + part.index; }
     ['pointerdown', 'pointermove'].forEach(function(type) {
-        document.addEventListener(type, function(event) {
-            isTouching = event.pointerType === 'touch';
-            if (tapped && event.target !== tapped.canvas) tapped = null;  // this closes the tooltip
-        }, { capture: true, passive: true });
+        document.addEventListener(type, function(event) { isTouching = event.pointerType === 'touch'; }, { capture: true, passive: true });
     });
+    document.addEventListener('pointerdown', function(event) {
+        // Before the chart reacts: its tooltip is gone or elsewhere if the finger has moved since
+        if (tapped && (event.target !== tapped.chart.canvas || keyOf(tapped.chart.tooltip.getActiveElements()[0]) !== tapped.key)) {
+            tapped = null;
+        }
+    }, { capture: true, passive: true });
 
     var MOST_DEVICES = 5;  // in a tooltip, which must fit into the chart
+
+    // The chart cuts off what is wider than itself, so a long name gets shorter and its plays stay
+    function fitLine(chart, name, plays) {
+        var font = tooltipConfig().bodyFont, room = chart.width - 50;  // the padding and the coloured box
+        chart.ctx.save();
+        chart.ctx.font = font.size + 'px ' + font.family;
+        var line = name + plays;
+        while (name && chart.ctx.measureText(line).width > room) {
+            name = name.slice(0, -1);
+            line = name.trimEnd() + '…' + plays;
+        }
+        chart.ctx.restore();
+        return line;
+    }
 
     // Tooltip of a segment: its plays, and the devices they were on. Admins also see whose
     function deviceTooltip(devicesOf, showApp) {
@@ -537,7 +555,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
                         var name = device.name || t('Unknown device');
                         if (showApp && device.client && device.client !== device.name) name += ' · ' + device.client;
                         if ('user' in device) name = (device.user || t('Unknown')) + ' · ' + name;
-                        return name + ': ' + window.empulseFormat.number(device.plays);
+                        return fitLine(ctx.chart, name, ': ' + window.empulseFormat.number(device.plays));
                     });
                     var more = devices.length - shown.length;
                     if (more) lines.push(tn('%(num)s more', '%(num)s more', more));
@@ -554,9 +572,9 @@ document.body.addEventListener("htmx:responseError", function(evt) {
             onHover: function(event, parts, chart) { chart.canvas.style.cursor = parts.length ? 'pointer' : ''; },
             onClick: function(event, parts, chart) {
                 if (!parts.length) { tapped = null; return; }
-                var part = parts[0].datasetIndex + '|' + parts[0].index;
-                if (isTouching && !(tapped && tapped.canvas === chart.canvas && tapped.part === part)) {
-                    tapped = { canvas: chart.canvas, part: part };
+                var key = keyOf(parts[0]);
+                if (isTouching && !(tapped && tapped.chart === chart && tapped.key === key)) {
+                    tapped = { chart: chart, key: key };
                     return;
                 }
                 var params = new URLSearchParams({ counted: 1 });  // as the charts do

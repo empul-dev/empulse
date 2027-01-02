@@ -282,6 +282,44 @@ def test_a_tap_after_the_tooltip_was_closed_shows_it_again(phone):
     assert urlsplit(phone.url).path == "/transcoding"
 
 
+def test_a_tap_after_the_finger_left_the_bar_shows_the_tooltip_again(phone):
+    chart = "g-transcode-reasons"
+    part = part_of_chart(phone, chart)
+    phone.tap(f"#{chart}", position=part["position"])
+    box = phone.locator(f"#{chart}").bounding_box()
+    x, y = box["x"] + part["position"]["x"], box["y"] + part["position"]["y"]
+    area = phone.evaluate("id => { const {right, bottom} = Chart.getChart(id).chartArea; return {right, bottom}; }", chart)
+    empty = box["x"] + area["right"] - 4, box["y"] + area["bottom"] - 4  # beside the shortest bar
+    fingers = phone.context.new_cdp_session(phone)
+    for kind, points in (("touchStart", [(x, y)]), ("touchMove", [(x, y + 8)]), ("touchMove", [empty]), ("touchEnd", [])):
+        fingers.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in points]})
+    wait_until(phone, "id => !Chart.getChart(id).tooltip.getActiveElements().length", chart)
+    phone.tap(f"#{chart}", position=part["position"])
+    phone.wait_for_timeout(500)
+    assert urlsplit(phone.url).path == "/transcoding"
+
+
+def test_a_long_name_of_a_device_does_not_hide_its_plays(phone):
+    def with_long_names(route):
+        answer = route.fetch()
+        rows = answer.json()
+        for row in rows:
+            for device in row["devices"]:
+                device["name"] = "The Samsung Galaxy Tab S9 Ultra of Maximilian"
+        route.fulfill(response=answer, json=rows)
+
+    phone.route("**/api/charts/plays-by-stream-type?*", with_long_names)
+    part = part_of_chart(phone, "g-stream-time")
+    phone.tap("#g-stream-time", position=part["position"])
+    wait_until(phone, "() => Chart.getChart('g-stream-time').tooltip.opacity === 1")
+    width, available, lines = phone.evaluate("""() => {
+        const chart = Chart.getChart('g-stream-time');
+        return [chart.tooltip.width, chart.width, chart.tooltip.body[0].after];
+    }""")
+    assert width <= available
+    assert lines and all(re.fullmatch(r"\w+ · The Samsung .*…: \d+", line) for line in lines)
+
+
 def test_the_tooltip_tells_what_the_next_tap_or_click_does(site):
     """Also on a computer that has both a touchscreen and a mouse."""
     context = site[0].browser.new_context(locale="en-GB", viewport={"width": 1280, "height": 800}, has_touch=True)
