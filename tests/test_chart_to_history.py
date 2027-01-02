@@ -79,6 +79,16 @@ async def test_a_play_with_several_rare_reasons_counts_once_as_other(client):  #
     assert len(await exported(client, client="TV", reason=chart["codes"]["Other"])) == 1
 
 
+async def test_other_leads_to_all_its_plays_however_many_reasons_it_has(client):  # noqa: F811
+    for reason in (*[f"Common{n}Reason" for n in range(6)] * 2, *[f"Rare{n}Reason" for n in range(60)]):
+        await record(client._test_db, "TV", [reason], started_at=YESTERDAY)
+
+    chart = (await client.get("/api/charts/transcode-reasons?days=7")).json()
+    found = await exported(client, client="TV", reason=chart["codes"]["Other"])
+
+    assert len(found) == chart["counts"]["Other"][0] > 50
+
+
 async def test_an_app_without_a_name_can_be_removed_from_the_history(client):  # noqa: F811
     page = (await client.get("/history?client=&counted=1")).text
     assert page.count('class="filter-chip"') == 2 and "Unknown app" in page

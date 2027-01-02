@@ -44,7 +44,7 @@ def get_chart_part(request: Request) -> ChartPart:
         period.bounds  # fails outside the calendar
     except (ValueError, OverflowError):
         period = None
-    return ChartPart(period, asked.get("client"), tuple(asked.getlist("reason")[:50]), bool(asked.get("counted")))
+    return ChartPart(period, asked.get("client"), tuple(asked.getlist("reason")), bool(asked.get("counted")))
 
 
 def forbidden_response(request: Request) -> Response:

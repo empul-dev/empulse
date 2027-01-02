@@ -511,10 +511,11 @@ document.body.addEventListener("htmx:responseError", function(evt) {
 
     // Whether the last pointer was a finger, also on a computer that has a mouse as well
     var isTouching = matchMedia('(hover: none)').matches;
+    var isTyping = false;  // whether the keyboard chose the part of a chart
     var tapped = null;  // the chart and the part of it that a tap has chosen
     function keyOf(part) { return part && part.datasetIndex + '|' + part.index; }
     ['pointerdown', 'pointermove'].forEach(function(type) {
-        document.addEventListener(type, function(event) { isTouching = event.pointerType === 'touch'; }, { capture: true, passive: true });
+        document.addEventListener(type, function(event) { isTouching = event.pointerType === 'touch'; isTyping = false; }, { capture: true, passive: true });
     });
     document.addEventListener('pointerdown', function(event) {
         // Before the chart reacts: its tooltip is gone or elsewhere if the finger has moved since
@@ -545,7 +546,10 @@ document.body.addEventListener("htmx:responseError", function(evt) {
             footerColor: '#999',
             footerFont: { family: "'Source Sans 3', sans-serif", weight: '400', size: 11 },
             callbacks: {
-                footer: function() { return isTouching ? t('Tap again to see the plays') : t('Click to see the plays'); },
+                footer: function() {
+                    if (isTyping) return t('Arrow keys to choose, Enter to see the plays');
+                    return isTouching ? t('Tap again to see the plays') : t('Click to see the plays');
+                },
                 label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; },
                 afterLabel: function(ctx) {
                     var devices = devicesOf(ctx);
@@ -573,7 +577,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
             onClick: function(event, parts, chart) {
                 if (!parts.length) { tapped = null; return; }
                 var key = keyOf(parts[0]);
-                if (isTouching && !(tapped && tapped.chart === chart && tapped.key === key)) {
+                if (isTouching && !isTyping && !(tapped && tapped.chart === chart && tapped.key === key)) {
                     tapped = { chart: chart, key: key };
                     return;
                 }
@@ -585,6 +589,87 @@ document.body.addEventListener("htmx:responseError", function(evt) {
                 location.href = '/history?' + params;
             }
         };
+    }
+
+    // Lets the keyboard choose the parts of a chart with opensHistory, as a pointer does. Call it for
+    // every new chart, the canvas keeps its listeners.
+    function reachByKeyboard(chart) {
+        var canvas = chart.canvas, isNew = !canvas.hasAttribute('tabindex');
+        canvas.tabIndex = 0;
+        canvas.setAttribute('role', 'application');  // or screen readers keep the arrow keys for themselves
+        if (!isNew) return;
+
+        var spoken = document.getElementById('chart-part');
+        if (!spoken) {
+            spoken = document.createElement('div');
+            spoken.id = 'chart-part';
+            spoken.className = 'visually-hidden';
+            spoken.setAttribute('aria-live', 'polite');
+            document.body.appendChild(spoken);
+        }
+
+        function choose(chart, part) {
+            var parts = part ? [part] : [], centre = part && chart.getDatasetMeta(part.datasetIndex).data[part.index].getCenterPoint();
+            if (part) isTyping = true;
+            chart.setActiveElements(parts);
+            chart.tooltip.setActiveElements(parts, centre || { x: 0, y: 0 });
+            chart.render();
+            spoken.textContent = part ? [].concat(
+                chart.tooltip.title, chart.tooltip.body[0].lines, chart.tooltip.body[0].after, chart.tooltip.footer).join(', ') : '';
+        }
+
+        // The data sets with plays at a position
+        function setsAt(chart, index) {
+            return chart.data.datasets.map(function(_, set) { return set; }).filter(function(set) {
+                return chart.isDatasetVisible(set) && chart.data.datasets[set].data[index];
+            });
+        }
+
+        // The next part in a direction: along the bars, or within a bar
+        function next(chart, part, alongBars, step) {
+            if (!alongBars) {
+                var sets = setsAt(chart, part.index), set = sets[sets.indexOf(part.datasetIndex) + step];
+                return set === undefined ? part : { datasetIndex: set, index: part.index };
+            }
+            for (var index = part.index + step; index >= 0 && index < chart.data.labels.length; index += step) {
+                var found = setsAt(chart, index);
+                if (!found.length) continue;
+                found.sort(function(a, b) { return Math.abs(a - part.datasetIndex) - Math.abs(b - part.datasetIndex); });
+                return { datasetIndex: found[0], index: index };
+            }
+            return part;
+        }
+
+        function first(chart) { return next(chart, { datasetIndex: 0, index: -1 }, true, 1); }
+
+        canvas.addEventListener('focus', function() {
+            var chart = Chart.getChart(canvas);
+            if (!chart || !canvas.matches(':focus-visible')) return;
+            var part = first(chart);
+            if (part.index >= 0) choose(chart, part);
+        });
+        canvas.addEventListener('blur', function() {
+            var chart = Chart.getChart(canvas);
+            if (chart && spoken.textContent) choose(chart, null);  // also if the mouse has moved since
+        });
+        canvas.addEventListener('keydown', function(event) {
+            var chart = Chart.getChart(canvas);
+            if (!chart || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            var part = chart.tooltip.getActiveElements()[0];
+            if (event.key === 'Enter') {
+                isTyping = true;
+                if (part) chart.options.onClick(event, [part], chart);
+                return;
+            }
+            var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            var isVertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+            var alongBars = isVertical === (chart.options.indexAxis === 'y');
+            if (isVertical && !alongBars) step = -step;  // the data sets are stacked upwards
+            var chosen = part ? next(chart, part, alongBars, step) : first(chart);
+            if (chosen.index >= 0) choose(chart, chosen);
+        });
     }
 
     // Common chart options
@@ -643,6 +728,7 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         tooltipConfig: tooltipConfig,
         deviceTooltip: deviceTooltip,
         opensHistory: opensHistory,
+        reachByKeyboard: reachByKeyboard,
         baseOpts: baseOpts,
         barScales: barScales,
         legendOpts: legendOpts,
