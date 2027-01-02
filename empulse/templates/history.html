@@ -41,8 +41,12 @@
                 hx-include="#history-filters">
             <option value="">{{ _("All streams") }}</option>
             {% for kind, label in stream_kinds.items() if kind != "Transcode" %}
-            <option value="{{ kind }}">{{ label | translate }}</option>
+            <option value="{{ kind }}"{% if kind == chosen_kind %} selected{% endif %}>{{ label | translate }}</option>
             {% endfor %}
+            {# Only a chart leads to these #}
+            {% if chosen_kind in ("Transcode", "Unknown") %}
+            <option value="{{ chosen_kind }}" selected>{{ stream_kinds.get(chosen_kind, "Unknown") | translate }}</option>
+            {% endif %}
         </select>
     </div>
 
@@ -73,11 +77,33 @@
     <input type="hidden" name="item_type" value="">
     <input type="hidden" name="sort_by" value="date">
     <input type="hidden" name="sort_order" value="desc">
+
+    {# What a click in a chart has chosen. Each can be removed #}
+    {% set parameters = part.parameters %}
+    {% macro chip(names, text) %}
+    <button type="button" class="filter-chip" title="{{ _("Remove filter") }}">
+        {% for name in names %}{% for value in parameters[name] %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}{% endfor %}
+        {{ text }} <span aria-hidden="true">✕</span>
+    </button>
+    {% endmacro %}
+    {% if parameters %}
+    <div class="filter-chips">
+        {% if part.period %}
+        {% set first, last = part.period.first_day.isoformat(), part.period.last_day.isoformat() %}
+        {{ chip(["from", "to"], first | fmt_day(display) ~ ("" if first == last else " – " ~ last | fmt_day(display))) }}
+        {% endif %}
+        {% if part.client is not none %}{{ chip(["client"], part.client or _("Unknown app")) }}{% endif %}
+        {% if part.reasons %}{{ chip(["reason"], part.reasons | map("fmt_transcode_reason") | unique | join(", ")) }}{% endif %}
+        {% if part.only_counted %}{{ chip(["counted"], _("%(min)s min or more", min=min_minutes)) }}{% endif %}
+    </div>
+    {% endif %}
 </div>
 
 <div id="history-table" aria-live="polite"
      hx-get="/api/history-table"
      hx-trigger="load"
+     hx-include="#history-filters"
+     hx-disinherit="hx-include"
      hx-swap="innerHTML">
 </div>
 {% endblock %}
@@ -96,8 +122,17 @@ function exportHistory(format) {
     if (itype) params.set('item_type', itype);
     if (kind) params.set('stream_kind', kind);
     if (s) params.set('search', s);
+    document.querySelectorAll('.filter-chip input').forEach(function(input) { params.append(input.name, input.value); });
     window.location.href = '/api/export/history?' + params.toString();
 }
+
+// A chart leads here with a stream kind in the address, which a reload would choose again
+document.querySelector('#history-filters select[name="stream_kind"]').addEventListener('change', function() {
+    var address = new URL(location.href);
+    if (this.value) address.searchParams.set('stream_kind', this.value);
+    else address.searchParams.delete('stream_kind');
+    history.replaceState(history.state, '', address);
+});
 
 // Delegate filter-btn and toolbar-btn clicks
 document.getElementById('history-filters').addEventListener('click', function(e) {
@@ -109,6 +144,16 @@ document.getElementById('history-filters').addEventListener('click', function(e)
         filterBtn.setAttribute('aria-pressed', 'true');
         var name = filterBtn.dataset.filter;
         document.querySelector('#history-filters input[name="' + name + '"]').value = filterBtn.dataset.value;
+        htmx.trigger(document.querySelector('#history-filters .search-input'), 'search');
+        return;
+    }
+    var chip = e.target.closest('.filter-chip');
+    if (chip) {
+        // Also from the address, or it would be back after a reload
+        var address = new URL(location.href);
+        chip.querySelectorAll('input').forEach(function(input) { address.searchParams.delete(input.name); });
+        history.replaceState(history.state, '', address);
+        chip.remove();
         htmx.trigger(document.querySelector('#history-filters .search-input'), 'search');
         return;
     }

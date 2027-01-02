@@ -3,7 +3,7 @@
 var gCharts = {};
 var C = window.empulseCharts;
 var F = window.empulseFormat;
-var soften = C.soften, tooltipConfig = C.tooltipConfig, baseOpts = C.baseOpts, barScales = C.barScales, legendOpts = C.legendOpts;
+var soften = C.soften, tooltipConfig = C.tooltipConfig, baseOpts = C.baseOpts, barScales = C.barScales, legendOpts = C.legendOpts, deviceTooltip = C.deviceTooltip;
 
 // Unified palette — built around Emby green
 // Softer versions of the colours of data-kind in style.css
@@ -33,6 +33,7 @@ function streamDatasets(data, by, keys, radius) {
     return STREAM_KINDS.filter(function(entry) { return found[entry[0]]; }).map(function(entry) {
         return {
             label: entry[1],
+            kind: entry[0],
             data: keys.map(function(key) { return plays[key + '|' + entry[0]] || 0; }),
             backgroundColor: soften(streamColor(entry[0])),
             borderRadius: radius
@@ -50,6 +51,8 @@ function loadStreamTypeByDate(days) {
         var dates = []; var dateSet = {};
         data.forEach(function(r) { if (!dateSet[r.date]) { dateSet[r.date] = 1; dates.push(r.date); } });
         dates.sort();
+        var devices = {};
+        data.forEach(function(r) { devices[r.date + '|' + r.stream_kind] = r.devices; });
 
         gCharts.streamTime = new Chart(canvas, {
             type: 'bar',
@@ -57,15 +60,18 @@ function loadStreamTypeByDate(days) {
                 labels: dates.map(function(dd) { return F.formatDateShort(dd); }),
                 datasets: streamDatasets(data, 'date', dates, 1)
             },
-            options: baseOpts({
+            options: baseOpts(Object.assign(C.opensHistory(function(set, index) {
+                var kind = gCharts.streamTime.data.datasets[set].kind;
+                return { from: dates[index], to: dates[index], stream_kind: kind || 'Unknown' };
+            }), {
                 scales: barScales(true, 0),
                 plugins: {
                     legend: legendOpts('top'),
-                    tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; } }
-                    })
+                    tooltip: deviceTooltip(function(ctx) {
+                        return devices[dates[ctx.dataIndex] + '|' + ctx.dataset.kind];
+                    }, true)
                 }
-            })
+            }))
         });
     });
 }
@@ -93,7 +99,9 @@ function loadTranscodeReasons(days) {
                     };
                 })
             },
-            options: baseOpts({
+            options: baseOpts(Object.assign(C.opensHistory(function(set, index) {
+                return { from: data.from, to: data.to, client: data.clients[index], reason: data.codes[data.reasons[set]] };
+            }), {
                 indexAxis: 'y',
                 scales: {
                     x: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { precision: 0 } },
@@ -101,11 +109,11 @@ function loadTranscodeReasons(days) {
                 },
                 plugins: {
                     legend: legendOpts('top'),
-                    tooltip: Object.assign({}, tooltipConfig(), {
-                        callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; } }
-                    })
+                    tooltip: deviceTooltip(function(ctx) {
+                        return data.devices[data.reasons[ctx.datasetIndex]][ctx.dataIndex];
+                    }, false)
                 }
-            })
+            }))
         });
     });
 }

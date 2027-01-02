@@ -38,7 +38,7 @@
     var causes = document.getElementById('transcode-causes');
 
     function load() {
-        var days = C.clampDays(input);
+        var days = C.keepDays(input);
         C.setupDefaults();
         htmx.ajax('GET', '/api/transcode-causes?days=' + days, {source: causes, target: causes});
         loadStreamCharts(days);
@@ -59,6 +59,7 @@
         plays.hidden = !plays.hidden;
         button.setAttribute('aria-expanded', String(!plays.hidden));
     });
+    C.restoreDays(input);
     load();
 })();
 </script>

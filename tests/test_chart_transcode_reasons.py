@@ -9,7 +9,7 @@ from empulse.db import stats as stats_db
 from empulse.period import Period
 from empulse import i18n
 from empulse.web.api import chart_transcode_reasons
-from empulse.play_scope import EVERYONE
+from empulse.play_scope import EVERYONE, PlayScope
 
 NOW = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
 PERIOD = Period.last(30, "UTC", now=NOW)
@@ -72,7 +72,7 @@ async def test_direct_plays_excluded(db):
 
     data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
 
-    assert data == {"clients": [], "reasons": [], "counts": {}}
+    assert data == {"clients": [], "reasons": [], "counts": {}, "codes": {}, "devices": {}}
 
 
 async def test_a_direct_stream_with_converted_sound_is_a_transcode(db):
@@ -140,6 +140,59 @@ async def test_top_clients_and_reasons_cutoff(db):
     assert all(len(v) == 8 for v in data["counts"].values())
 
 
+async def test_each_segment_has_its_devices(db):
+    for device, app in (("Den", "Fire TV"), ("Attic", "Fire TV"), ("Den", "Fire TV"), ("Den", "Emby Web")):
+        await play(db, app, ["AudioCodecNotSupported"], device_name=device)
+    await play(db, "Fire TV", ["ContainerNotSupported"], device_name="Attic")
+
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
+
+    assert data["clients"] == ["Fire TV", "Emby Web"]
+    assert data["devices"] == {
+        "Audio codec not supported": [
+            [{"name": "Den", "client": "Fire TV", "plays": 2, "user": "Alice"}, {"name": "Attic", "client": "Fire TV", "plays": 1, "user": "Alice"}],
+            [{"name": "Den", "client": "Emby Web", "plays": 1, "user": "Alice"}],
+        ],
+        "Container not supported": [[{"name": "Attic", "client": "Fire TV", "plays": 1, "user": "Alice"}], []],
+    }
+
+
+async def test_other_has_the_devices_of_all_its_reasons(db):
+    for reason, device in (("FirstReason", "Den"), ("SecondReason", "Den"), ("ThirdReason", "Attic")):
+        await play(db, reasons=[reason], device_name=device)
+
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD, reasons=1)
+
+    assert data["counts"]["Other"] == [2]
+    assert {(d["name"], d["plays"]) for d in data["devices"]["Other"][0]} == {("Den", 1), ("Attic", 1)}
+
+
+async def test_only_admins_see_whose_devices_they_are(db):
+    for user, name in (("u1", "Alice"), ("u2", "Bob"), ("u2", "Bob")):
+        await play(db, "Emby Web", ["AudioCodecNotSupported"], device_name="Chrome", user_id=user, user_name=name)
+
+    async def devices(scope):
+        found = await stats_db.get_transcode_reasons_by_client(db, scope, PERIOD)
+        return found["devices"]["Audio codec not supported"][0]
+
+    chrome = {"name": "Chrome", "client": "Emby Web"}
+    assert await devices(EVERYONE) == [{**chrome, "plays": 2, "user": "Bob"}, {**chrome, "plays": 1, "user": "Alice"}]
+    assert await devices(PlayScope(("u1",))) == [{**chrome, "plays": 1}]
+
+
+async def test_linked_users_are_one_person_in_the_devices(db):
+    await db.execute(
+        "INSERT INTO users (emby_user_id, username, person_id) VALUES ('u1', 'Alice', 'u1'), ('u2', 'Alice TV', 'u1')")
+    for user, name in (("u1", "Alice"), ("u2", "Alice TV")):
+        await play(db, reasons=["AudioCodecNotSupported"], device_name="Den", user_id=user, user_name=name)
+    await db.execute("UPDATE history SET person_id = 'u1'")
+
+    data = await stats_db.get_transcode_reasons_by_client(db, EVERYONE, PERIOD)
+
+    assert data["devices"]["Audio codec not supported"] == [
+        [{"name": "Den", "client": "Fire TV", "plays": 2, "user": "Alice"}]]
+
+
 async def test_period_bounds(db):
     start, end = PERIOD.bounds
     await play(db, reasons=["AudioCodecNotSupported"], started_at=start)
@@ -167,7 +220,11 @@ async def test_endpoint_returns_json(db):
         "clients": ["Emby for Android TV"],
         "reasons": ["Audio codec not supported"],
         "counts": {"Audio codec not supported": [1]},
+        "devices": {"Audio codec not supported": [[{"name": None, "client": "Emby for Android TV", "plays": 1, "user": "Alice"}]]},
         "labels": ["Audio codec not supported"],
+        "codes": {"Audio codec not supported": ["AudioCodecNotSupported"]},
+        "from": "2026-09-26",
+        "to": "2026-10-25",
     }
 
 

@@ -63,7 +63,7 @@ SELECT *, COALESCE(person_id, user_id) AS person FROM history WHERE duration_sec
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_time ON history(started_at, duration_seconds,
     item_type, user_id, user_name, client, play_method, percent_complete, stopped_at,
-    series_name, series_id, item_id, item_name, year, server_id, person_id, stream_kind);
+    series_name, series_id, item_id, item_name, year, server_id, person_id, stream_kind, device_name);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_user ON history(user_id, started_at,
     duration_seconds, item_type, series_name, series_id, item_id, item_name, year, server_id, person_id);
 CREATE INDEX IF NOT EXISTS idx_history_plays_by_type ON history(item_type, started_at,
@@ -529,7 +529,7 @@ async def _migrate(db: aiosqlite.Connection):
     for name in ("user_id", "started_at", "item_type", "user_started"):
         await db.execute(f"DROP INDEX IF EXISTS idx_history_{name}")
 
-    for name, newest in (("time", "stream_kind"), ("user", "person_id"), ("type", "person_id")):
+    for name, newest in (("time", "device_name"), ("user", "person_id"), ("type", "person_id")):
         index = f"idx_history_plays_by_{name}"
         columns = {row[2] for row in await db.execute_fetchall(f"PRAGMA index_info({index})")}
         if newest not in columns:

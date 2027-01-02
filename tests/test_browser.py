@@ -214,6 +214,121 @@ def test_charts_in_german_keep_their_colours(site):
         assert charts("de-DE", path, german) == colours
 
 
+def test_charts_name_the_devices_in_their_tooltips(page):
+    page.goto(f"{page.base}/transcoding", wait_until="networkidle")
+    lines = page.evaluate("""id => {
+        const chart = Chart.getChart(id), sets = chart.data.datasets;
+        const set = sets.findIndex(set => set.data.some(Boolean)), index = sets[set].data.findIndex(Boolean);
+        chart.tooltip.setActiveElements([{datasetIndex: set, index}], {x: 0, y: 0});
+        chart.update();
+        return chart.tooltip.body[0].after;
+    }""", "g-transcode-reasons")
+    assert any(re.fullmatch(r"\w+ · (Living room|Bedroom|iPhone|Chrome|Apple TV|Kitchen): \d+", line) for line in lines)
+    by_date = page.evaluate("""() => {
+        const chart = Chart.getChart('g-stream-time'), set = chart.data.datasets.findIndex(set => set.kind === 'DirectPlay');
+        const index = chart.data.datasets[set].data.findIndex(Boolean);
+        chart.tooltip.setActiveElements([{datasetIndex: set, index}], {x: 0, y: 0});
+        chart.update();
+        return chart.tooltip.body[0].after;
+    }""")
+    assert by_date and all(re.fullmatch(r"\w+ · .+ · Emby .+: \d+", line) for line in by_date)
+
+
+def part_of_chart(page, chart_id):
+    """Where a part of the chart is on the screen, and how many plays it counts."""
+    page.goto(f"{page.base}/transcoding", wait_until="networkidle")
+    page.locator(f"#{chart_id}").scroll_into_view_if_needed()
+    page.wait_for_timeout(600)  # the animation moves the bars
+    return page.evaluate("""id => {
+        const chart = Chart.getChart(id), set = chart.data.datasets.findIndex(set => set.data.some(Boolean));
+        const index = chart.data.datasets[set].data.findIndex(Boolean), centre = chart.getDatasetMeta(set).data[index].getCenterPoint();
+        return {position: {x: centre.x, y: centre.y}, plays: chart.data.datasets[set].data[index]};
+    }""", chart_id)
+
+
+@pytest.mark.parametrize("chart_id", ["g-transcode-reasons", "g-stream-time"])
+def test_a_click_in_a_chart_opens_its_plays(page, chart_id):
+    part = part_of_chart(page, chart_id)
+    page.click(f"#{chart_id}", position=part["position"])
+    page.wait_for_url("**/history?*")
+    page.wait_for_load_state("networkidle")
+    assert page.locator(".history-row").count() == part["plays"]
+
+    chips = page.locator(".filter-chip").count()
+    asked(page, "/api/history-table", lambda: page.locator(".filter-chip").first.click())
+    page.reload(wait_until="networkidle")
+    assert page.locator(".filter-chip").count() == chips - 1
+    page.go_back(wait_until="networkidle")
+    assert urlsplit(page.url).path == "/transcoding"
+
+
+def test_the_first_tap_in_a_chart_only_shows_the_tooltip(phone):
+    part = part_of_chart(phone, "g-stream-time")
+    phone.tap("#g-stream-time", position=part["position"])
+    phone.wait_for_timeout(500)
+    assert urlsplit(phone.url).path == "/transcoding"
+    assert phone.evaluate("Chart.getChart('g-stream-time').tooltip.opacity") > 0
+    phone.tap("#g-stream-time", position=part["position"])
+    phone.wait_for_url("**/history?*")
+
+
+def test_a_tap_after_the_tooltip_was_closed_shows_it_again(phone):
+    part = part_of_chart(phone, "g-stream-time")
+    phone.tap("#g-stream-time", position=part["position"])
+    phone.locator(".chart-title").last.tap()
+    wait_until(phone, "() => !Chart.getChart('g-stream-time').tooltip.opacity")
+    phone.tap("#g-stream-time", position=part["position"])
+    phone.wait_for_timeout(500)
+    assert urlsplit(phone.url).path == "/transcoding"
+
+
+def test_the_tooltip_tells_what_the_next_tap_or_click_does(site):
+    """Also on a computer that has both a touchscreen and a mouse."""
+    context = site[0].browser.new_context(locale="en-GB", viewport={"width": 1280, "height": 800}, has_touch=True)
+    sign_in(context, site[1])
+    footer = "() => Chart.getChart('g-stream-time').tooltip.footer[0]"
+    with open_page(context, site[1]) as page:
+        part = part_of_chart(page, "g-stream-time")
+        page.hover("#g-stream-time", position=part["position"])
+        wait_until(page, f"() => ({footer})() === 'Click to see the plays'")
+        page.mouse.move(0, 0)
+        wait_until(page, "() => !Chart.getChart('g-stream-time').tooltip.opacity")
+        page.tap("#g-stream-time", position=part["position"])
+        wait_until(page, f"() => ({footer})() === 'Tap again to see the plays'")
+        assert urlsplit(page.url).path == "/transcoding"
+    context.close()
+
+
+def test_another_stream_kind_stays_after_a_reload(page):
+    page.goto(f"{page.base}/history?stream_kind=DirectPlay&counted=1", wait_until="networkidle")
+    asked(page, "/api/history-table", lambda: page.select_option("[name=stream_kind]", ""))
+    page.wait_for_load_state("networkidle")
+    page.reload(wait_until="networkidle")
+    assert page.input_value("[name=stream_kind]") == ""
+    assert page.locator(".filter-chip").count() == 1
+
+
+def test_links_to_further_pages_do_not_grow(page):
+    page.goto(f"{page.base}/history?counted=1", wait_until="networkidle")
+    for number in (2, 3, 4):
+        with page.expect_response(lambda answer: f"page={number}&" in answer.url) as answer:
+            page.locator(".history-pagination a").last.click()
+        assert answer.value.url.count("counted=") == 1
+        page.wait_for_load_state("networkidle")
+
+
+@pytest.mark.parametrize("path, field", [("/transcoding", "#transcoding-days"), ("/graphs", "#graph-days")])
+def test_the_period_of_the_charts_is_still_chosen_after_going_back(page, path, field):
+    page.goto(f"{page.base}{path}", wait_until="networkidle")
+    page.click(".preset-btn[data-days='90']")
+    page.wait_for_load_state("networkidle")
+    page.goto(f"{page.base}/history", wait_until="networkidle")
+    with page.expect_request(lambda request: "/api/charts/" in request.url and "days=90" in request.url):
+        page.go_back()
+    page.wait_for_load_state("networkidle")
+    assert page.input_value(field) == "90"
+
+
 def test_a_review_without_names_has_each_text_in_its_own_language(site):
     """The page is German, the video English."""
     context = site[0].browser.new_context(locale="de-DE")

@@ -351,6 +351,20 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         return days;
     }
 
+    // The period of a page with charts is in its address, so that it is still chosen after going back
+    function restoreDays(input) {
+        var days = new URLSearchParams(location.search).get("days");
+        if (days) input.value = days;
+    }
+
+    function keepDays(input) {
+        var days = clampDays(input), address = new URL(location.href);
+        if (days === +input.defaultValue) address.searchParams.delete("days");
+        else address.searchParams.set("days", days);
+        history.replaceState(history.state, "", address);
+        return days;
+    }
+
     function getDays() {
         var input = document.getElementById("days-input");
         return input ? clampDays(input) : 30;
@@ -495,6 +509,66 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         };
     }
 
+    // Whether the last pointer was a finger, also on a computer that has a mouse as well
+    var isTouching = matchMedia('(hover: none)').matches;
+    var tapped = null;  // the part of a chart that shows its tooltip since a tap
+    ['pointerdown', 'pointermove'].forEach(function(type) {
+        document.addEventListener(type, function(event) {
+            isTouching = event.pointerType === 'touch';
+            if (tapped && event.target !== tapped.canvas) tapped = null;  // this closes the tooltip
+        }, { capture: true, passive: true });
+    });
+
+    var MOST_DEVICES = 5;  // in a tooltip, which must fit into the chart
+
+    // Tooltip of a segment: its plays, and the devices they were on. Admins also see whose
+    function deviceTooltip(devicesOf, showApp) {
+        return Object.assign({}, tooltipConfig(), {
+            footerColor: '#999',
+            footerFont: { family: "'Source Sans 3', sans-serif", weight: '400', size: 11 },
+            callbacks: {
+                footer: function() { return isTouching ? t('Tap again to see the plays') : t('Click to see the plays'); },
+                label: function(ctx) { return ctx.dataset.label + ': ' + ctx.formattedValue; },
+                afterLabel: function(ctx) {
+                    var devices = devicesOf(ctx);
+                    // A single one more takes no more space than the line that tells of it
+                    var shown = devices.length > MOST_DEVICES + 1 ? devices.slice(0, MOST_DEVICES) : devices;
+                    var lines = shown.map(function(device) {
+                        var name = device.name || t('Unknown device');
+                        if (showApp && device.client && device.client !== device.name) name += ' · ' + device.client;
+                        if ('user' in device) name = (device.user || t('Unknown')) + ' · ' + name;
+                        return name + ': ' + window.empulseFormat.number(device.plays);
+                    });
+                    var more = devices.length - shown.length;
+                    if (more) lines.push(tn('%(num)s more', '%(num)s more', more));
+                    return lines;
+                }
+            }
+        });
+    }
+
+    // A click on a part of a chart opens its plays in the history. *filtersOf* gets the data set and
+    // the position. On a touchscreen the first tap only shows the tooltip.
+    function opensHistory(filtersOf) {
+        return {
+            onHover: function(event, parts, chart) { chart.canvas.style.cursor = parts.length ? 'pointer' : ''; },
+            onClick: function(event, parts, chart) {
+                if (!parts.length) { tapped = null; return; }
+                var part = parts[0].datasetIndex + '|' + parts[0].index;
+                if (isTouching && !(tapped && tapped.canvas === chart.canvas && tapped.part === part)) {
+                    tapped = { canvas: chart.canvas, part: part };
+                    return;
+                }
+                var params = new URLSearchParams({ counted: 1 });  // as the charts do
+                var filters = filtersOf(parts[0].datasetIndex, parts[0].index);
+                Object.keys(filters).forEach(function(name) {
+                    [].concat(filters[name]).forEach(function(value) { params.append(name, value); });
+                });
+                location.href = '/history?' + params;
+            }
+        };
+    }
+
     // Common chart options
     function baseOpts(extra) {
         var opts = {
@@ -545,8 +619,12 @@ document.body.addEventListener("htmx:responseError", function(evt) {
         destroyChart: destroyChart,
         getCSS: getCSS,
         clampDays: clampDays,
+        restoreDays: restoreDays,
+        keepDays: keepDays,
         soften: soften,
         tooltipConfig: tooltipConfig,
+        deviceTooltip: deviceTooltip,
+        opensHistory: opensHistory,
         baseOpts: baseOpts,
         barScales: barScales,
         legendOpts: legendOpts,

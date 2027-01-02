@@ -1,11 +1,15 @@
+import json
+from dataclasses import dataclass
 from datetime import timedelta
 
 import aiosqlite
 
+from empulse.database import MIN_PLAY_SECONDS
 from empulse.db.cached import cached
 from empulse.db.persons import get_person_scope
+from empulse.period import Period
 from empulse.play_scope import PlayScope
-from empulse.stream_kind import cost_sql, stream_kind as kind_of
+from empulse.stream_kind import IS_TRANSCODE_SQL, NO_REASON, REASONS_SQL, cost_sql, stream_kind as kind_of
 
 # Playback of the same item by the same user is one play while the breaks are shorter
 SAME_PLAY = timedelta(hours=24)
@@ -89,6 +93,58 @@ SORTABLE_COLUMNS = {
 }
 
 
+@dataclass(frozen=True)
+class ChartPart:
+    """What a click on a part of a chart leads to: only the plays that this part counts, apart from their stream
+    kind, which the history can filter anyway. Part of the key of the cached count, so it must stay hashable."""
+
+    period: Period | None = None
+    client: str | None = None  # some apps have an empty name
+    reasons: tuple[str, ...] = ()  # as Emby calls them, or NO_REASON. One of them is enough
+    only_counted: bool = False  # without the plays that are too short for the statistics
+
+    @property
+    def parameters(self) -> dict[str, list[str]]:
+        """Those of a link to it. get_chart_part in web/deps.py reads them."""
+        found = {}
+        if self.period:
+            found |= {"from": [self.period.first_day.isoformat()], "to": [self.period.last_day.isoformat()]}
+        if self.client is not None:
+            found["client"] = [self.client]
+        if self.reasons:
+            found["reason"] = [*self.reasons]
+        if self.only_counted:
+            found["counted"] = ["1"]
+        return found
+
+    @property
+    def sql(self) -> str:
+        sql = ""
+        if self.period:
+            sql += " AND started_at >= ? AND started_at < ?"
+        if self.client is not None:
+            sql += " AND client = ?"
+        if self.reasons:
+            given = f"SELECT 1 FROM json_each({REASONS_SQL}) WHERE value"
+            sql += f" AND {IS_TRANSCODE_SQL} AND (EXISTS ({given} IN (SELECT value FROM json_each(?)))"
+            sql += f" OR NOT EXISTS ({given} <> ''))" if NO_REASON in self.reasons else ")"
+        if self.only_counted:
+            sql += f" AND duration_seconds >= {MIN_PLAY_SECONDS}"
+        return sql
+
+    @property
+    def params(self) -> list[str]:
+        params = [*self.period.bounds] if self.period else []
+        if self.client is not None:
+            params.append(self.client)
+        if self.reasons:
+            params.append(json.dumps(self.reasons))
+        return params
+
+
+WHOLE_HISTORY = ChartPart()
+
+
 async def get_history(
     db: aiosqlite.Connection,
     scope: PlayScope,
@@ -100,9 +156,10 @@ async def get_history(
     search: str | None = None,
     sort_by: str = "date",
     sort_order: str = "desc",
+    part: ChartPart = WHOLE_HISTORY,
 ) -> list[dict]:
-    query = f"SELECT * FROM current_history WHERE 1=1{scope.sql}"
-    params: list = [*scope.params]
+    query = f"SELECT * FROM current_history WHERE 1=1{scope.sql}{part.sql}"
+    params: list = [*scope.params, *part.params]
 
     if item_type:
         query += " AND item_type = ?"
@@ -111,8 +168,8 @@ async def get_history(
         query += " AND play_method = ?"
         params.append(play_method)
     if stream_kind:
-        query += " AND stream_kind = ?"
-        params.append(stream_kind)
+        query += " AND stream_kind IS ?"
+        params.append(None if stream_kind == "Unknown" else stream_kind)
     if search:
         query += " AND (item_name LIKE ? OR series_name LIKE ? OR user_name LIKE ? OR client LIKE ? OR device_name LIKE ?)"
         term = f"%{search}%"
@@ -143,10 +200,11 @@ async def get_history_count(
     play_method: str | None = None,
     stream_kind: str | None = None,
     search: str | None = None,
+    part: ChartPart = WHOLE_HISTORY,
 ) -> int:
     # Only a search reads the current series name
-    query = f"SELECT COUNT(*) FROM {'current_history' if search else 'history'} WHERE 1=1{scope.sql}"
-    params: list = [*scope.params]
+    query = f"SELECT COUNT(*) FROM {'current_history' if search else 'history'} WHERE 1=1{scope.sql}{part.sql}"
+    params: list = [*scope.params, *part.params]
 
     if item_type:
         query += " AND item_type = ?"
@@ -155,8 +213,8 @@ async def get_history_count(
         query += " AND play_method = ?"
         params.append(play_method)
     if stream_kind:
-        query += " AND stream_kind = ?"
-        params.append(stream_kind)
+        query += " AND stream_kind IS ?"
+        params.append(None if stream_kind == "Unknown" else stream_kind)
     if search:
         query += " AND (item_name LIKE ? OR series_name LIKE ? OR user_name LIKE ? OR client LIKE ? OR device_name LIKE ?)"
         term = f"%{search}%"

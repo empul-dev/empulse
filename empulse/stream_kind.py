@@ -15,6 +15,10 @@ STREAM_KINDS = {
     "AudioTranscode": mark("Audio transcode"),
     "VideoTranscode": mark("Video transcode"),
 }
+# For queries of the history: whether Emby converted something, and its reasons as JSON, NULL if there are none
+IS_TRANSCODE_SQL = "stream_kind NOT IN ('DirectPlay', 'DirectStream')"
+REASONS_SQL = "CASE WHEN json_valid(stream_info) THEN stream_info -> '$.transcode.reasons' END"
+NO_REASON = "Unknown"  # stands for a transcode of which Emby gave no reason
 # What the kind of a play depends on
 KIND_COLUMNS = ("play_method", "video_decision", "audio_decision", "stream_info", "item_type")
 MIGRATION_COLUMNS = (*KIND_COLUMNS, "duration_seconds", "stopped_at")
