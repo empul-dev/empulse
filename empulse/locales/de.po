@@ -495,6 +495,10 @@ msgstr "Hat geantwortet"
 msgid "Applies to everyone, because it decides which day a play belongs to."
 msgstr "Gilt für alle, weil sie bestimmt, zu welchem Tag eine Wiedergabe gehört."
 
+#: empulse/static/js/app.js
+msgid "Arrow keys to choose, Enter to see the plays"
+msgstr "Pfeiltasten wählen aus, Enter zeigt die Wiedergaben"
+
 #: empulse/static/js/review-video.js
 #, python-format
 msgid "At %(size)s MB the video is too large for some messengers. Chrome makes it smaller."

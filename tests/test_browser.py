@@ -337,6 +337,50 @@ def test_the_tooltip_tells_what_the_next_tap_or_click_does(site):
     context.close()
 
 
+@pytest.mark.parametrize("chart_id, next_bar, next_part", [
+    ("g-transcode-reasons", "ArrowDown", "ArrowRight"), ("g-stream-time", "ArrowRight", "ArrowUp")])
+def test_the_keyboard_reaches_every_part_of_a_chart(page, chart_id, next_bar, next_part):
+    part_of_chart(page, chart_id)
+    every = page.evaluate("""id => Chart.getChart(id).data.datasets.flatMap(
+        (set, number) => set.data.flatMap((plays, index) => plays ? [`${number}|${index}`] : [])).sort()""", chart_id)
+    chosen = """id => {
+        const chart = Chart.getChart(id), [part] = chart.tooltip.getActiveElements();
+        return part && [`${part.datasetIndex}|${part.index}`, chart.data.datasets[part.datasetIndex].data[part.index]];
+    }"""
+    opposite = {"ArrowRight": "ArrowLeft", "ArrowUp": "ArrowDown"}[next_part]
+
+    page.keyboard.press("Tab")  # so that the focus counts as one of the keyboard
+    page.locator(f"#{chart_id}").focus()
+    found, bar = {}, None
+    while page.evaluate(chosen, chart_id)[0].split("|")[1] != bar:
+        for key in (opposite, next_part):
+            last = None
+            while (now := page.evaluate(chosen, chart_id)) != last:
+                found[now[0]], last = now[1], now
+                page.keyboard.press(key)
+        bar = now[0].split("|")[1]
+        page.keyboard.press(next_bar)
+    assert sorted(found) == every
+
+    spoken = page.locator("#chart-part").inner_text()
+    assert "Enter" in spoken and re.search(r": \d", spoken)
+    plays = page.evaluate(chosen, chart_id)[1]
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/history?*")
+    page.wait_for_load_state("networkidle")
+    assert page.locator(".history-row").count() == min(plays, 50)
+
+
+def test_leaving_a_chart_with_the_keyboard_closes_its_tooltip(page):
+    part_of_chart(page, "g-stream-time")
+    page.keyboard.press("Tab")
+    page.locator("#g-stream-time").focus()
+    wait_until(page, "() => Chart.getChart('g-stream-time').tooltip.opacity === 1")
+    page.keyboard.press("Shift+Tab")
+    wait_until(page, "() => !Chart.getChart('g-stream-time').tooltip.opacity")
+    assert page.locator("#chart-part").inner_text() == ""
+
+
 def test_another_stream_kind_stays_after_a_reload(page):
     page.goto(f"{page.base}/history?stream_kind=DirectPlay&counted=1", wait_until="networkidle")
     asked(page, "/api/history-table", lambda: page.select_option("[name=stream_kind]", ""))
